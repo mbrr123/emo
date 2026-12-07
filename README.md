@@ -45,6 +45,23 @@ pip install -e ".[dev,audio]"      # add the audio front end, etc.
 pytest
 ```
 
+## Audio front end (`air.audio`)
+
+```bash
+pip install -e ".[dev,audio]"
+python -m air.audio call.wav --realtime        # replay a recording at real time
+python -m air.audio --mic                      # live microphone
+python -m air.audio call.wav --jsonl obs.jsonl # dump every Observation
+```
+
+- File and mic both write 16 kHz mono into one ring buffer; the front end reads one 1 s hop at a time.
+- Silero VAD on 32 ms chunks with hysteresis, 100 ms minimum speech and 300 ms hangover. Gives `is_speech`, `silence_run_s` and, after `FrontEnd.mark_agent_turn_end()`, `response_latency_s`.
+- openSMILE eGeMAPSv02 LLDs run incrementally per hop (0.5 s left context); mean/std/p20/p50/p80 over the 5 s window, speech frames only (voiced frames for F0, jitter, shimmer, HNR, formants).
+- Speech rate: syllable nuclei (de Jong & Wempe 2009) per second of speech, no transcript.
+- Quality: SNR, clipping, noise floor, F0 confidence, digital-silence dropout -> `audio_reliability` (a pause is not bad audio; a dead stream is 0).
+- Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of accepted speech. Every window feature also gets a `__bz` baseline z-score.
+- All thresholds in `config/audio.yaml`. Per-tick timing in `FrontEnd.last_stage_ms` / `latency_summary()`.
+
 ## HAMILTON
 
 `air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation and the script step. Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
