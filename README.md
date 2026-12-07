@@ -62,6 +62,10 @@ python -m air.audio call.wav --jsonl obs.jsonl # dump every Observation
 - Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of accepted speech. Every window feature also gets a `__bz` baseline z-score.
 - All thresholds in `config/audio.yaml`. Per-tick timing in `FrontEnd.last_stage_ms` / `latency_summary()`.
 
+## HAMILTON
+
+`air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation and the script step. Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
+
 ## Ground rules
 
 - No transcripts, ASR or words anywhere. `tests/test_no_transcripts.py` enforces it.
