@@ -1,0 +1,49 @@
+# Audio front end settings. Loaded by air.audio.config.load_config(); every key is optional.
+sample_rate: 16000
+window_s: 5.0
+hop_s: 1.0
+lld_context_s: 0.5          # left context fed to openSMILE with each hop so frame edges are clean
+ring_buffer_s: 30.0
+
+vad:
+  backend: silero           # silero | energy (energy is a fallback and used for synthetic tests)
+  threshold_on: 0.5         # speech probability to enter speech
+  threshold_off: 0.35       # probability to leave speech (hysteresis)
+  min_speech_s: 0.10        # shorter bursts are ignored
+  hangover_s: 0.30          # silence must last this long before a speech run ends
+  energy_margin_db: 12.0    # energy VAD: dB above the tracked noise floor
+
+speech_rate:
+  min_dip_db: 2.0           # de Jong & Wempe: intensity dip required between two nuclei
+  peak_above_median_db: 0.0 # nucleus must be at least this far above the window median (speech frames)
+  min_peak_gap_s: 0.10
+
+quality:
+  clip_level: 0.99          # |x| at or above this counts as clipped
+  digital_silence_rms: 1.0e-5
+  snr_good_db: 20.0         # reliability term saturates at 1 here
+  snr_bad_db: 3.0           # and is 0 here
+  clip_bad_fraction: 0.02   # 2 % clipped samples -> clipping term 0
+  noise_floor_good_db: -45.0  # 10th-percentile frame level (dBFS): fine at or below this
+  noise_floor_bad_db: -25.0   # and 0 at or above this
+  min_voiced_ratio: 0.15    # below this the window has too little speech for gauges
+
+baseline:
+  ready_voiced_s: 10.0      # voiced seconds needed before baseline_ready
+  provisional_min_ticks: 3  # z-scores are emitted (provisionally) after this many accepted ticks
+  max_ticks: 60             # rolling memory of accepted ticks (about one minute of speech)
+  min_voiced_ratio: 0.30    # tick must be this voiced to update the baseline
+  min_reliability: 0.6      # and at least this reliable
+  outlier_z: 2.5            # freeze if this many gauges exceed |z| ...
+  outlier_count: 2          # ... (suspected distress / atypical speech)
+  max_atypical_ticks: 20    # after this many in a row, a persistent shift becomes the new normal
+  external_distress_prob: 0.5  # freeze while EMOTE's last distress_prob is at or above this
+  z_clip: 6.0
+  scale_floor:              # minimum robust SD per gauge, in the gauge's baseline units
+    f0: 0.5                 # semitones
+    loudness: 0.03
+    speech_rate: 0.25       # syllables / s
+    jitter: 0.002
+    shimmer: 0.15           # dB
+    hnr: 0.5                # dB
+  feature_scale_floor: 1.0e-3
