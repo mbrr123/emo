@@ -1,0 +1,324 @@
+"""Train and evaluate EMOTE's heads. Speaker-independent throughout.
+
+    python -m air.emote.train --data data/interim/emote --models models/emote --report eval
+
+CREMA-D actors are split into train (65 %), calibration (15 %) and test (20 %); no actor appears in
+two parts. RAVDESS is never trained on: it is the cross-corpus test. Outputs:
+
+- ``models/emote/emote_w2v2.joblib`` and ``emote_egemaps.joblib`` (bundles for ``EmoteTracker``)
+- ``eval/emote_report.json`` and ``eval/emote_report.md``
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from air.emote.features import bz_columns, egemaps_columns, offline_baseline_z, reference_delta
+from air.emote.labels import TRAINED_STATES, sample_weight, speaker_split
+from air.emote.model import Bundle
+
+SEED = 0
+N_PCA = 64
+ADV = ("w2v2_arousal", "w2v2_dominance", "w2v2_valence")
+ADV_DELTA = tuple(f"{c}__delta" for c in ADV)
+EARLY_CALL_FRACTION = 0.15  # training rows with baseline features blanked, as before baseline_ready
+
+
+# ---------------------------------------------------------------------------- data
+def load_corpus(data: Path, name: str) -> pd.DataFrame:
+    lab = pd.read_csv(data / f"{name}_labels.csv")
+    eg = pd.read_parquet(data / f"{name}_egemaps.parquet")
+    # the front end's own __bz (from a 3 s clip, so mostly empty) is replaced by add_bz below
+    eg = eg.drop(columns=[c for c in eg.columns if c.endswith("__bz")])
+    w = np.load(data / f"{name}_w2v2.npz", allow_pickle=True)
+    df = lab.merge(eg, on="clip", how="left")
+    order = pd.Series(np.arange(len(w["clip"])), index=w["clip"])
+    idx = order.reindex(df["clip"]).to_numpy()
+    df[["w2v2_arousal", "w2v2_dominance", "w2v2_valence"]] = w["adv"][idx]
+    df.attrs["emb"] = w["emb"][idx]
+    df["corpus"] = name
+    return df
+
+
+def mark_speech(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """Clips where the front end's VAD found speech. The rest give EMOTE nothing to work with live."""
+    df["has_speech"] = df[cols].notna().any(axis=1)
+    return df
+
+
+def add_bz(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    ref = df["emotion"] == "neutral"
+    bz = offline_baseline_z(df, cols, reference=ref)
+    spk, refm = df.speaker.to_numpy(), ref.to_numpy()
+    delta = pd.DataFrame(reference_delta(df[list(ADV)].to_numpy(float), spk, refm),
+                         index=df.index, columns=list(ADV_DELTA))
+    out = pd.concat([df, bz, delta], axis=1)
+    assert out.columns.is_unique
+    out.attrs = {**df.attrs, "emb_delta": reference_delta(df.attrs["emb"], spk, refm)}
+    return out
+
+
+# ---------------------------------------------------------------------------- metrics
+def ccc(y: np.ndarray, p: np.ndarray) -> float:
+    m = np.isfinite(y) & np.isfinite(p)
+    y, p = y[m], p[m]
+    vy, vp = y.var(), p.var()
+    cov = ((y - y.mean()) * (p - p.mean())).mean()
+    return float(2 * cov / (vy + vp + (y.mean() - p.mean()) ** 2))
+
+
+def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
+    edges = np.linspace(0, 1, bins + 1)
+    idx = np.clip(np.digitize(p, edges) - 1, 0, bins - 1)
+    return float(sum(abs(y[idx == b].mean() - p[idx == b].mean()) * (idx == b).mean()
+                     for b in range(bins) if (idx == b).any()))
+
+
+def speaker_bootstrap_auc(y, p, speakers, n: int = 1000, seed: int = SEED) -> tuple[float, float]:
+    from sklearn.metrics import roc_auc_score
+
+    rng = np.random.default_rng(seed)
+    uniq = np.unique(speakers)
+    by = {s: np.flatnonzero(speakers == s) for s in uniq}
+    vals = []
+    for _ in range(n):
+        ix = np.concatenate([by[s] for s in rng.choice(uniq, len(uniq))])
+        if len(np.unique(y[ix])) == 2:
+            vals.append(roc_auc_score(y[ix], p[ix]))
+    return float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))
+
+
+def evaluate(bundle: Bundle, df: pd.DataFrame, X: np.ndarray) -> dict:
+    from sklearn.metrics import balanced_accuracy_score, brier_score_loss, confusion_matrix, f1_score, roc_auc_score
+
+    res: dict = {"n_clips_total": len(df)}
+    # VAD misses: clips the front end hears as silence. Reported per state, then left out below.
+    for s in TRAINED_STATES:
+        res[f"vad_miss_rate_{s}"] = float(1 - df.has_speech[df.state == s].mean())
+    keep = df.has_speech.to_numpy()
+    df, X = df[keep], X[keep]
+    adv = df[["w2v2_arousal", "w2v2_dominance", "w2v2_valence"]].to_numpy()
+    out = bundle.predict(X, adv)
+    res.update({"n_clips": len(df), "n_speakers": int(df.speaker.nunique())})
+    res["ccc_arousal"] = ccc(df.arousal_target.to_numpy(), out["arousal"])
+    res["ccc_valence"] = ccc(df.valence_target.to_numpy(), out["valence"])
+
+    lab = df.state.notna().to_numpy()
+    y_state = df.state[lab].map({s: i for i, s in enumerate(TRAINED_STATES)}).to_numpy()
+    pred = out["state_probs"][lab].argmax(1)
+    res["state_macro_f1"] = float(f1_score(y_state, pred, average="macro"))
+    res["state_balanced_acc"] = float(balanced_accuracy_score(y_state, pred))
+    res["state_confusion"] = confusion_matrix(y_state, pred, labels=[0, 1, 2]).tolist()
+
+    y = df.distress[lab].to_numpy()
+    p = out["distress"][lab]
+    spk = df.speaker[lab].to_numpy()
+    res["distress_auroc"] = float(roc_auc_score(y, p))
+    res["distress_auroc_ci95"] = speaker_bootstrap_auc(y, p, spk)
+    res["distress_brier"] = float(brier_score_loss(y, p))
+    res["distress_ece"] = ece(y, p)
+    st = df.state[lab].to_numpy()
+    for thr in (0.5, 0.7):
+        res[f"distress_recall@{thr}"] = float((p[y == 1] >= thr).mean())
+        res[f"distress_false_alarm@{thr}"] = float((p[y == 0] >= thr).mean())
+        res[f"quiet_distress_recall@{thr}"] = float((p[st == "subdued_distress"] >= thr).mean())
+        # end to end: a quiet-distress clip the VAD missed counts as not detected
+        res[f"quiet_distress_recall_e2e@{thr}"] = res[f"quiet_distress_recall@{thr}"] * (
+            1 - res["vad_miss_rate_subdued_distress"])
+        res[f"agitated_recall@{thr}"] = float((p[st == "agitated"] >= thr).mean())
+    qm = st != "agitated"  # quiet distress vs calm only
+    res["quiet_distress_auroc"] = float(roc_auc_score((st[qm] == "subdued_distress").astype(int), p[qm]))
+    res["quiet_distress_auroc_ci95"] = speaker_bootstrap_auc(
+        (st[qm] == "subdued_distress").astype(int), p[qm], spk[qm])
+    am = st != "subdued_distress"
+    res["agitated_auroc"] = float(roc_auc_score((st[am] == "agitated").astype(int), p[am]))
+
+    # selective prediction: accuracy among clips EMOTE does not abstain on (confidence >= 0.4)
+    conf = out["p_correct"][lab]
+    keep = conf >= 0.4
+    res["coverage@conf0.4"] = float(keep.mean())
+    res["state_acc_all"] = float((pred == y_state).mean())
+    res["state_acc@conf0.4"] = float((pred[keep] == y_state[keep]).mean()) if keep.any() else None
+    res["confidence_ece"] = ece((pred == y_state).astype(float), conf)
+    return res
+
+
+# ---------------------------------------------------------------------------- fitting
+def _lgbm_clf(**kw):
+    from lightgbm import LGBMClassifier
+
+    return LGBMClassifier(n_estimators=500, learning_rate=0.03, num_leaves=15, min_child_samples=20,
+                          subsample=0.8, subsample_freq=1, colsample_bytree=0.4, reg_lambda=1.0,
+                          random_state=SEED, verbose=-1, **kw)
+
+
+def _lgbm_reg():
+    from lightgbm import LGBMRegressor
+
+    return LGBMRegressor(n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=20,
+                         subsample=0.8, subsample_freq=1, colsample_bytree=0.4, random_state=SEED,
+                         verbose=-1)
+
+
+def _temperature(p: np.ndarray, y: np.ndarray) -> float:
+    from scipy.optimize import minimize_scalar
+
+    logp = np.log(np.clip(p, 1e-6, 1))
+
+    def nll(t):
+        z = logp / t
+        z = z - z.max(1, keepdims=True)
+        return -(z[np.arange(len(y)), y] - np.log(np.exp(z).sum(1))).mean()
+
+    return float(minimize_scalar(nll, bounds=(0.3, 5.0), method="bounded").x)
+
+
+def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
+               cal: pd.DataFrame, use_eg: bool = True, use_delta: bool = False) -> tuple[Bundle, callable]:
+    from sklearn.decomposition import PCA
+    from sklearn.isotonic import IsotonicRegression
+
+    pca = pca_delta = None
+    if backend == "w2v2":
+        pca = PCA(N_PCA, random_state=SEED).fit(tr.attrs["emb"])
+    if backend == "w2v2" and use_delta:
+        ed = tr.attrs["emb_delta"]
+        pca_delta = PCA(N_PCA, random_state=SEED).fit(ed[np.isfinite(ed).all(axis=1)])
+    cols = eg_cols if use_eg else []
+    shell = Bundle(backend=backend, eg_cols=cols, use_bz=use_bz and use_eg, state_model=None,
+                   state_temperature=1.0, distress_model=None, distress_calibrator=None,
+                   confidence_calibrator=None, pca=pca, use_delta=use_delta,
+                   pca_delta=pca_delta)
+
+    def X_of(df: pd.DataFrame) -> np.ndarray:
+        eg = df[cols].to_numpy(float) if cols else np.zeros((len(df), 0))
+        bz = df[bz_columns(cols)].to_numpy(float) if shell.use_bz else None
+        adv = df[list(ADV)].to_numpy(float)
+        return shell.matrix(eg, bz, adv, df.attrs["emb"], df[list(ADV_DELTA)].to_numpy(float),
+                            df.attrs["emb_delta"])
+
+    lab_tr = (tr.state.notna() & tr.has_speech).to_numpy()
+    lab_cal = (cal.state.notna() & cal.has_speech).to_numpy()
+    Xtr, Xcal = X_of(tr), X_of(cal)
+    # Early in a call the baseline is not ready and these features are missing: teach the heads that.
+    base_cols = [i for i, c in enumerate(shell.columns) if c.endswith(("__bz", "__delta"))]
+    if base_cols:
+        blank = np.random.default_rng(SEED).random(len(Xtr)) < EARLY_CALL_FRACTION
+        Xtr[np.ix_(blank, base_cols)] = np.nan
+    ytr = tr.state[lab_tr].map({s: i for i, s in enumerate(TRAINED_STATES)}).to_numpy()
+    ycal = cal.state[lab_cal].map({s: i for i, s in enumerate(TRAINED_STATES)}).to_numpy()
+    w = sample_weight(tr[lab_tr])
+
+    state = _lgbm_clf(class_weight="balanced").fit(Xtr[lab_tr], ytr, sample_weight=w)
+    shell.state_model = state
+    shell.state_temperature = _temperature(state.predict_proba(Xcal[lab_cal]), ycal)
+
+    dist = _lgbm_clf().fit(Xtr[lab_tr], tr.distress[lab_tr].to_numpy(), sample_weight=w)
+    shell.distress_model = dist
+    shell.distress_calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(
+        dist.predict_proba(Xcal[lab_cal])[:, 1], cal.distress[lab_cal].to_numpy())
+
+    if backend == "w2v2":
+        # Arousal / valence are the pretrained model's own (MSP-Podcast, natural speech) outputs.
+        # A rescale onto the acted circumplex targets is fitted for the report only: it raised CCC on
+        # CREMA-D but lowered cross-corpus arousal CCC on RAVDESS, so it is not shipped.
+        fits = []
+        for col, tgt in (("w2v2_arousal", "arousal_target"), ("w2v2_valence", "valence_target")):
+            s, _ = np.polyfit(tr[col].to_numpy(float), tr[tgt].to_numpy(float), 1)
+            sd_ratio = tr[tgt].std() / tr[col].std()  # CCC rewards matching spread
+            s = float(np.sign(s) * sd_ratio)
+            fits.append((s, float(tr[tgt].mean() - s * tr[col].mean())))
+        shell.meta_av_rescale = (fits[0], fits[1])
+        shell.av_linear = ((1.0, 0.0), (1.0, 0.0))
+    else:
+        sp = tr.has_speech.to_numpy()
+        shell.av_models = (_lgbm_reg().fit(Xtr[sp], tr.arousal_target.to_numpy()[sp]),
+                           _lgbm_reg().fit(Xtr[sp], tr.valence_target.to_numpy()[sp]))
+
+    # confidence: P(top state is right | calibrated top probability), on calibration speakers
+    logp = np.log(np.clip(state.predict_proba(Xcal[lab_cal]), 1e-6, 1)) / shell.state_temperature
+    p = np.exp(logp - logp.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    shell.confidence_calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(
+        p.max(1), (p.argmax(1) == ycal).astype(float))
+    shell.meta = {"n_train": int(lab_tr.sum()), "n_calib": int(lab_cal.sum()),
+                  "train_speakers": sorted(tr.speaker.unique().tolist()),
+                  "calib_speakers": sorted(cal.speaker.unique().tolist()),
+                  "temperature": shell.state_temperature, "use_egemaps": use_eg,
+                  "av_rescale_not_shipped": getattr(shell, "meta_av_rescale", None)}
+    return shell, X_of
+
+
+def raw_w2v2_ccc(df: pd.DataFrame, rescale=None) -> dict:
+    (sa, ia), (sv, iv) = rescale or ((1.0, 0.0), (1.0, 0.0))
+    a = np.clip(sa * df.w2v2_arousal.to_numpy() + ia, -1, 1)
+    v = np.clip(sv * df.w2v2_valence.to_numpy() + iv, -1, 1)
+    return {"ccc_arousal": ccc(df.arousal_target.to_numpy(), a),
+            "ccc_valence": ccc(df.valence_target.to_numpy(), v)}
+
+
+VARIANTS = {
+    # name: (backend, use_bz, use_egemaps, use_w2v2_delta)
+    "egemaps": ("egemaps", False, True, False),
+    "egemaps+bz": ("egemaps", True, True, False),
+    "w2v2": ("w2v2", False, False, False),
+    "w2v2+egemaps+bz": ("w2v2", True, True, False),
+    "w2v2+egemaps+bz+w2v2delta": ("w2v2", True, True, True),
+}
+SHIPPED = {"w2v2": "w2v2+egemaps+bz+w2v2delta", "egemaps": "egemaps+bz"}
+
+
+def main(argv: list[str] | None = None) -> None:
+    import joblib
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", type=Path, default=Path("data/interim/emote"))
+    ap.add_argument("--models", type=Path, default=Path("models/emote"))
+    ap.add_argument("--report", type=Path, default=Path("eval"))
+    a = ap.parse_args(argv)
+
+    crema, rav = load_corpus(a.data, "crema"), load_corpus(a.data, "ravdess")
+    eg_cols = [c for c in egemaps_columns(list(crema.columns)) if c in rav.columns]
+    crema, rav = add_bz(crema, eg_cols), add_bz(rav, eg_cols)
+    crema, rav = mark_speech(crema, eg_cols), mark_speech(rav, eg_cols)
+    split = speaker_split(crema.speaker, seed=SEED)
+
+    def part(mask):
+        d = crema[mask].copy()
+        d.attrs = {k: v[mask] for k, v in crema.attrs.items()}
+        return d
+
+    tr, cal, te = part(split.train), part(split.calib), part(split.test)
+    report: dict = {
+        "split": {"train_speakers": int(tr.speaker.nunique()), "calib_speakers": int(cal.speaker.nunique()),
+                  "test_speakers": int(te.speaker.nunique()), "test_speaker_ids": sorted(te.speaker.unique())},
+        "n_egemaps_features": len(eg_cols),
+        "pretrained_w2v2_raw": {"crema_test": raw_w2v2_ccc(te), "ravdess": raw_w2v2_ccc(rav)},
+        "variants": {},
+    }
+    a.models.mkdir(parents=True, exist_ok=True)
+    for name, (backend, use_bz, use_eg, use_delta) in VARIANTS.items():
+        bundle, X_of = fit_bundle(backend, use_bz, eg_cols, tr, cal, use_eg, use_delta)
+        report["variants"][name] = {"crema_test": evaluate(bundle, te, X_of(te)),
+                                    "ravdess": evaluate(bundle, rav, X_of(rav))}
+        if name == SHIPPED["w2v2"]:
+            resc = bundle.meta["av_rescale_not_shipped"]
+            report["w2v2_rescaled_to_proxy_not_shipped"] = {
+                "fit": resc, "crema_test": raw_w2v2_ccc(te, resc), "ravdess": raw_w2v2_ccc(rav, resc)}
+        for ship, vname in SHIPPED.items():
+            if vname == name:
+                bundle.meta["variant"] = name
+                joblib.dump(bundle, a.models / f"emote_{ship}.joblib", compress=3)
+        print(name, json.dumps({k: {m: round(v, 3) for m, v in r.items() if isinstance(v, float)}
+                                for k, r in report["variants"][name].items()}), flush=True)
+    a.report.mkdir(parents=True, exist_ok=True)
+    (a.report / "emote_report.json").write_text(json.dumps(report, indent=2, default=float))
+
+
+if __name__ == "__main__":
+    main()

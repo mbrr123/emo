@@ -62,6 +62,28 @@ python -m air.audio call.wav --jsonl obs.jsonl # dump every Observation
 - Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of accepted speech. Every window feature also gets a `__bz` baseline z-score.
 - All thresholds in `config/audio.yaml`. Per-tick timing in `FrontEnd.last_stage_ms` / `latency_summary()`.
 
+## EMOTE (`air.emote`)
+
+```bash
+pip install -e ".[dev,audio,emote]"
+python -m air.emote.fetch model crema ravdess                  # ~1.4 GB, nothing committed
+python -m air.emote.extract --crema data/raw/crema-d --ravdess data/raw/ravdess   # ~1 h on 4 cores
+python -m air.emote.train                                      # ~1 min -> models/emote/*.joblib, eval/emote_report.json
+python -m air.emote.eval_stream --calls 20                     # stitched calls through the live path + latency
+python -m air.emote.report                                     # eval/emote_report.md
+python -m air.emote.worker call.wav                            # one EmoteState line per second
+```
+
+In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_audio())` every tick, and `frontend.set_distress_feedback(tracker.baseline_feedback(state))`. `air.emote.worker.emote_stream` does exactly that.
+
+- **Primary backend.** audEERING `wav2vec2-large-robust-12-ft-emotion-msp-dim` (official ONNX export, run with onnxruntime) on the trailing 3 s of audio gives arousal, dominance, valence and a 1024-d embedding. LightGBM heads take [wav2vec2 A/D/V + 64 PCA components of the embedding + the same two minus the caller's own running median + 127 eGeMAPS window statistics + their baseline z-scores].
+- **Fallback.** The same heads on eGeMAPS + baseline z only. Picked at start-up if the model file or onnxruntime is missing, and per tick if no audio is passed.
+- **Outputs.** arousal / valence are the pretrained model's own values rescaled to −1..1. Three trained states (calm, agitated, subdued_distress), temperature-calibrated; `uncertain` is the abstention when confidence < 0.4. Distress probability is a separate binary head, isotonic-calibrated on held-out speakers. Confidence = isotonic P(state correct | top probability) × speech amount × audio reliability × (0.85 until the baseline is ready). During silence the last estimate is held and confidence decays 3 % per second. `evidence` is the three largest gauge z-scores.
+- **Labels** (CREMA-D, `air/emote/labels.py`): anger and high-intensity fear/disgust → agitated; sadness and low-intensity fear → subdued_distress; neutral and happy → calm; low-intensity disgust left out. Distress = agitated or subdued_distress. Clips are weighted by voice-only rater agreement. Everything is split by actor; RAVDESS is test-only.
+- **Training/serving match.** Training features come from running each clip through the real `FrontEnd`. Offline, baseline z-scores use the actor's other neutral clips in place of a call's first calm seconds, with the live formula; 15 % of training rows have them blanked so the heads also work before `baseline_ready`.
+- **Results** are in [`eval/emote_report.md`](eval/emote_report.md).
+- **Thresholds** are in `TrackerConfig` (`air/emote/model.py`).
+
 ## Ground rules
 
 - No transcripts, ASR or words anywhere. `tests/test_no_transcripts.py` enforces it.

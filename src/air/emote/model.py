@@ -1,0 +1,258 @@
+"""EMOTE at run time: Observation (+ the 5 s audio window) in, ``EmoteState`` out, once a second.
+
+Two trained bundles sit behind one interface (``EmoteTracker``):
+
+- ``w2v2``: audEERING wav2vec2 arousal / dominance / valence and a PCA of its pooled embedding,
+  plus eGeMAPS window statistics and their baseline z-scores, into LightGBM heads.
+- ``egemaps``: the same heads on eGeMAPS + baseline z only. Used when the encoder is missing, too
+  slow, or a tick arrives without audio. Arousal / valence then come from LightGBM regressors.
+
+Each bundle has:
+- a 3-class state head (calm / agitated / subdued_distress), temperature-calibrated on held-out
+  speakers;
+- a binary distress head, isotonic-calibrated on held-out speakers;
+- a confidence map: isotonic P(state is right | top probability), fitted on held-out speakers.
+
+``uncertain`` is the abstention: chosen when confidence (model confidence times audio reliability
+and the amount of speech) is below ``abstain_below``. During silence the last estimate is held and
+its confidence decays, so a pause is not mistaken for a change of state.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from air.contracts import EmoteState, EmotionState, Observation
+from air.emote.encoder import REPO, EncoderOutput
+from air.emote.features import bz_columns, observation_vector
+
+MODELS_DIR = REPO / "models" / "emote"
+STATE_ORDER = (EmotionState.CALM, EmotionState.AGITATED, EmotionState.SUBDUED_DISTRESS)
+
+
+@dataclass
+class Bundle:
+    """Everything one backend needs. Saved with joblib by ``air.emote.train``."""
+
+    backend: str  # "w2v2" | "egemaps"
+    eg_cols: list[str]
+    use_bz: bool
+    state_model: object
+    state_temperature: float
+    distress_model: object
+    distress_calibrator: object  # IsotonicRegression on the raw distress score
+    confidence_calibrator: object  # IsotonicRegression: top prob -> P(correct)
+    pca: object | None = None  # embedding PCA (w2v2 only)
+    av_linear: tuple[tuple[float, float], tuple[float, float]] | None = None  # w2v2: (slope, icpt) A, V
+    av_models: tuple[object, object] | None = None  # egemaps: regressors for A, V
+    use_delta: bool = False  # w2v2 A/D/V and embedding minus the caller's own running median
+    pca_delta: object | None = None  # PCA of the embedding delta
+    meta: dict = field(default_factory=dict)
+
+    # ------------------------------------------------------------------ inputs
+    @property
+    def columns(self) -> list[str]:
+        cols = list(self.eg_cols) + (bz_columns(self.eg_cols) if self.use_bz else [])
+        if self.backend == "w2v2":
+            cols += ["w2v2_arousal", "w2v2_dominance", "w2v2_valence"]
+            if self.use_delta:
+                cols += ["w2v2_arousal__delta", "w2v2_dominance__delta", "w2v2_valence__delta"]
+            cols += [f"emb_pc{i}" for i in range(self.pca.n_components_)]
+            if self.use_delta:
+                cols += [f"emb_pc{i}__delta" for i in range(self.pca_delta.n_components_)]
+        return cols
+
+    def matrix(self, eg: np.ndarray, bz: np.ndarray | None, adv: np.ndarray | None,
+               emb: np.ndarray | None, adv_delta: np.ndarray | None = None,
+               emb_delta: np.ndarray | None = None) -> np.ndarray:
+        parts = [eg]
+        if self.use_bz:
+            parts.append(bz)
+        if self.backend == "w2v2":
+            parts.append(adv)
+            if self.use_delta:
+                parts.append(adv_delta if adv_delta is not None else np.full_like(adv, np.nan))
+            parts.append(self.pca.transform(emb))
+            if self.use_delta:
+                k = self.pca_delta.n_components_
+                if emb_delta is None:
+                    parts.append(np.full((len(adv), k), np.nan))
+                else:
+                    missing = ~np.isfinite(emb_delta).all(axis=1)
+                    z = self.pca_delta.transform(np.nan_to_num(emb_delta))
+                    z[missing] = np.nan  # baseline not formed yet
+                    parts.append(z)
+        return np.hstack(parts).astype(np.float32)
+
+    # ------------------------------------------------------------------ heads
+    def predict(self, X: np.ndarray, adv: np.ndarray | None = None) -> dict[str, np.ndarray]:
+        logp = np.log(np.clip(self.state_model.predict_proba(X), 1e-6, 1.0)) / self.state_temperature
+        p = np.exp(logp - logp.max(axis=1, keepdims=True))
+        p /= p.sum(axis=1, keepdims=True)
+        raw = self.distress_model.predict_proba(X)[:, 1]
+        distress = np.clip(self.distress_calibrator.predict(raw), 0.0, 1.0)
+        p_correct = np.clip(self.confidence_calibrator.predict(p.max(axis=1)), 0.0, 1.0)
+        if self.backend == "w2v2":
+            (sa, ia), (sv, iv) = self.av_linear
+            arousal, valence = sa * adv[:, 0] + ia, sv * adv[:, 2] + iv
+        else:
+            arousal, valence = self.av_models[0].predict(X), self.av_models[1].predict(X)
+        return {"state_probs": p, "distress": distress, "p_correct": p_correct,
+                "arousal": np.clip(arousal, -1, 1), "valence": np.clip(valence, -1, 1)}
+
+
+def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
+    import joblib
+
+    return joblib.load(Path(models_dir) / f"emote_{backend}.joblib")
+
+
+@dataclass
+class TrackerConfig:
+    abstain_below: float = 0.4  # confidence under this -> state "uncertain"
+    min_voiced_ratio: float = 0.15  # less speech than this in the window = no new estimate
+    speech_full_at: float = 0.4  # voiced ratio at which the speech factor reaches 1
+    reliability_full_at: float = 0.6
+    unready_baseline_factor: float = 0.85
+    fallback_factor: float = 0.9  # egemaps backend is a little less trusted
+    smooth: float = 0.5  # EMA weight of the newest tick (5 s windows overlap by 4 s)
+    silence_decay_per_s: float = 0.97
+    evidence_top_k: int = 3
+    adv_ref_ticks: int = 60  # memory of the caller's own w2v2 A/D/V (accepted baseline ticks only)
+    adv_ref_min: int = 3
+    # wav2vec2 sees only the trailing seconds: the training clips are ~3 s long, and cost grows with
+    # length (~0.25 s for 3 s vs ~0.42 s for 5 s on a 4-core CPU).
+    encoder_window_s: float = 3.0
+
+
+class EmoteTracker:
+    """Per-call EMOTE. Not thread-safe; one per worker."""
+
+    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder=None,
+                 cfg: TrackerConfig | None = None):
+        self.primary, self.fallback, self.encoder = primary, fallback, encoder
+        self.cfg = cfg or TrackerConfig()
+        self.tick_ms: deque[float] = deque(maxlen=3600)
+        self.reset()
+
+    @classmethod
+    def load(cls, models_dir: str | Path = MODELS_DIR, use_w2v2: bool = True,
+             cfg: TrackerConfig | None = None) -> EmoteTracker:
+        """Picks the w2v2 backend if its bundle and the ONNX encoder are present, else eGeMAPS."""
+        from air.emote import encoder as enc
+
+        fallback = load_bundle("egemaps", models_dir)
+        primary, encoder = None, None
+        if use_w2v2 and enc.available() and (Path(models_dir) / "emote_w2v2.joblib").exists():
+            primary, encoder = load_bundle("w2v2", models_dir), enc.W2v2Encoder()
+        return cls(primary, fallback, encoder, cfg)
+
+    def reset(self) -> None:
+        self._probs: np.ndarray | None = None
+        self._av: np.ndarray | None = None
+        self._distress: float | None = None
+        self._conf = 0.0
+        self._last_t: float | None = None
+        self._adv_ref: deque[np.ndarray] = deque(maxlen=self.cfg.adv_ref_ticks)
+        self._emb_ref: deque[np.ndarray] = deque(maxlen=self.cfg.adv_ref_ticks)
+        self.last_backend = "none"
+
+    # ------------------------------------------------------------------
+    def update(self, obs: Observation, audio: np.ndarray | None = None) -> EmoteState:
+        t0 = time.perf_counter()
+        c = self.cfg
+        voiced = obs.features.get("vad_voiced_ratio", obs.quality.voiced_ratio)
+        enough = voiced >= c.min_voiced_ratio and any("__" in k for k in obs.features)
+        dt = 1.0 if self._last_t is None else max(0.0, obs.t - self._last_t)
+        self._last_t = obs.t
+
+        if enough:
+            out, backend = self._infer(obs, audio)
+            a = c.smooth if self._probs is not None else 1.0
+            probs = out["state_probs"][0]
+            av = np.array([out["arousal"][0], out["valence"][0]])
+            self._probs = probs if self._probs is None else a * probs + (1 - a) * self._probs
+            self._av = av if self._av is None else a * av + (1 - a) * self._av
+            d = float(out["distress"][0])
+            self._distress = d if self._distress is None else a * d + (1 - a) * self._distress
+            conf = float(out["p_correct"][0])
+            conf *= min(1.0, voiced / c.speech_full_at)
+            conf *= min(1.0, obs.audio_reliability / c.reliability_full_at)
+            conf *= 1.0 if obs.baseline_ready else c.unready_baseline_factor
+            conf *= 1.0 if backend == "w2v2" else c.fallback_factor
+            self._conf = conf if self._conf == 0.0 else a * conf + (1 - a) * self._conf
+            self.last_backend = backend
+        else:
+            self._conf *= c.silence_decay_per_s ** dt
+
+        if self._probs is None:  # nothing heard yet this call
+            state_probs = {EmotionState.UNCERTAIN: 1.0}
+            arousal = valence = 0.0
+            distress, state = 0.0, EmotionState.UNCERTAIN
+        else:
+            conf = self._conf
+            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs)}
+            state_probs[EmotionState.UNCERTAIN] = 1.0 - conf
+            top = STATE_ORDER[int(np.argmax(self._probs))]
+            state = top if conf >= c.abstain_below else EmotionState.UNCERTAIN
+            arousal, valence = (float(x) for x in self._av)
+            distress = float(self._distress)
+
+        ev = {k: float(v) for k, v in obs.gauge_z.items() if v is not None and math.isfinite(v)}
+        ev = dict(sorted(ev.items(), key=lambda kv: -abs(kv[1]))[: c.evidence_top_k])
+        self.tick_ms.append((time.perf_counter() - t0) * 1e3)
+        return EmoteState(
+            call_id=obs.call_id, seq=obs.seq, t=obs.t,
+            arousal=float(np.clip(arousal, -1, 1)), valence=float(np.clip(valence, -1, 1)),
+            state=state, state_probs=state_probs,
+            distress_prob=float(np.clip(distress, 0, 1)),
+            confidence=float(np.clip(self._conf, 0, 1)),
+            audio_reliability=obs.audio_reliability, baseline_ready=obs.baseline_ready,
+            evidence=ev,
+        )
+
+    @staticmethod
+    def baseline_feedback(state: EmoteState) -> float | None:
+        """What to pass to ``FrontEnd.set_distress_feedback`` after this tick.
+
+        Nothing until the caller's baseline is ready: an early false alarm would otherwise freeze the
+        baseline before it forms, and a baseline that never forms keeps the alarm going (seen with the
+        eGeMAPS fallback on stitched calls). Abstentions are not fed back either.
+        """
+        if not state.baseline_ready or state.state == EmotionState.UNCERTAIN:
+            return None
+        return state.distress_prob
+
+    def _infer(self, obs: Observation, audio: np.ndarray | None) -> tuple[dict, str]:
+        enc_out: EncoderOutput | None = None
+        if self.primary is not None and self.encoder is not None and audio is not None:
+            enc_out = self.encoder(audio[-int(self.cfg.encoder_window_s * 16_000):])
+        b = self.primary if enc_out is not None else self.fallback
+        eg = observation_vector(obs.features, b.eg_cols)[None]
+        bz = observation_vector(obs.features, bz_columns(b.eg_cols))[None] if b.use_bz else None
+        adv = emb = delta = emb_delta = None
+        if enc_out is not None:
+            adv = np.array([[enc_out.arousal, enc_out.dominance, enc_out.valence]])
+            emb = enc_out.embedding[None]
+            if len(self._adv_ref) >= self.cfg.adv_ref_min:
+                delta = adv - np.median(np.stack(self._adv_ref), axis=0)
+                emb_delta = emb - np.median(np.stack(self._emb_ref), axis=0)
+            # same acceptance rule as the front end's baseline; added after use, never self-normalised
+            if obs.is_speech and not obs.baseline_frozen:
+                self._adv_ref.append(adv[0])
+                self._emb_ref.append(emb[0])
+        X = b.matrix(eg, bz, adv, emb, delta, emb_delta)
+        return b.predict(X, adv), b.backend
+
+    def latency_summary(self) -> dict[str, float]:
+        if not self.tick_ms:
+            return {}
+        a = np.array(self.tick_ms)
+        return {"n": float(a.size), "p50_ms": float(np.percentile(a, 50)),
+                "p95_ms": float(np.percentile(a, 95)), "max_ms": float(a.max())}
