@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Iterator, Literal
+from collections.abc import Iterator
+from typing import Literal
 
 from air.contracts import (
     GAUGES,
@@ -70,7 +71,7 @@ def fake_emote_stream(
         a = _clip(a + rng.gauss(0, 0.08), -1, 1)
         v = _clip(v + rng.gauss(0, 0.08), -1, 1)
         d = _clip(d + rng.gauss(0, 0.05), 0, 1)
-        lead = lambda k: _clip(d + 0.02 * k * (1 if arc != "calm" else 0), 0, 1)  # noqa: E731
+        drift = 0.0 if arc == "calm" else 0.02
         if d >= 0.5:
             state = EmotionState.AGITATED if a > 0 else EmotionState.SUBDUED_DISTRESS
         else:
@@ -87,7 +88,9 @@ def fake_emote_stream(
             audio_reliability=0.9,
             baseline_ready=seq >= 10,
             forecast=Forecast(
-                p_distress_5s=lead(5), p_distress_15s=lead(15), p_distress_30s=lead(30)
+                p_distress_5s=_clip(d + 5 * drift, 0, 1),
+                p_distress_15s=_clip(d + 15 * drift, 0, 1),
+                p_distress_30s=_clip(d + 30 * drift, 0, 1),
             ),
             evidence={"f0": round(2 * a, 2), "speech_rate": round(math.copysign(abs(a), a), 2)},
         )
