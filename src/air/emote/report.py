@@ -1,0 +1,116 @@
+"""Render ``eval/emote_report.json`` as ``eval/emote_report.md``.
+
+    python -m air.emote.report
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+NAMES = {
+    "egemaps": "eGeMAPS only",
+    "egemaps+bz": "eGeMAPS + baseline z (fallback, shipped)",
+    "w2v2": "wav2vec2 only",
+    "w2v2+egemaps+bz": "wav2vec2 + eGeMAPS + baseline z",
+    "w2v2+egemaps+bz+w2v2delta": "wav2vec2 + eGeMAPS + baseline z + wav2vec2 delta (primary, shipped)",
+}
+
+
+def _f(x, nd=2):
+    return "n/a" if x is None else f"{x:.{nd}f}"
+
+
+def _ci(r, k):
+    lo, hi = r[k]
+    return f"{r[k.replace('_ci95', '')]:.3f} ({lo:.2f}–{hi:.2f})"
+
+
+def render(rep: dict) -> str:
+    sp = rep["split"]
+    out = ["# EMOTE evaluation", ""]
+    out += [
+        (f"CREMA-D split by actor: {sp['train_speakers']} train, {sp['calib_speakers']} calibration, "
+        f"{sp['test_speakers']} test. RAVDESS (24 actors) is never trained on. "
+        "95% intervals are speaker-level bootstraps. Clips the front end's VAD hears as silence are "
+        "excluded from the clip-level metrics and reported as VAD misses."),
+        "",
+        "## Distress and state, clip level",
+        "",
+        "| Model | Corpus | Distress AUROC | Quiet-distress AUROC | Agitated AUROC | State macro-F1 | Brier | ECE |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for name, by in rep["variants"].items():
+        for corpus, r in by.items():
+            out.append(
+                f"| {NAMES.get(name, name)} | {corpus} | {_ci(r, 'distress_auroc_ci95')} | "
+                f"{_ci(r, 'quiet_distress_auroc_ci95')} | {r['agitated_auroc']:.3f} | "
+                f"{r['state_macro_f1']:.3f} | {r['distress_brier']:.3f} | {r['distress_ece']:.3f} |")
+    prim = rep["variants"]["w2v2+egemaps+bz+w2v2delta"]
+    out += ["", "## Operating points (primary model)", "",
+            ("| Corpus | Threshold | Distress recall | False alarm | Quiet-distress recall | "
+            "Quiet-distress recall incl. VAD misses | Agitated recall |"),
+            "|---|---|---|---|---|---|---|"]
+    for corpus, r in prim.items():
+        for t in ("0.5", "0.7"):
+            out.append(
+                f"| {corpus} | {t} | {r[f'distress_recall@{t}']:.2f} | {r[f'distress_false_alarm@{t}']:.2f} | "
+                f"{r[f'quiet_distress_recall@{t}']:.2f} | {r[f'quiet_distress_recall_e2e@{t}']:.2f} | "
+                f"{r[f'agitated_recall@{t}']:.2f} |")
+    c = prim["crema_test"]
+    out += ["", ("VAD misses on CREMA-D test (share of clips with no speech detected): "
+            f"calm {c['vad_miss_rate_calm']:.1%}, agitated {c['vad_miss_rate_agitated']:.1%}, "
+            f"subdued distress {c['vad_miss_rate_subdued_distress']:.1%}."), ""]
+    out += ["## Confidence (primary model)", "",
+            "| Corpus | Confidence ECE | Coverage at confidence ≥ 0.4 | State accuracy, all | State accuracy, confident |",
+            "|---|---|---|---|---|"]
+    for corpus, r in prim.items():
+        out.append(f"| {corpus} | {r['confidence_ece']:.3f} | {r['coverage@conf0.4']:.2f} | "
+                   f"{r['state_acc_all']:.3f} | {_f(r['state_acc@conf0.4'], 3)} |")
+    raw, resc = rep["pretrained_w2v2_raw"], rep.get("w2v2_rescaled_to_proxy_not_shipped")
+    out += ["", "## Arousal and valence (CCC)", "",
+            ("Targets are circumplex coordinates of the acted category (a proxy: neither corpus has "
+            "rated dimensions). All clips, VAD misses included."), "",
+            "| Output | CREMA-D test arousal | CREMA-D test valence | RAVDESS arousal | RAVDESS valence |",
+            "|---|---|---|---|---|",
+            (f"| Pretrained wav2vec2, rescaled to −1..1 (shipped) | {raw['crema_test']['ccc_arousal']:.2f} | "
+            f"{raw['crema_test']['ccc_valence']:.2f} | {raw['ravdess']['ccc_arousal']:.2f} | "
+            f"{raw['ravdess']['ccc_valence']:.2f} |")]
+    if resc:
+        out.append(f"| Linear rescale fitted on CREMA-D train (not shipped) | {resc['crema_test']['ccc_arousal']:.2f} | "
+                   f"{resc['crema_test']['ccc_valence']:.2f} | {resc['ravdess']['ccc_arousal']:.2f} | "
+                   f"{resc['ravdess']['ccc_valence']:.2f} |")
+    eg = rep["variants"]["egemaps+bz"]
+    out.append(f"| eGeMAPS LightGBM regressors (fallback) | {eg['crema_test']['ccc_arousal']:.2f} | "
+               f"{eg['crema_test']['ccc_valence']:.2f} | {eg['ravdess']['ccc_arousal']:.2f} | "
+               f"{eg['ravdess']['ccc_valence']:.2f} |")
+    sc = rep.get("stitched_calls")
+    if sc:
+        out += ["", "## Streaming: stitched calls through the live path", "",
+                (f"{sc['n_calls']} calls from CREMA-D test actors, each four neutral clips then up to "
+                f"{sc['blocks_per_call']} three-clip blocks of one state. FrontEnd → EmoteTracker every "
+                "second, with the live adaptive baseline. Scored on ticks whose whole 5 s window is "
+                f"inside one block, after the baseline is ready. CPU: {sc['cpu']} cores (cloud container)."), "",
+                ("| Backend | Distress AUROC / tick | Quiet-distress AUROC | Agitated AUROC | Uncertain share | "
+                "Front end p95 ms | EMOTE p95 ms | Total p50 ms | Total p95 ms | Max ms |"),
+                "|---|---|---|---|---|---|---|---|---|---|"]
+        for name in ("w2v2", "egemaps"):
+            r = sc[name]
+            lat = r["latency_ms"]
+            out.append(
+                f"| {name} | {r['distress_auroc_per_tick']:.3f} | {r['quiet_distress_auroc_per_tick']:.3f} | "
+                f"{r['agitated_auroc_per_tick']:.3f} | {r['uncertain_share']:.2f} | {lat['frontend_p95']:.0f} | "
+                f"{lat['emote_p95']:.0f} | {lat['total_p50']:.0f} | {lat['total_p95']:.0f} | {lat['total_max']:.0f} |")
+    return "\n".join(out) + "\n"
+
+
+def main(argv: list[str] | None = None) -> None:
+    src = Path(argv[0] if argv else (sys.argv[1] if len(sys.argv) > 1 else "eval/emote_report.json"))
+    md = src.with_suffix(".md")
+    md.write_text(render(json.loads(src.read_text())))
+    print(md)
+
+
+if __name__ == "__main__":
+    main()

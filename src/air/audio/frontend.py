@@ -103,6 +103,16 @@ class FrontEnd:
     def set_distress_feedback(self, distress_prob: float | None) -> None:
         self.baseline.set_distress_prob(distress_prob)
 
+    def window_audio(self) -> np.ndarray:
+        """Copy of the trailing window's samples (what the last Observation was computed on).
+
+        EMOTE's wav2vec2 encoder needs the waveform, which the Observation deliberately omits.
+        """
+        with self._lock:
+            if not self._win:
+                return np.zeros(0, dtype=np.float32)
+            return np.concatenate(self._win)[-int(self.cfg.window_s * self.sr):].copy()
+
     # ------------------------------------------------------------------ per tick
     def process_hop(self, hop: np.ndarray) -> Observation:
         with self._lock:

@@ -1,0 +1,160 @@
+"""Corpus label parsing and the mapping from acted emotions to EMOTE's states.
+
+Only the three acoustic states are trained. ``uncertain`` is not a class the audio can show: it is
+EMOTE abstaining (low confidence, bad audio, too little speech), decided at run time in
+``air.emote.model``. Clips whose label is ambiguous get ``state=None`` and are left out of training.
+
+Mapping (from the plan, adapted to what CREMA-D actually annotates):
+
+=====================  =======================================================================
+acted emotion          state
+=====================  =======================================================================
+anger                  agitated
+fear, high intensity   agitated
+fear, low intensity    subdued_distress
+disgust, high          agitated
+disgust, low           left out (mild disgust is neither calm nor distressed)
+sadness                subdued_distress
+neutral, happy         calm (RAVDESS "calm" too)
+surprise (RAVDESS)     left out
+=====================  =======================================================================
+
+"High intensity" for CREMA-D is the acted level HI on the one sentence with levels (IEO), and
+otherwise the crowd's voice-only intensity rating at or above that emotion's median. For RAVDESS it
+is the acted "strong" intensity.
+
+``distress`` (the binary target of the distress head) is ``agitated or subdued_distress``. A
+valence cut-off on agitated clips, as the plan suggested, needs valence labels these corpora do not
+have, so it is not applied. ``quiet_distress`` marks the subdued_distress clips so their recall can
+be reported on its own.
+
+Arousal / valence targets for the CCC report are circumplex coordinates of the acted category,
+scaled down for low intensity. They are a proxy, not rated dimensions; say so whenever CCC is quoted.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+TRAINED_STATES = ("calm", "agitated", "subdued_distress")
+
+CREMA_EMO = {"ANG": "anger", "DIS": "disgust", "FEA": "fear", "HAP": "happy", "NEU": "neutral", "SAD": "sad"}
+RAVDESS_EMO = {
+    "01": "neutral", "02": "calm", "03": "happy", "04": "sad",
+    "05": "anger", "06": "fear", "07": "disgust", "08": "surprise",
+}
+# Circumplex coordinates (arousal, valence) in -1..1 at full intensity.
+CIRCUMPLEX = {
+    "neutral": (0.0, 0.0),
+    "calm": (-0.4, 0.3),
+    "happy": (0.5, 0.7),
+    "sad": (-0.5, -0.6),
+    "anger": (0.8, -0.6),
+    "fear": (0.7, -0.6),
+    "disgust": (0.3, -0.7),
+    "surprise": (0.7, 0.3),
+}
+LOW_INTENSITY_SCALE = 0.6
+
+
+def map_state(emotion: str, high: bool) -> str | None:
+    if emotion == "anger":
+        return "agitated"
+    if emotion == "fear":
+        return "agitated" if high else "subdued_distress"
+    if emotion == "disgust":
+        return "agitated" if high else None
+    if emotion == "sad":
+        return "subdued_distress"
+    if emotion in ("neutral", "happy", "calm"):
+        return "calm"
+    return None
+
+
+def av_target(emotion: str, high: bool) -> tuple[float, float]:
+    a, v = CIRCUMPLEX[emotion]
+    s = 1.0 if (high or emotion in ("neutral", "calm")) else LOW_INTENSITY_SCALE
+    return a * s, v * s
+
+
+def _finish(df: pd.DataFrame) -> pd.DataFrame:
+    df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high)]
+    df["distress"] = df.state.isin(["agitated", "subdued_distress"]).astype(int)
+    df["quiet_distress"] = (df.state == "subdued_distress").astype(int)
+    av = [av_target(e, h) for e, h in zip(df.emotion, df.high)]
+    df["arousal_target"] = [a for a, _ in av]
+    df["valence_target"] = [v for _, v in av]
+    return df
+
+
+def load_crema(root: str | Path) -> pd.DataFrame:
+    """CREMA-D clip table. ``root`` holds ``AudioWAV/``, ``finishedResponses.csv`` and
+    ``processedResults/summaryTable.csv`` (or ``summaryTable.csv``) from the CREMA-D repository."""
+    root = Path(root)
+    summ_path = root / "processedResults" / "summaryTable.csv"
+    if not summ_path.exists():
+        summ_path = root / "summaryTable.csv"
+    summ = pd.read_csv(summ_path).set_index("FileName")
+    resp = pd.read_csv(root / "finishedResponses.csv", low_memory=False)
+    voice = resp[resp.queryType == 1]  # 1 = audio only (2 = face, 3 = audio-visual)
+    rows = []
+    for name in summ.index:
+        actor, sentence, emo, level = name.split("_")
+        rows.append({"clip": name, "speaker": f"crema_{actor}", "sentence": sentence,
+                     "emotion": CREMA_EMO[emo], "acted_level": level,
+                     "path": str(root / "AudioWAV" / f"{name}.wav")})
+    df = pd.DataFrame(rows)
+    # share of voice-only raters who picked the acted emotion (respEmo codes are first letters)
+    agree = (voice.assign(hit=voice.respEmo == voice.clipName.str.split("_").str[2].str[0])
+             .groupby("clipName").hit.mean())
+    df["voice_agreement"] = df["clip"].map(agree).fillna(0.0).to_numpy()
+    df["voice_level"] = pd.to_numeric(df["clip"].map(summ.VoiceLevel), errors="coerce").to_numpy()
+    med = df.groupby("emotion").voice_level.transform("median")
+    df["high"] = np.where(df.acted_level.isin(["HI", "LO", "MD"]), df.acted_level == "HI",
+                          df.voice_level >= med)
+    return _finish(df)
+
+
+def load_ravdess(root: str | Path) -> pd.DataFrame:
+    """RAVDESS speech table from ``Actor_XX/03-01-EE-II-SS-RR-AA.wav`` files (audio-only speech)."""
+    rows = []
+    for p in sorted(Path(root).rglob("*.wav")):
+        parts = p.stem.split("-")
+        if len(parts) != 7 or parts[0] != "03" or parts[1] != "01":
+            continue
+        rows.append({"clip": p.stem, "speaker": f"ravdess_{parts[6]}", "sentence": parts[4],
+                     "emotion": RAVDESS_EMO[parts[2]], "acted_level": parts[3],
+                     "high": parts[3] == "02", "voice_agreement": np.nan, "path": str(p)})
+    return _finish(pd.DataFrame(rows))
+
+
+def sample_weight(df: pd.DataFrame) -> np.ndarray:
+    """Down-weight clips listeners could not recognise from the voice (CREMA-D voice agreement)."""
+    a = df.voice_agreement.fillna(1.0).to_numpy()
+    return 0.4 + 0.6 * a
+
+
+@dataclass(frozen=True)
+class SpeakerSplit:
+    train: np.ndarray
+    calib: np.ndarray
+    test: np.ndarray
+
+
+def speaker_split(speakers: pd.Series, seed: int = 0, test_frac: float = 0.2,
+                  calib_frac: float = 0.15) -> SpeakerSplit:
+    """Boolean masks; every speaker is in exactly one part (never split by clip)."""
+    uniq = np.array(sorted(speakers.unique()))
+    rng = np.random.default_rng(seed)
+    rng.shuffle(uniq)
+    n_test = round(test_frac * len(uniq))
+    n_cal = round(calib_frac * len(uniq))
+    test_s, cal_s = set(uniq[:n_test]), set(uniq[n_test:n_test + n_cal])
+    s = speakers.to_numpy()
+    test = np.isin(s, list(test_s))
+    calib = np.isin(s, list(cal_s))
+    return SpeakerSplit(train=~(test | calib), calib=calib, test=test)
