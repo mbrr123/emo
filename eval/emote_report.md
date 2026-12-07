@@ -51,5 +51,5 @@ Targets are circumplex coordinates of the acted category (a proxy: neither corpu
 
 | Backend | Distress AUROC / tick | Quiet-distress AUROC | Agitated AUROC | Uncertain share | Front end p95 ms | EMOTE p95 ms | Total p50 ms | Total p95 ms | Max ms |
 |---|---|---|---|---|---|---|---|---|---|
-| w2v2 | 0.906 | 0.915 | 0.898 | 0.05 | 76 | 623 | 343 | 695 | 952 |
-| egemaps | 0.782 | 0.779 | 0.785 | 0.16 | 69 | 10 | 55 | 77 | 111 |
+| w2v2 | 0.906 | 0.915 | 0.898 | 0.05 | 69 | 320 | 306 | 376 | 547 |
+| egemaps | 0.782 | 0.779 | 0.785 | 0.16 | 58 | 7 | 46 | 67 | 112 |
