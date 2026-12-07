@@ -45,6 +45,10 @@ pip install -e ".[dev,audio]"      # add the audio front end, etc.
 pytest
 ```
 
+## HAMILTON
+
+`air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation and the script step. Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
+
 ## Ground rules
 
 - No transcripts, ASR or words anywhere. `tests/test_no_transcripts.py` enforces it.
