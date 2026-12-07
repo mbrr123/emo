@@ -31,5 +31,5 @@ addopts = "-q"
 markers = ["slow: real-time tests that sleep (deselect with -m 'not slow')"]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py310"

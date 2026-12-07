@@ -14,8 +14,8 @@ Rules for changing this file:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import Enum
-from typing import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,7 +41,9 @@ class QualityFlags(_Model):
     voiced_ratio: float = Field(ge=0.0, le=1.0, description="Share of the 5 s window VAD marks as speech.")
     clipping_fraction: float = Field(0.0, ge=0.0, le=1.0, description="Share of clipped samples.")
     snr_db: float | None = Field(None, description="Speech vs non-speech energy estimate, dB.")
-    f0_confidence: float | None = Field(None, ge=0.0, le=1.0, description="Mean pitch-tracker confidence on voiced frames.")
+    f0_confidence: float | None = Field(
+        None, ge=0.0, le=1.0, description="Mean pitch-tracker confidence on voiced frames."
+    )
 
 
 class Observation(_Model):
@@ -179,7 +181,7 @@ class ActionMask(_Model):
         return max(self.allowed, key=ACTION_STRICTNESS.__getitem__)
 
     @classmethod
-    def of(cls, actions: Iterable[Action]) -> "ActionMask":
+    def of(cls, actions: Iterable[Action]) -> ActionMask:
         return cls(allowed=frozenset(actions))
 
 

@@ -1,0 +1,31 @@
+# Safety controller thresholds. Starting points from the plan; tune on stitched calls.
+# Every key here maps 1:1 to air.safety.config.SafetyConfig (unknown keys are rejected).
+
+# Rule 1: fail-safe -> handoff
+stale_after_s: 2.5            # no new EMOTE update for this long. 2.5 s + 0.25 s watchdog tick keeps fault-to-handoff <= 3 s
+startup_grace_s: 5.0          # how long to wait for the first EMOTE update of a call
+low_reliability: 0.3          # audio_reliability below this ...
+low_reliability_for_s: 10.0   # ... continuously for this long
+
+# Rule 2: detected distress -> handoff
+distress_handoff: 0.7         # distress_prob at or above this ...
+distress_k: 3                 # ... in at least k ...
+distress_n: 5                 # ... of the last n EMOTE updates
+
+# Rule 3: high uncertainty -> handoff (only once the personal baseline is ready)
+low_confidence: 0.4
+low_confidence_for_s: 15.0
+
+# Rule 4: rising risk -> de-escalate
+forecast_deescalate: 0.5      # forecast P(distress within 15 s) at or above this, or
+distress_deescalate: 0.4      # current distress_prob at or above this
+
+# Hysteresis: entering a stricter mode is immediate; leaving needs exit_dwell_s
+# continuously below the lower thresholds.
+exit_distress: 0.3
+exit_forecast: 0.35
+exit_dwell_s: 10.0
+latch_handoff: true           # handoff stays on for the rest of the call
+
+# Runtime
+watchdog_interval_s: 0.25     # SafetyLoop evaluates this often, whether or not EMOTE sent anything

@@ -1,0 +1,58 @@
+"""Safety controller thresholds, loaded from config/safety.yaml."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "safety.yaml"
+
+
+class SafetyConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    stale_after_s: float = Field(2.5, gt=0)
+    startup_grace_s: float = Field(5.0, gt=0)
+    low_reliability: float = Field(0.3, ge=0, le=1)
+    low_reliability_for_s: float = Field(10.0, ge=0)
+
+    distress_handoff: float = Field(0.7, ge=0, le=1)
+    distress_k: int = Field(3, ge=1)
+    distress_n: int = Field(5, ge=1)
+
+    low_confidence: float = Field(0.4, ge=0, le=1)
+    low_confidence_for_s: float = Field(15.0, ge=0)
+
+    forecast_deescalate: float = Field(0.5, ge=0, le=1)
+    distress_deescalate: float = Field(0.4, ge=0, le=1)
+
+    exit_distress: float = Field(0.3, ge=0, le=1)
+    exit_forecast: float = Field(0.35, ge=0, le=1)
+    exit_dwell_s: float = Field(10.0, ge=0)
+    latch_handoff: bool = True
+
+    watchdog_interval_s: float = Field(0.25, gt=0)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> SafetyConfig:
+        if self.distress_k > self.distress_n:
+            raise ValueError("distress_k must be <= distress_n")
+        if self.exit_distress > self.distress_deescalate:
+            raise ValueError("exit_distress must be <= distress_deescalate (hysteresis band)")
+        if self.exit_forecast > self.forecast_deescalate:
+            raise ValueError("exit_forecast must be <= forecast_deescalate (hysteresis band)")
+        if self.distress_deescalate > self.distress_handoff:
+            raise ValueError("distress_deescalate must be <= distress_handoff")
+        return self
+
+
+def load_config(path: str | Path | None = None) -> SafetyConfig:
+    p = Path(path) if path is not None else DEFAULT_PATH
+    if not p.exists():
+        if path is not None:
+            raise FileNotFoundError(p)
+        return SafetyConfig()
+    data = yaml.safe_load(p.read_text()) or {}
+    return SafetyConfig(**data)
