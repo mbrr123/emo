@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+build/
+dist/
+# Datasets and audio stay out of git (download scripts go in data/README.md)
+data/raw/
+data/interim/
+*.wav
+*.flac
+*.mp3
+*.parquet
+models/
+.env
