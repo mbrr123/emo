@@ -208,7 +208,7 @@ def render(rep: dict) -> str:
     for k, r in rep["setups"].items():
         L.append(f"| {k} | {r['emote_distress_auroc']:.3f} | {r['distress_prob_identical_to_off']} | "
                  f"{r['decisions_identical_to_off']:.1%} | {r['distress_blocks_never_protected']}/{r['distress_blocks']} | "
-                 f"{r['median_s_to_protect']} | {r['distress_ticks_left_in_normal']:.1%} | "
+                 f"{r['median_s_to_protect']:.1f} | {r['distress_ticks_left_in_normal']:.1%} | "
                  f"{r['calm_ticks_not_normal']:.1%} | {r['handoff_share']:.1%} |")
     L += ["", "`off` = no forecaster. `advisory` = shipped default. `deescalate` = opt-in policy where a high forecast "
           "may also trigger de-escalation. `crashing` = a forecaster that raises every tick, behind the guard.", "",
