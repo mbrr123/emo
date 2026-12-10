@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -25,6 +26,10 @@ class SafetyConfig(BaseModel):
     low_confidence: float = Field(0.4, ge=0, le=1)
     low_confidence_for_s: float = Field(15.0, ge=0)
 
+    # How the Monte Carlo forecast may influence the mode. "advisory" (default): never; it is shown
+    # and logged only, so the controller's decisions are identical with or without a forecaster.
+    # "deescalate_only": a high forecast may also enter / hold DEESCALATE (never relax a mode).
+    forecast_policy: Literal["advisory", "deescalate_only"] = "advisory"
     forecast_deescalate: float = Field(0.5, ge=0, le=1)
     distress_deescalate: float = Field(0.4, ge=0, le=1)
 

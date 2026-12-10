@@ -4,7 +4,7 @@ Nothing in `data/raw/` or `data/interim/` is committed. Planned sources:
 
 - CREMA-D (ODbL): main training set for state and distress heads. Split by actor, never by clip.
 - RAVDESS (CC BY-NC-SA 4.0): cross-corpus test set only.
-- Synthetic Monte Carlo trajectories: priors and stress tests for the forecaster.
+- Forecaster: per-second EMOTE output on stitched CREMA-D calls (`data/interim/forecast/`), calibration actors to fit the observation model, test actors to evaluate. The earlier synthetic Monte Carlo dataset is not used.
 - Team recordings (with signed consent): demo calls.
 
 ## Getting the EMOTE data
