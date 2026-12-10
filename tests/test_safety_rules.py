@@ -74,13 +74,43 @@ def test_low_confidence_timer_resets():
     assert d.mode is Mode.NORMAL
 
 
-def test_forecast_triggers_deescalate_immediately():
+def test_advisory_forecast_is_logged_but_never_changes_the_mode():
     sim = Sim()
+    sim.step()
+    d = sim.step(p15=0.95)
+    assert d.mode is Mode.NORMAL and Action.CONTINUE in d.mask
+    assert d.triggers["p_distress_15s"] == pytest.approx(0.95)
+
+
+def test_advisory_forecast_does_not_hold_deescalate():
+    sim = Sim()
+    sim.step(distress=0.5)
+    modes = [sim.step(distress=0.1, p15=0.45).mode for _ in range(12)]
+    assert modes[-1] is Mode.NORMAL
+
+
+def test_forecast_triggers_deescalate_when_policy_allows():
+    sim = Sim(SafetyConfig(forecast_policy="deescalate_only"))
     sim.step()
     d = sim.step(p15=0.55)
     assert d.mode is Mode.DEESCALATE and d.rule is Rule.RISING_RISK
     assert Action.CONTINUE not in d.mask
     assert d.triggers["p_distress_15s"] == pytest.approx(0.55)
+
+
+@pytest.mark.parametrize("policy", ["advisory", "deescalate_only"])
+def test_malformed_forecast_is_ignored_not_a_failsafe(policy):
+    from air.contracts import Forecast
+    from safety_helpers import state
+
+    sim = Sim(SafetyConfig(forecast_policy=policy))
+    sim.step()
+    bad = Forecast.model_construct(p_distress_5s=float("nan"), p_distress_15s=7.0, p_distress_30s=None)
+    s = state(sim.seq).model_copy(update={"forecast": bad})
+    sim.now += 1.0
+    sim.ctl.observe(s, sim.now)
+    d = sim.ctl.tick(sim.now)
+    assert d.mode is Mode.NORMAL and "p_distress_15s" not in d.triggers
 
 
 def test_current_distress_deescalates_without_forecast():
@@ -145,6 +175,6 @@ def test_reset_clears_latch():
 
 def test_decision_record_is_flat():
     sim = Sim()
-    rec = sim.step(p15=0.6).to_record()
+    rec = sim.step(distress=0.5, p15=0.6).to_record()
     assert rec["mode"] == "deescalate" and rec["rule"] == Rule.RISING_RISK.value
     assert "trigger_p_distress_15s" in rec

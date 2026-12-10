@@ -11,7 +11,7 @@ audio (file or mic, 16 kHz mono)
   -> air.audio     VAD, eGeMAPS over a 5 s window every 1 s, speech rate, quality flags, personal baseline
   -> Observation
   -> air.emote     arousal / valence, 4 states, calibrated distress probability, confidence
-  -> air.forecast  regime-switching particle filter -> P(distress) at 5/15/30 s
+  -> air.forecast  fallback particle filter -> P(distress) at 5/15/30 s (advisory; never changes detection or the mode)
   -> EmoteState
   -> air.safety    deterministic state machine -> mode + allowed-action mask (never waits on the LLM)
   -> air.hamilton  deterministic ranker inside the mask; Qwen3 writes explanations asynchronously
@@ -98,3 +98,27 @@ calm, agitated (stressed/angry), subdued_distress (quiet distress/resigned), unc
 ## Licences of components
 
 opensmile and the audEERING wav2vec2 MSP-dim model are research/non-commercial only. Fine for the hackathon; replace before any production use.
+
+## Forecaster (`air.forecast`), a fallback
+
+The Monte Carlo forecast is advisory. EMOTE's detection and the safety controller are the protection;
+the forecast is shown and logged but, under the default `forecast_policy: advisory` in
+`config/safety.yaml`, no controller rule reads it. `GuardedForecaster` only ever sets
+`EmoteState.forecast`, never raises, and switches itself off for the call after 3 failures or slow
+steps. A malformed forecast is ignored rather than treated as a fault.
+
+```bash
+python -m air.forecast.collect --split calib --out data/interim/forecast/calib.parquet  # real EMOTE ticks
+python -m air.forecast.collect --split test  --out data/interim/forecast/test.parquet
+python -m air.forecast.fit data/interim/forecast/calib.parquet                          # -> config/forecast.yaml
+python -m air.forecast.compare                                                          # -> eval/forecast_report.md
+```
+
+In code: `g = GuardedForecaster(ParticleForecaster(load_params()))`, `g.reset()` per call, then
+`state = g.attach(state)` after EMOTE each tick.
+
+What is real and what is assumed: the observation model (how EMOTE's output looks in each state, the
+per-caller offset, tick-to-tick autocorrelation) is fitted on real EMOTE output from CREMA-D
+calibration actors. The transition rates between states are a stated prior: no reachable dataset
+records how a borrower's state changes second by second in a call. `config/forecast.yaml` records
+the source of each.
