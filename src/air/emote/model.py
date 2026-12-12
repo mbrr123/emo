@@ -28,12 +28,14 @@ from pathlib import Path
 
 import numpy as np
 
-from air.contracts import EmoteState, EmotionState, Observation
+from air.contracts import AcousticIndicators, DetailedState, EmoteDetail, EmoteState, EmotionState, Observation
 from air.emote.encoder import REPO, EncoderOutput
 from air.emote.features import bz_columns, observation_vector
 
 MODELS_DIR = REPO / "models" / "emote"
 STATE_ORDER = (EmotionState.CALM, EmotionState.AGITATED, EmotionState.SUBDUED_DISTRESS)
+DETAIL_ORDER = (DetailedState.CALM, DetailedState.STRESSED, DetailedState.ANGRY,
+                DetailedState.DISTRESSED, DetailedState.RESIGNED)  # = labels.DETAIL_STATES
 
 
 @dataclass
@@ -54,6 +56,9 @@ class Bundle:
     use_delta: bool = False  # w2v2 A/D/V and embedding minus the caller's own running median
     pca_delta: object | None = None  # PCA of the embedding delta
     meta: dict = field(default_factory=dict)
+    # Richer internal head over DETAIL_STATES (calm, stressed, angry, distressed, resigned).
+    detail_model: object | None = None
+    detail_temperature: float = 1.0
 
     # ------------------------------------------------------------------ inputs
     @property
@@ -103,8 +108,16 @@ class Bundle:
             arousal, valence = sa * adv[:, 0] + ia, sv * adv[:, 2] + iv
         else:
             arousal, valence = self.av_models[0].predict(X), self.av_models[1].predict(X)
-        return {"state_probs": p, "distress": distress, "p_correct": p_correct,
-                "arousal": np.clip(arousal, -1, 1), "valence": np.clip(valence, -1, 1)}
+        out = {"state_probs": p, "distress": distress, "p_correct": p_correct,
+               "arousal": np.clip(arousal, -1, 1), "valence": np.clip(valence, -1, 1)}
+        if self.backend == "w2v2" and adv is not None:
+            out["dominance"] = np.clip(adv[:, 1], -1, 1)
+        detail = getattr(self, "detail_model", None)  # bundles saved before 0.2 have none
+        if detail is not None:
+            lq = np.log(np.clip(detail.predict_proba(X), 1e-6, 1.0)) / getattr(self, "detail_temperature", 1.0)
+            q = np.exp(lq - lq.max(axis=1, keepdims=True))
+            out["detail_probs"] = q / q.sum(axis=1, keepdims=True)
+        return out
 
 
 def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
@@ -157,6 +170,8 @@ class EmoteTracker:
         self._probs: np.ndarray | None = None
         self._av: np.ndarray | None = None
         self._distress: float | None = None
+        self._detail: np.ndarray | None = None
+        self._dominance: float | None = None
         self._conf = 0.0
         self._last_t: float | None = None
         self._adv_ref: deque[np.ndarray] = deque(maxlen=self.cfg.adv_ref_ticks)
@@ -181,6 +196,12 @@ class EmoteTracker:
             self._av = av if self._av is None else a * av + (1 - a) * self._av
             d = float(out["distress"][0])
             self._distress = d if self._distress is None else a * d + (1 - a) * self._distress
+            if "detail_probs" in out:
+                q = out["detail_probs"][0]
+                self._detail = q if self._detail is None else a * q + (1 - a) * self._detail
+            if "dominance" in out:
+                dm = float(out["dominance"][0])
+                self._dominance = dm if self._dominance is None else a * dm + (1 - a) * self._dominance
             conf = float(out["p_correct"][0])
             conf *= min(1.0, voiced / c.speech_full_at)
             conf *= min(1.0, obs.audio_reliability / c.reliability_full_at)
@@ -215,7 +236,22 @@ class EmoteTracker:
             confidence=float(np.clip(self._conf, 0, 1)),
             audio_reliability=obs.audio_reliability, baseline_ready=obs.baseline_ready,
             evidence=ev,
+            indicators=AcousticIndicators.from_observation(obs),
+            detail=self._detail_state(),
         )
+
+    def _detail_state(self) -> EmoteDetail | None:
+        if self._probs is None:
+            return None
+        probs, top = {}, None
+        if self._detail is not None:
+            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail)}
+            top = DETAIL_ORDER[int(np.argmax(self._detail))]
+        dom = None if self._dominance is None else float(np.clip(self._dominance, -1, 1))
+        return EmoteDetail(dominance=dom, probs=probs, top=top,
+                           p_agitated=float(np.clip(self._probs[1], 0, 1)),
+                           p_subdued=float(np.clip(self._probs[2], 0, 1)),
+                           backend=self.last_backend)
 
     @staticmethod
     def baseline_feedback(state: EmoteState) -> float | None:

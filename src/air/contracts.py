@@ -19,7 +19,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"  # 0.2: EmoteState.indicators, EmoteState.detail
 
 # The six dashboard gauges. Keys used in ``Observation.gauges`` and ``Observation.gauge_z``.
 GAUGES: tuple[str, ...] = ("f0", "loudness", "speech_rate", "jitter", "shimmer", "hnr")
@@ -112,6 +112,104 @@ class Forecast(_Model):
     method: str = Field("particle_filter", description="particle_filter | persistence | ewma | logistic")
 
 
+class Indicator(_Model):
+    """One of the six primary acoustic indicators, in display units and against the caller's baseline.
+
+    ``value`` is None when the window had too little speech. ``z`` is None until the baseline has
+    enough accepted ticks (check ``EmoteState.baseline_ready`` before trusting it).
+    """
+
+    value: float | None = None
+    z: float | None = None
+    unit: str = ""
+
+
+# Display units of the six indicators (``Observation.gauges`` uses the same units).
+INDICATOR_UNITS: dict[str, str] = {
+    "f0": "Hz",
+    "loudness": "sone",
+    "speech_rate": "syl/s",
+    "jitter": "ratio",
+    "shimmer": "dB",
+    "hnr": "dB",
+}
+
+
+class AcousticIndicators(_Model):
+    """The six primary acoustic indicators from the original design, carried explicitly on every
+    EmoteState (not only as the top-3 ``evidence``), plus the two timing signals tracked separately.
+    """
+
+    f0: Indicator = Field(default_factory=lambda: Indicator(unit="Hz"))
+    loudness: Indicator = Field(default_factory=lambda: Indicator(unit="sone"))
+    speech_rate: Indicator = Field(default_factory=lambda: Indicator(unit="syl/s"))
+    jitter: Indicator = Field(default_factory=lambda: Indicator(unit="ratio"))
+    shimmer: Indicator = Field(default_factory=lambda: Indicator(unit="dB"))
+    hnr: Indicator = Field(default_factory=lambda: Indicator(unit="dB"))
+    silence_run_s: float = Field(0.0, ge=0.0)
+    response_latency_s: float | None = Field(None, ge=0.0)
+
+    @classmethod
+    def from_observation(cls, obs: Observation) -> AcousticIndicators:
+        def ind(g: str) -> Indicator:
+            v, z = obs.gauges.get(g), obs.gauge_z.get(g)
+            ok = lambda x: x if isinstance(x, (int, float)) and x == x and abs(x) != float("inf") else None
+            return Indicator(value=ok(v), z=ok(z), unit=INDICATOR_UNITS[g])
+
+        return cls(**{g: ind(g) for g in GAUGES}, silence_run_s=obs.silence_run_s,
+                   response_latency_s=obs.response_latency_s)
+
+    def as_dict(self) -> dict[str, float | None]:
+        """Flat {name: value, name__z: z, ...} for logs and the dashboard."""
+        out: dict[str, float | None] = {}
+        for g in GAUGES:
+            i: Indicator = getattr(self, g)
+            out[g], out[f"{g}__z"] = i.value, i.z
+        out["silence_run_s"], out["response_latency_s"] = self.silence_run_s, self.response_latency_s
+        return out
+
+
+class DetailedState(str, Enum):
+    """Richer internal estimates behind the four public states.
+
+    Five of the seven project-level states have acoustic proxies in the training corpora. The public
+    ``EmotionState`` (what the controller reads) is their aggregate: calm -> calm, stressed and angry
+    -> agitated, distressed and resigned -> subdued_distress. ``evasive`` and ``cooperative`` cannot be
+    established from the voice alone and are never estimated (see ``UNSUPPORTED_STATES``).
+    """
+
+    CALM = "calm"
+    STRESSED = "stressed"
+    ANGRY = "angry"
+    DISTRESSED = "distressed"
+    RESIGNED = "resigned"
+
+
+DETAIL_TO_STATE: dict[DetailedState, EmotionState] = {
+    DetailedState.CALM: EmotionState.CALM,
+    DetailedState.STRESSED: EmotionState.AGITATED,
+    DetailedState.ANGRY: EmotionState.AGITATED,
+    DetailedState.DISTRESSED: EmotionState.SUBDUED_DISTRESS,
+    DetailedState.RESIGNED: EmotionState.SUBDUED_DISTRESS,
+}
+UNSUPPORTED_STATES: tuple[str, ...] = ("evasive", "cooperative")
+
+
+class EmoteDetail(_Model):
+    """Internal estimates kept alongside the coarse state. Display and audit only: the safety
+    controller reads ``state``, ``distress_prob`` and ``confidence``, never these."""
+
+    dominance: float | None = Field(None, ge=-1.0, le=1.0)
+    # P(detailed state), sums to 1 over the five supported states (before abstention).
+    probs: dict[DetailedState, float] = Field(default_factory=dict)
+    top: DetailedState | None = None
+    # Separate scores the coarse state merges: how agitated vs how subdued the distress looks.
+    p_agitated: float | None = Field(None, ge=0.0, le=1.0)
+    p_subdued: float | None = Field(None, ge=0.0, le=1.0)
+    unsupported: tuple[str, ...] = UNSUPPORTED_STATES
+    backend: str | None = None
+
+
 class EmoteState(_Model):
     """EMOTE's output for one tick."""
 
@@ -133,6 +231,10 @@ class EmoteState(_Model):
     # Top contributing features vs baseline, e.g. {"f0": 2.1, "speech_rate": -1.4} (in SD).
     # Used by HAMILTON's explanation and the audit log.
     evidence: dict[str, float] = Field(default_factory=dict)
+    # All six acoustic indicators (value + baseline z), silence run and response latency.
+    indicators: AcousticIndicators | None = None
+    # Richer internal estimates behind ``state`` (detailed states, dominance). Not read by safety.
+    detail: EmoteDetail | None = None
 
 
 # --------------------------------------------------------------------------------------

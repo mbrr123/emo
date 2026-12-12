@@ -28,6 +28,9 @@ valence cut-off on agitated clips, as the plan suggested, needs valence labels t
 have, so it is not applied. ``quiet_distress`` marks the subdued_distress clips so their recall can
 be reported on its own.
 
+``detail`` is the richer internal label (``DETAIL_STATES``, see ``map_detail``). It always nests
+inside ``state``.
+
 Arousal / valence targets for the CCC report are circumplex coordinates of the acted category,
 scaled down for low intensity. They are a proxy, not rated dimensions; say so whenever CCC is quoted.
 """
@@ -41,6 +44,11 @@ import numpy as np
 import pandas as pd
 
 TRAINED_STATES = ("calm", "agitated", "subdued_distress")
+# Richer internal estimates (``EmoteState.detail``). Each nests inside one coarse state above, so the
+# two heads never disagree about which side of the calm / distress line a label sits on.
+DETAIL_STATES = ("calm", "stressed", "angry", "distressed", "resigned")
+DETAIL_PARENT = {"calm": "calm", "stressed": "agitated", "angry": "agitated",
+                 "distressed": "subdued_distress", "resigned": "subdued_distress"}
 
 CREMA_EMO = {"ANG": "anger", "DIS": "disgust", "FEA": "fear", "HAP": "happy", "NEU": "neutral", "SAD": "sad"}
 RAVDESS_EMO = {
@@ -75,6 +83,26 @@ def map_state(emotion: str, high: bool) -> str | None:
     return None
 
 
+def map_detail(emotion: str, high: bool) -> str | None:
+    """Detailed state (five of the seven project-level states; evasive / cooperative are not acoustic).
+
+    anger, high disgust -> angry; high fear -> stressed; low fear and high-intensity sadness ->
+    distressed (audibly upset but not loud); low-intensity sadness -> resigned (flat, withdrawn).
+    These are acted proxies for the project's categories, not validated call-centre labels.
+    """
+    if emotion == "anger":
+        return "angry"
+    if emotion == "disgust":
+        return "angry" if high else None
+    if emotion == "fear":
+        return "stressed" if high else "distressed"
+    if emotion == "sad":
+        return "distressed" if high else "resigned"
+    if emotion in ("neutral", "happy", "calm"):
+        return "calm"
+    return None
+
+
 def av_target(emotion: str, high: bool) -> tuple[float, float]:
     a, v = CIRCUMPLEX[emotion]
     s = 1.0 if (high or emotion in ("neutral", "calm")) else LOW_INTENSITY_SCALE
@@ -83,6 +111,7 @@ def av_target(emotion: str, high: bool) -> tuple[float, float]:
 
 def _finish(df: pd.DataFrame) -> pd.DataFrame:
     df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high)]
+    df["detail"] = [map_detail(e, h) for e, h in zip(df.emotion, df.high)]
     df["distress"] = df.state.isin(["agitated", "subdued_distress"]).astype(int)
     df["quiet_distress"] = (df.state == "subdued_distress").astype(int)
     av = [av_target(e, h) for e, h in zip(df.emotion, df.high)]

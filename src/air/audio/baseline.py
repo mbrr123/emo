@@ -10,6 +10,18 @@ persists with good audio and EMOTE is not reporting distress, it is taken as the
 normal (the nervous-at-first-then-settles case from the brief) and the baseline re-anchors.
 EMOTE's distress feedback has no such limit.
 
+Contamination guards (added 2026-12 after the "improve the baseline" decision):
+
+- **Delayed commit with rollback.** An accepted tick first waits in a pending queue for
+  ``commit_delay_ticks`` ticks. If distress feedback or atypical speech appears while it waits, the
+  whole queue is dropped. Windows overlap by 4 s and EMOTE's feedback arrives one tick late, so the
+  first seconds of a distress episode used to slip into the baseline before anything flagged them.
+- **Release delay.** After EMOTE's distress feedback falls back below the threshold, the baseline
+  stays frozen for ``distress_release_ticks`` more ticks (no flicker in and out of learning).
+- **Guarded re-anchor.** The atypical-speech re-anchor only happens if EMOTE's feedback stayed below
+  ``reanchor_max_distress`` for the whole atypical run, so a long, quiet distress episode that the
+  distress head only half-flags cannot become the caller's new normal.
+
 ``baseline_ready`` turns on after ``ready_voiced_s`` seconds of accepted speech. Before that,
 z-scores are emitted provisionally once ``provisional_min_ticks`` ticks are accepted, so the
 dashboard is not empty, but consumers should check ``baseline_ready``.
@@ -33,6 +45,16 @@ class BaselineUpdate:
     ready: bool
     frozen: bool
     reasons: list[str] = field(default_factory=list)
+    committed_t: list[float | None] = field(default_factory=list)  # ticks that joined the baseline now
+    rolled_back: int = 0  # pending ticks dropped this tick
+
+
+@dataclass
+class _Pending:
+    gauges: dict[str, float | None]
+    features: dict[str, float]
+    speech_s: float
+    t: float | None
 
 
 class AdaptiveBaseline:
@@ -47,6 +69,10 @@ class AdaptiveBaseline:
         self.voiced_s = 0.0
         self.distress_prob: float | None = None
         self._atypical_run = 0
+        self._atypical_max_distress = 0.0
+        self._since_distress = 1 << 30  # ticks since distress feedback was last at/above threshold
+        self._pending: deque[_Pending] = deque()
+        self.n_rolled_back = 0
 
     @property
     def ready(self) -> bool:
@@ -90,6 +116,7 @@ class AdaptiveBaseline:
         speech_s_new: float,
         reliability: float,
         is_speech: bool,
+        t: float | None = None,
     ) -> BaselineUpdate:
         c = self.cfg
         gauge_z = {
@@ -110,26 +137,48 @@ class AdaptiveBaseline:
                 feature_z = {k: float(v) for k, v in zip(keys, z) if np.isfinite(v)}
 
         reasons: list[str] = []
+        contaminating = False  # reasons that also drop the pending queue
         if not is_speech or voiced_ratio < c.min_voiced_ratio:
             reasons.append("silence")
         if reliability < c.min_reliability:
             reasons.append("bad_audio")
-        if self.distress_prob is not None and self.distress_prob >= c.external_distress_prob:
+        dp = self.distress_prob
+        if dp is not None and dp >= c.external_distress_prob:
             reasons.append("distress_feedback")
+            contaminating = True
+            self._since_distress = 0
+        else:
+            self._since_distress += 1
+            if self._since_distress <= c.distress_release_ticks:
+                reasons.append("distress_release")
         if self.ready:
             far = sum(1 for z in gauge_z.values() if z is not None and abs(z) >= c.outlier_z)
             if far >= c.outlier_count:
                 self._atypical_run += 1
-                if self._atypical_run <= c.max_atypical_ticks:
+                self._atypical_max_distress = max(self._atypical_max_distress, dp or 0.0)
+                too_distressed = self._atypical_max_distress >= c.reanchor_max_distress
+                if self._atypical_run <= c.max_atypical_ticks or too_distressed:
                     reasons.append("atypical_speech")
+                    contaminating = True
             else:
                 self._atypical_run = 0
+                self._atypical_max_distress = 0.0
         if all(gauges.get(g) is None for g in GAUGES):
             reasons.append("no_gauges")
 
         frozen = bool(reasons)
+        rolled = 0
+        if contaminating and self._pending:
+            rolled = len(self._pending)
+            self._pending.clear()
+            self.n_rolled_back += rolled
         if not frozen:
-            self._gauges.append(dict(gauges))
-            self._features.append(dict(features))
-            self.voiced_s += speech_s_new
-        return BaselineUpdate(gauge_z, feature_z, self.ready, frozen, reasons)
+            self._pending.append(_Pending(dict(gauges), dict(features), speech_s_new, t))
+        committed: list[float | None] = []
+        while len(self._pending) > c.commit_delay_ticks:
+            p = self._pending.popleft()
+            self._gauges.append(p.gauges)
+            self._features.append(p.features)
+            self.voiced_s += p.speech_s
+            committed.append(p.t)
+        return BaselineUpdate(gauge_z, feature_z, self.ready, frozen, reasons, committed, rolled)

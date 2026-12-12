@@ -202,7 +202,7 @@ class FrontEnd:
         t0 = time.perf_counter()
         base_feats = {k: v for k, v in features.items() if "__" in k or k == "speech_rate"}
         bu = self.baseline.update(
-            raw, base_feats if enough else {}, voiced_ratio, speech_s_hop, q.reliability, is_speech
+            raw, base_feats if enough else {}, voiced_ratio, speech_s_hop, q.reliability, is_speech, t=now
         )
         for k, z in bu.feature_z.items():
             features[f"{k}__bz"] = z
@@ -235,6 +235,7 @@ class FrontEnd:
         self.tick_ms.append(total)
         self.last_stage_ms = stage
         self.last_freeze_reasons = bu.reasons
+        self.last_baseline_update = bu  # committed_t / rolled_back, for contamination checks
         return obs
 
     def latency_summary(self) -> dict[str, float]:

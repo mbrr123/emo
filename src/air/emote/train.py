@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from air.emote.features import bz_columns, egemaps_columns, offline_baseline_z, reference_delta
-from air.emote.labels import TRAINED_STATES, sample_weight, speaker_split
+from air.emote.labels import DETAIL_PARENT, DETAIL_STATES, TRAINED_STATES, map_detail, sample_weight, speaker_split
 from air.emote.model import Bundle
 
 SEED = 0
@@ -42,6 +42,8 @@ def load_corpus(data: Path, name: str) -> pd.DataFrame:
     df[["w2v2_arousal", "w2v2_dominance", "w2v2_valence"]] = w["adv"][idx]
     df.attrs["emb"] = w["emb"][idx]
     df["corpus"] = name
+    if "detail" not in df.columns:  # label tables written before the detail head existed
+        df["detail"] = [map_detail(e, bool(h)) for e, h in zip(df.emotion, df.high)]
     return df
 
 
@@ -114,6 +116,20 @@ def evaluate(bundle: Bundle, df: pd.DataFrame, X: np.ndarray) -> dict:
     res["state_macro_f1"] = float(f1_score(y_state, pred, average="macro"))
     res["state_balanced_acc"] = float(balanced_accuracy_score(y_state, pred))
     res["state_confusion"] = confusion_matrix(y_state, pred, labels=[0, 1, 2]).tolist()
+
+    if "detail_probs" in out:
+        dl = df.detail.notna().to_numpy() & lab
+        y_det = df.detail[dl].map({s: i for i, s in enumerate(DETAIL_STATES)}).to_numpy()
+        q = out["detail_probs"][dl]
+        pd_ = q.argmax(1)
+        res["detail_macro_f1"] = float(f1_score(y_det, pd_, average="macro"))
+        res["detail_balanced_acc"] = float(balanced_accuracy_score(y_det, pd_))
+        res["detail_recall"] = {s: float((pd_[y_det == i] == i).mean()) if (y_det == i).any() else None
+                                for i, s in enumerate(DETAIL_STATES)}
+        res["detail_confusion"] = confusion_matrix(y_det, pd_, labels=list(range(len(DETAIL_STATES)))).tolist()
+        # does the detailed top state sit inside the coarse top state? (heads are trained separately)
+        parent = np.array([TRAINED_STATES.index(DETAIL_PARENT[DETAIL_STATES[i]]) for i in q.argmax(1)])
+        res["detail_nests_in_state"] = float((parent == out["state_probs"][dl].argmax(1)).mean())
 
     y = df.distress[lab].to_numpy()
     p = out["distress"][lab]
@@ -218,6 +234,13 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
     shell.state_model = state
     shell.state_temperature = _temperature(state.predict_proba(Xcal[lab_cal]), ycal)
 
+    # richer internal head: same rows, five detailed labels (always nested in the coarse state)
+    dtr = tr.detail[lab_tr].map({s: i for i, s in enumerate(DETAIL_STATES)}).to_numpy()
+    dcal = cal.detail[lab_cal].map({s: i for i, s in enumerate(DETAIL_STATES)}).to_numpy()
+    det = _lgbm_clf(class_weight="balanced").fit(Xtr[lab_tr], dtr, sample_weight=w)
+    shell.detail_model = det
+    shell.detail_temperature = _temperature(det.predict_proba(Xcal[lab_cal]), dcal)
+
     dist = _lgbm_clf().fit(Xtr[lab_tr], tr.distress[lab_tr].to_numpy(), sample_weight=w)
     shell.distress_model = dist
     shell.distress_calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(
@@ -252,6 +275,35 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
                   "temperature": shell.state_temperature, "use_egemaps": use_eg,
                   "av_rescale_not_shipped": getattr(shell, "meta_av_rescale", None)}
     return shell, X_of
+
+
+def pretrained_zero_shot(tr: pd.DataFrame, tests: dict[str, pd.DataFrame]) -> dict:
+    """How far the pretrained model gets on its own, before any of our heads.
+
+    ``-valence`` and ``arousal`` are the network's raw outputs used directly as a distress score (no
+    fitting at all). ``adv_logistic`` is a 3-weight logistic regression on [arousal, dominance,
+    valence] fitted on CREMA-D train: the smallest possible adaptation. Compare with the heads in
+    ``variants`` to see what the domain-specific training adds. All of it is on acted speech.
+    """
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import roc_auc_score
+
+    ok = tr[list(ADV)].notna().all(axis=1) & tr.state.notna()
+    lr = LogisticRegression().fit(tr.loc[ok, list(ADV)].to_numpy(float), tr.distress[ok].to_numpy())
+    out: dict = {"adv_logistic_coef": lr.coef_[0].tolist()}
+    for name, d in tests.items():
+        m = d[list(ADV)].notna().all(axis=1) & d.state.notna()
+        y = d.distress[m].to_numpy()
+        st = d.state[m].to_numpy()
+        adv = d.loc[m, list(ADV)].to_numpy(float)
+        scores = {"neg_valence": -adv[:, 2], "arousal": adv[:, 0], "adv_logistic": lr.predict_proba(adv)[:, 1]}
+        r = {}
+        for k, sc in scores.items():
+            qm = st != "agitated"
+            r[k] = {"distress_auroc": float(roc_auc_score(y, sc)),
+                    "quiet_distress_auroc": float(roc_auc_score((st[qm] == "subdued_distress").astype(int), sc[qm]))}
+        out[name] = r
+    return out
 
 
 def raw_w2v2_ccc(df: pd.DataFrame, rescale=None) -> dict:
@@ -299,6 +351,8 @@ def main(argv: list[str] | None = None) -> None:
                   "test_speakers": int(te.speaker.nunique()), "test_speaker_ids": sorted(te.speaker.unique())},
         "n_egemaps_features": len(eg_cols),
         "pretrained_w2v2_raw": {"crema_test": raw_w2v2_ccc(te), "ravdess": raw_w2v2_ccc(rav)},
+        "pretrained_zero_shot": pretrained_zero_shot(tr, {"crema_test": te, "ravdess": rav}),
+        "provenance": "acted corpora (CREMA-D, RAVDESS): test evidence only, not real-world validation",
         "variants": {},
     }
     a.models.mkdir(parents=True, exist_ok=True)
