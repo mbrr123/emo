@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--turns", default=None, help="agent turns CSV (start,end s) for a single file")
     ap.add_argument("--labels", default=None, help="labels CSV (start,end,state) for a single file")
     ap.add_argument("--holdoff", type=float, default=0.3, help="half-duplex hold-off after TTS ends (s)")
+    ap.add_argument("--no-half-duplex", action="store_true", help="files: ignore .turns.csv (A/B the gate)")
     ap.add_argument("--control-port", type=int, default=None, help="mic: UDP port for start/end/stop")
     ap.add_argument("--egemaps-only", action="store_true", help="skip wav2vec2 (fallback backend)")
     ap.add_argument("--no-forecast", action="store_true")
@@ -51,13 +52,13 @@ def main(argv: list[str] | None = None) -> None:
         ap.error("give recordings/folders, or --mic")
     if len(files) == 1:
         s = run_file(files[0], a.call_id, a.out, speed=a.speed, turns=a.turns, labels=a.labels,
-                     on_record=show, holdoff_s=a.holdoff, **kw)
+                     on_record=show, holdoff_s=a.holdoff, half_duplex=not a.no_half_duplex, **kw)
         print(json.dumps(s, indent=1, default=str))
         return
     if a.call_id or a.turns or a.labels:
         ap.error("--call-id/--turns/--labels apply to a single file; use sidecar files for folders")
     for s in run_batch(files, a.out, speed=a.speed, on_record=None if a.quiet else show,
-                       holdoff_s=a.holdoff, **kw):
+                       holdoff_s=a.holdoff, half_duplex=not a.no_half_duplex, **kw):
         print(json.dumps({k: v for k, v in s.items() if k != "records"}, default=str))
 
 

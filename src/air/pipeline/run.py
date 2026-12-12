@@ -134,6 +134,7 @@ def run_file(
     labels: Labels | str | Path | None = None,
     on_record: Callable[[dict], None] | None = None,
     pipeline: CallPipeline | None = None,
+    half_duplex: bool = True,
     **pipeline_kw,
 ) -> dict:
     """Replay one recording. ``speed=None`` = as fast as possible (batch evaluation); ``speed=1.0`` =
@@ -160,7 +161,7 @@ def run_file(
         pipeline = CallPipeline.create(call_id, realtime=realtime, labels=labels, **pipeline_kw)
     elif labels is not None:
         pipeline.labels = labels
-    for a, b in turns or ():
+    for a, b in (turns or ()) if half_duplex else ():
         pipeline.gate.add_turn(a, b)
 
     out = Path(out_dir) if out_dir is not None else None
