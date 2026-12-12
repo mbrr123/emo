@@ -14,6 +14,7 @@ Rules for changing this file:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from enum import Enum
 
@@ -153,7 +154,7 @@ class AcousticIndicators(_Model):
     def from_observation(cls, obs: Observation) -> AcousticIndicators:
         def ind(g: str) -> Indicator:
             v, z = obs.gauges.get(g), obs.gauge_z.get(g)
-            ok = lambda x: x if isinstance(x, (int, float)) and x == x and abs(x) != float("inf") else None
+            ok = lambda x: x if isinstance(x, (int, float)) and math.isfinite(x) else None
             return Indicator(value=ok(v), z=ok(z), unit=INDICATOR_UNITS[g])
 
         return cls(**{g: ind(g) for g in GAUGES}, silence_run_s=obs.silence_run_s,

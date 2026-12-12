@@ -32,8 +32,10 @@ import numpy as np
 import pandas as pd
 
 from air.contracts import Action, EmoteState, EmotionState
-from air.hamilton import Hamilton, load_config as load_hamilton
-from air.safety import SafetyController, load_config as load_safety
+from air.hamilton import Hamilton
+from air.hamilton import load_config as load_hamilton
+from air.safety import SafetyController
+from air.safety import load_config as load_safety
 
 PROVENANCE = ("Stitched acted clips (CREMA-D test actors). Stress test of the decision loop only: "
               "not real-world validation and not ground truth for real state transitions.")
@@ -104,7 +106,7 @@ def metrics(r: pd.DataFrame) -> dict:
     calm = r.true == "calm"
     cont = r.executed == Action.CONTINUE.value
     out = {
-        "ticks": int(len(r)), "calls": int(r.call.nunique()),
+        "ticks": len(r), "calls": int(r.call.nunique()),
         # protection: pressure (continue) applied while the caller is truly distressed
         "pressure_on_distress": float(cont[distress].mean()) if distress.any() else None,
         # over-protection: anything but continue while the caller is truly calm
