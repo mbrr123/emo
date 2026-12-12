@@ -8,62 +8,62 @@
     "n_speakers": 99,
     "ccc_arousal": 0.2966324781502477,
     "ccc_valence": 0.26521710244937047,
-    "state_macro_f1": 0.45111228563755884,
-    "state_balanced_acc": 0.4588276104661422,
+    "state_macro_f1": 0.5206029616932594,
+    "state_balanced_acc": 0.49990429231850503,
     "state_confusion": [
       [
-        1166,
-        223,
-        199
+        1413,
+        146,
+        29
       ],
       [
-        243,
-        165,
-        18
+        230,
+        193,
+        3
       ],
       [
-        97,
-        55,
-        52
+        141,
+        31,
+        32
       ]
     ],
-    "detail_macro_f1": 0.26300369197845547,
-    "detail_balanced_acc": 0.32746652010401206,
+    "detail_macro_f1": 0.4078500915431701,
+    "detail_balanced_acc": 0.3945581889776743,
     "detail_recall": {
-      "calm": 0.7405541561712846,
+      "calm": 0.8822418136020151,
       "stressed": 0.022222222222222223,
-      "angry": 0.34120734908136485,
-      "distressed": 0.20588235294117646,
+      "angry": 0.4776902887139108,
+      "distressed": 0.19607843137254902,
       "resigned": null
     },
     "detail_confusion": [
       [
-        1176,
-        15,
-        162,
-        212,
-        23
+        1401,
+        11,
+        139,
+        37,
+        0
       ],
       [
-        32,
-        1,
-        7,
-        4,
-        1
-      ],
-      [
-        213,
-        6,
-        130,
         29,
-        3
+        1,
+        11,
+        4,
+        0
       ],
       [
-        105,
-        7,
-        39,
-        42,
-        11
+        186,
+        2,
+        182,
+        11,
+        0
+      ],
+      [
+        128,
+        3,
+        33,
+        40,
+        0
       ],
       [
         0,
@@ -73,34 +73,34 @@
         0
       ]
     ],
-    "detail_nests_in_state": 0.89404869251578,
-    "distress_auroc": 0.631275738674983,
+    "detail_nests_in_state": 0.9283137962128043,
+    "distress_auroc": 0.7437452520890807,
     "distress_auroc_ci95": [
-      0.6042833860313408,
-      0.6680319510528357
+      0.7216731837770001,
+      0.7664334681442161
     ],
-    "distress_brier": 0.28321924577142643,
-    "distress_ece": 0.2519853169355547,
-    "distress_recall@0.5": 0.49682539682539684,
-    "distress_false_alarm@0.5": 0.3066750629722922,
-    "quiet_distress_recall@0.5": 0.5441176470588235,
-    "quiet_distress_recall_e2e@0.5": 0.533653846153846,
-    "agitated_recall@0.5": 0.47417840375586856,
-    "distress_recall@0.7": 0.48253968253968255,
-    "distress_false_alarm@0.7": 0.29219143576826195,
-    "quiet_distress_recall@0.7": 0.5245098039215687,
-    "quiet_distress_recall_e2e@0.7": 0.5144230769230769,
-    "agitated_recall@0.7": 0.4624413145539906,
-    "quiet_distress_auroc": 0.6683845137551242,
+    "distress_brier": 0.17330674773365817,
+    "distress_ece": 0.052008542563012974,
+    "distress_recall@0.5": 0.35873015873015873,
+    "distress_false_alarm@0.5": 0.09005037783375315,
+    "quiet_distress_recall@0.5": 0.29411764705882354,
+    "quiet_distress_recall_e2e@0.5": 0.28846153846153844,
+    "agitated_recall@0.5": 0.38967136150234744,
+    "distress_recall@0.7": 0.19047619047619047,
+    "distress_false_alarm@0.7": 0.031486146095717885,
+    "quiet_distress_recall@0.7": 0.14215686274509803,
+    "quiet_distress_recall_e2e@0.7": 0.1394230769230769,
+    "agitated_recall@0.7": 0.2136150234741784,
+    "quiet_distress_auroc": 0.731611473304687,
     "quiet_distress_auroc_ci95": [
-      0.6131945002978069,
-      0.7245800677472736
+      0.695455256698351,
+      0.766206298089663
     ],
-    "agitated_auroc": 0.6135053393408308,
-    "coverage@conf0.4": 1.0,
-    "state_acc_all": 0.6235347159603246,
-    "state_acc@conf0.4": 0.6235347159603246,
-    "confidence_ece": 0.1093330770775395
+    "agitated_auroc": 0.7495557940421707,
+    "coverage@conf0.4": 0.9986474301172227,
+    "state_acc_all": 0.7385031559963932,
+    "state_acc@conf0.4": 0.7395033860045147,
+    "confidence_ece": 0.02393772183318764
   },
   "egemaps/meld": {
     "n_clips_total": 2610,
@@ -109,64 +109,64 @@
     "vad_miss_rate_subdued_distress": 0.019230769230769273,
     "n_clips": 2475,
     "n_speakers": 99,
-    "ccc_arousal": 0.10458997256158148,
-    "ccc_valence": 0.009961301358019276,
-    "state_macro_f1": 0.3688862020535562,
-    "state_balanced_acc": 0.37928507811161266,
+    "ccc_arousal": 0.14663262653663658,
+    "ccc_valence": 0.05556704904766004,
+    "state_macro_f1": 0.4188985507492722,
+    "state_balanced_acc": 0.41264850922098,
     "state_confusion": [
       [
-        1296,
-        116,
-        176
+        1459,
+        108,
+        21
       ],
       [
-        361,
-        41,
-        24
+        310,
+        113,
+        3
       ],
       [
-        149,
-        9,
-        46
+        170,
+        23,
+        11
       ]
     ],
-    "detail_macro_f1": 0.20436539500393494,
-    "detail_balanced_acc": 0.25738157378423715,
+    "detail_macro_f1": 0.25607558309173123,
+    "detail_balanced_acc": 0.3175467312677929,
     "detail_recall": {
-      "calm": 0.8079345088161209,
-      "stressed": 0.0,
-      "angry": 0.08923884514435695,
-      "distressed": 0.1323529411764706,
+      "calm": 0.8885390428211587,
+      "stressed": 0.022222222222222223,
+      "angry": 0.32020997375328086,
+      "distressed": 0.0392156862745098,
       "resigned": null
     },
     "detail_confusion": [
       [
-        1283,
-        24,
-        94,
-        153,
-        34
-      ],
-      [
-        38,
-        0,
-        1,
-        5,
+        1411,
+        13,
+        127,
+        36,
         1
       ],
       [
-        326,
-        3,
-        34,
-        16,
-        2
+        36,
+        1,
+        6,
+        1,
+        1
       ],
       [
-        147,
-        1,
-        14,
-        27,
-        15
+        249,
+        2,
+        122,
+        7,
+        1
+      ],
+      [
+        166,
+        4,
+        25,
+        8,
+        1
       ],
       [
         0,
@@ -176,37 +176,37 @@
         0
       ]
     ],
-    "detail_nests_in_state": 0.9161406672678089,
-    "distress_auroc": 0.5150338850905601,
+    "detail_nests_in_state": 0.9238052299368801,
+    "distress_auroc": 0.6466019951221462,
     "distress_auroc_ci95": [
-      0.47182649821493744,
-      0.5489464450719209
+      0.6239944849022514,
+      0.674380938354272
     ],
-    "distress_brier": 0.2698717024396268,
-    "distress_ece": 0.2068172293522059,
-    "distress_recall@0.5": 0.3047619047619048,
-    "distress_false_alarm@0.5": 0.30289672544080604,
-    "quiet_distress_recall@0.5": 0.39705882352941174,
-    "quiet_distress_recall_e2e@0.5": 0.38942307692307687,
-    "agitated_recall@0.5": 0.2605633802816901,
-    "distress_recall@0.7": 0.1619047619047619,
-    "distress_false_alarm@0.7": 0.16498740554156172,
-    "quiet_distress_recall@0.7": 0.25980392156862747,
-    "quiet_distress_recall_e2e@0.7": 0.2548076923076923,
-    "agitated_recall@0.7": 0.11502347417840375,
-    "quiet_distress_auroc": 0.5799794413987257,
+    "distress_brier": 0.19088984621088834,
+    "distress_ece": 0.01977698998690063,
+    "distress_recall@0.5": 0.11746031746031746,
+    "distress_false_alarm@0.5": 0.0327455919395466,
+    "quiet_distress_recall@0.5": 0.06372549019607843,
+    "quiet_distress_recall_e2e@0.5": 0.06249999999999999,
+    "agitated_recall@0.5": 0.1431924882629108,
+    "distress_recall@0.7": 0.04285714285714286,
+    "distress_false_alarm@0.7": 0.00818639798488665,
+    "quiet_distress_recall@0.7": 0.024509803921568627,
+    "quiet_distress_recall_e2e@0.7": 0.024038461538461536,
+    "agitated_recall@0.7": 0.051643192488262914,
+    "quiet_distress_auroc": 0.5907557292438387,
     "quiet_distress_auroc_ci95": [
-      0.53486927335392,
-      0.6197889490169033
+      0.5465240034485646,
+      0.6331038684794819
     ],
-    "agitated_auroc": 0.48393319615425545,
-    "coverage@conf0.4": 0.9080252479711451,
-    "state_acc_all": 0.6235347159603246,
-    "state_acc@conf0.4": 0.6390268123138034,
-    "confidence_ece": 0.08130370213612231
+    "agitated_auroc": 0.6733452773737302,
+    "coverage@conf0.4": 0.9828674481514879,
+    "state_acc_all": 0.7137060414788098,
+    "state_acc@conf0.4": 0.7169724770642202,
+    "confidence_ece": 0.062196064491454456
   },
   "_pretrained_zero_shot": {
     "meld -valence": 0.6685077123424211,
-    "meld A/D/V logistic": 0.6670737016570365
+    "meld A/D/V logistic": 0.6652673446552073
   }
 }

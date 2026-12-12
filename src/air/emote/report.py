@@ -41,6 +41,15 @@ def render(rep: dict) -> str:
         "95% intervals are speaker-level bootstraps. Clips the front end's VAD hears as silence are "
         "excluded from the clip-level metrics and reported as VAD misses."),
         "",
+    ]
+    if rep.get("meld_train"):
+        out += [("**MELD.** The heads are also trained on MELD's train split (Friends TV dialogue: natural, "
+                 "noisy, unscripted delivery; labels only, the transcript column is never read), with 15% of its "
+                 "dialogues used for calibration. MELD test is development data; MELD dev is locked. The six main "
+                 "cast members speak in every MELD split, so `meld_test` is not speaker-independent: "
+                 "`meld_test_noncast` (guest speakers only) is the honest cross-speaker number."), ""]
+    out += [
+
         "## Distress and state, clip level",
         "",
         "| Model | Corpus | Distress AUROC | Quiet-distress AUROC | Agitated AUROC | State macro-F1 | Brier | ECE |",
