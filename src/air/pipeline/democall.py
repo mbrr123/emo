@@ -9,6 +9,8 @@ agitated if it got through) pasted between blocks. Writes ``<call>.wav``, ``<cal
 borrower's block state; an assistant turn keeps the state of the block before it) and
 ``<call>.turns.csv`` (the assistant turns, for the half-duplex gate).
 
+Actors in the locked demo/final-test set (config/demo_holdout.yaml) are never used here.
+
 Test material only: acted clips joined in an order we chose. It exercises the live loop end to end;
 it is not real-world validation and not ground truth for how callers move between states.
 """
@@ -72,7 +74,9 @@ def main(argv: list[str] | None = None) -> None:
     df = load_crema(a.crema)
     df = df[df.state.notna() & df.path.map(lambda p: Path(p).exists())]
     test = json.loads(a.report.read_text())["split"]["test_speaker_ids"]
-    df = df[df.speaker.isin(test)]
+    from air.holdout import drop
+
+    df = drop(df[df.speaker.isin(test)])  # never build iteration calls from the locked demo actors
     rng = np.random.default_rng(a.seed)
     a.out.mkdir(parents=True, exist_ok=True)
     for c in range(a.calls):

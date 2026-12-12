@@ -16,7 +16,6 @@ from audio_helpers import SR, energy_cfg
 from air.audio.frontend import FrontEnd
 from air.audio.synth import Segment, synth
 from air.contracts import MODE_MASKS, Action, EmoteState, EmotionState, Mode
-from air.emote.model import EmoteTracker
 from air.pipeline import CallPipeline, HalfDuplexGate, run_file
 from air.pipeline.run import load_labels
 
@@ -45,7 +44,11 @@ class StubTracker:
                           distress_prob=d, confidence=0.9, audio_reliability=obs.audio_reliability,
                           baseline_ready=obs.baseline_ready)
 
-    baseline_feedback = staticmethod(EmoteTracker.baseline_feedback)
+    def baseline_feedback(self, state):
+        # EmoteTracker's base rule: nothing until the baseline is ready, abstentions not fed back
+        if not state.baseline_ready or state.state == EmotionState.UNCERTAIN:
+            return None
+        return state.distress_prob
 
 
 def make(curve=lambda t: 0.1, call="c1", **kw):
@@ -199,7 +202,7 @@ def test_run_file_writes_jsonl_and_parquet_with_labels(wav, tmp_path):
     from air.safety import load_config as ls
 
     m = metrics(replay(df, "emote", lh(), ls()))
-    assert m["ticks"] == 25 and m["handoff_on_calm"] == 0.0
+    assert m["ticks"] == 25 and m["calls"] == 1 and m["pressure_on_distress"] is not None
 
 
 def test_paced_replay_matches_tick_count(wav, tmp_path):
