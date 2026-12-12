@@ -8,6 +8,7 @@ cannot produce an action outside the mask.
 from __future__ import annotations
 
 import logging
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -62,6 +63,8 @@ class Hamilton:
         self._last_mode: Mode | None = None
         self._last_deescalation_t: float | None = None
         self._last_executed: Action | None = None
+        self._history: deque[tuple[float, float]] = deque(maxlen=120)  # (EMOTE t, distress_prob)
+        self._last_seq: int | None = None
 
     @property
     def explanation(self) -> Explanation | None:
@@ -80,7 +83,10 @@ class Hamilton:
         proposed: Action | None = None
         try:
             since = None if self._last_deescalation_t is None else max(0.0, t - self._last_deescalation_t)
-            feats = extract_features(state, since, script_step, self.cfg)
+            if state is not None and state.seq != self._last_seq:  # one history point per EMOTE update
+                self._history.append((float(state.t), float(state.distress_prob)))
+                self._last_seq = state.seq
+            feats = extract_features(state, since, script_step, self.cfg, self._history)
             ranking = rank(decision.mask, feats, self.cfg)
             proposed = ranking.best
         except Exception:  # enforce() falls back to the strictest allowed action

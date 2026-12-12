@@ -136,3 +136,66 @@ def test_config_rejects_unknown_step_and_missing_action(tmp_path):
     del data["weights"]["human_handoff"]
     with pytest.raises(ValidationError):
         HamiltonConfig(**data)
+
+
+# ---------------------------------------------------------------- temporal context and confidence
+def state_c(distress: float, conf: float = 0.9, rel: float = 0.9, t: float = 1.0) -> EmoteState:
+    return EmoteState(call_id="c", seq=int(t), t=t, arousal=0.0, valence=0.0, state=EmotionState.CALM,
+                      distress_prob=distress, confidence=conf, audio_reliability=rel)
+
+
+def test_low_confidence_moves_away_from_continue_and_restructuring():
+    m = MODE_MASKS[Mode.NORMAL]
+    sure = rank(m, extract_features(state_c(0.15, conf=0.9), None, "reminder", CFG), CFG)
+    unsure = rank(m, extract_features(state_c(0.15, conf=0.2), None, "reminder", CFG), CFG)
+    assert sure.best is Action.CONTINUE
+    assert unsure.best in (Action.SLOW_DOWN, Action.HUMAN_HANDOFF)
+    # during payment talk an unsure reading must not turn into a financial offer
+    pay = rank(m, extract_features(state_c(0.15, conf=0.2), None, "payment_discussion", CFG), CFG)
+    assert pay.scores[Action.OFFER_RESTRUCTURING] < rank(
+        m, extract_features(state_c(0.15, conf=0.9), None, "payment_discussion", CFG), CFG
+    ).scores[Action.OFFER_RESTRUCTURING]
+    assert unsure.features.uncertainty == pytest.approx(2 / 3) and sure.features.uncertainty == 0.0
+    # bad audio counts as uncertainty even if the model is confident
+    assert extract_features(state_c(0.15, conf=0.9, rel=0.3), None, None, CFG).uncertainty == pytest.approx(0.5)
+
+
+def test_trend_and_sustained_from_history():
+    rising = [(float(t), 0.05 * t) for t in range(11)]  # 0 -> 0.5 over 10 s
+    f = extract_features(state_c(0.5, t=10.0), None, None, CFG, rising)
+    assert f.trend == pytest.approx(0.5) and f.sustained == pytest.approx(1 / 11)
+    flat = [(float(t), 0.6) for t in range(11)]
+    g = extract_features(state_c(0.6, t=10.0), None, None, CFG, flat)
+    assert g.trend == pytest.approx(0.0) and g.sustained == 1.0
+    # too little history, or history from outside the window, gives no temporal signal
+    assert extract_features(state_c(0.5, t=10.0), None, None, CFG, rising[:2]).trend == 0.0
+    assert extract_features(state_c(0.5, t=100.0), None, None, CFG, rising).trend == 0.0
+
+
+def test_same_distress_rising_is_treated_more_cautiously_than_falling():
+    m = MODE_MASKS[Mode.NORMAL]
+    up = [(float(t), 0.02 * t) for t in range(11)]
+    down = [(float(t), 0.4 - 0.02 * t) for t in range(11)]
+    r_up = rank(m, extract_features(state_c(0.2, t=10.0), None, "reminder", CFG, up), CFG)
+    r_down = rank(m, extract_features(state_c(0.2, t=10.0), None, "reminder", CFG, down), CFG)
+    assert r_up.scores[Action.CONTINUE] < r_down.scores[Action.CONTINUE]
+    assert r_down.best is Action.CONTINUE and r_up.best is not Action.CONTINUE
+
+
+def test_agent_builds_history_once_per_emote_update():
+    h = Hamilton(CFG, use_configured_backend=False)
+    for t in range(12):
+        s = state_c(0.03 * t, t=float(t))
+        h.step(decision(Mode.NORMAL, t=float(t)), s)
+        h.step(decision(Mode.NORMAL, t=float(t) + 0.5), s)  # watchdog tick, same EMOTE update
+    out = h.step(decision(Mode.NORMAL, t=12.0), state_c(0.36, t=12.0))
+    assert len(h._history) == 13
+    assert out.ranking.features.trend == pytest.approx(0.3, abs=1e-6)
+
+
+@given(masks, unit, unit, unit, st.lists(st.tuples(st.floats(-1e3, 1e3), st.floats(-5, 5)), max_size=30))
+def test_temporal_inputs_never_break_the_mask_or_finiteness(mask, d, conf, rel, hist):
+    f = extract_features(state_c(d, conf=conf, rel=rel, t=5.0), None, None, CFG, hist)
+    r = rank(mask, f, CFG)
+    assert set(r.ordered) == set(mask.allowed) and all(math.isfinite(v) for v in r.scores.values())
+    assert -1.0 <= f.trend <= 1.0 and 0.0 <= f.sustained <= 1.0

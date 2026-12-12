@@ -32,11 +32,15 @@ class ActionWeights(_Cfg):
     distress: float = 0.0
     forecast_rise: float = 0.0
     recency: float = 0.0
+    uncertainty: float = 0.0
+    trend: float = 0.0
+    sustained: float = 0.0
     step: dict[str, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _finite_and_known(self) -> ActionWeights:
-        vals = [self.bias, self.distress, self.forecast_rise, self.recency, *self.step.values()]
+        vals = [self.bias, self.distress, self.forecast_rise, self.recency, self.uncertainty, self.trend,
+                self.sustained, *self.step.values()]
         if not all(math.isfinite(v) for v in vals):
             raise ValueError("weights must be finite")
         unknown = set(self.step) - set(SCRIPT_STEPS)
@@ -61,6 +65,10 @@ class ExplanationConfig(_Cfg):
 class HamiltonConfig(_Cfg):
     recency_tau_s: float = Field(30.0, gt=0)
     missing_state_distress: float = Field(1.0, ge=0, le=1)
+    trend_window_s: float = Field(10.0, gt=0)  # temporal context: how far back trend / sustained look
+    trend_min_points: int = Field(3, ge=2)
+    sustained_at: float = Field(0.5, ge=0, le=1)
+    confident_at: float = Field(0.6, gt=0, le=1)  # readings at or above this add no uncertainty
     weights: dict[Action, ActionWeights]
     explanation: ExplanationConfig = ExplanationConfig()
 
