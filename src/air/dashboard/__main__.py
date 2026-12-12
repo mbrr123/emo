@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> None:
     app = Path(__file__).with_name("live.py")
     sys.argv = ["streamlit", "run", str(app), "--server.port", str(a.port),
                 "--server.headless", "true" if a.no_browser else "false",
-                "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal", "--theme.base", "light"]
+                "--server.address", "localhost", "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal", "--theme.base", "light"]
     sys.exit(stcli.main())
 
 
