@@ -15,7 +15,7 @@ recency_tau_s: 30.0
 missing_state_distress: 1.0   # distress assumed when EMOTE has no usable state (pessimistic)
 trend_window_s: 10.0          # temporal context window
 trend_min_points: 3           # fewer EMOTE updates than this in the window -> trend = sustained = 0
-sustained_at: 0.5
+sustained_at: 0.6
 confident_at: 0.6             # confidence (and audio reliability) at or above this adds no uncertainty
 
 weights:
@@ -53,7 +53,7 @@ weights:
     recency: 0.0
     uncertainty: 1.0
     trend: 0.5
-    sustained: 1.5
+    sustained: 0.5      # handoff itself is the controller's call (distress rule); don't pre-empt it on 0.5-ish readings
     step: {}
 
 explanation:

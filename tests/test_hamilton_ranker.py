@@ -141,7 +141,7 @@ def test_config_rejects_unknown_step_and_missing_action(tmp_path):
 # ---------------------------------------------------------------- temporal context and confidence
 def state_c(distress: float, conf: float = 0.9, rel: float = 0.9, t: float = 1.0) -> EmoteState:
     return EmoteState(call_id="c", seq=int(t), t=t, arousal=0.0, valence=0.0, state=EmotionState.CALM,
-                      distress_prob=distress, confidence=conf, audio_reliability=rel)
+                      distress_prob=distress, confidence=conf, audio_reliability=rel, baseline_ready=True)
 
 
 def test_low_confidence_moves_away_from_continue_and_restructuring():
@@ -163,7 +163,7 @@ def test_low_confidence_moves_away_from_continue_and_restructuring():
 def test_trend_and_sustained_from_history():
     rising = [(float(t), 0.05 * t) for t in range(11)]  # 0 -> 0.5 over 10 s
     f = extract_features(state_c(0.5, t=10.0), None, None, CFG, rising)
-    assert f.trend == pytest.approx(0.5) and f.sustained == pytest.approx(1 / 11)
+    assert f.trend == pytest.approx(0.5) and f.sustained == 0.0  # never reached sustained_at (0.6)
     flat = [(float(t), 0.6) for t in range(11)]
     g = extract_features(state_c(0.6, t=10.0), None, None, CFG, flat)
     assert g.trend == pytest.approx(0.0) and g.sustained == 1.0
@@ -199,3 +199,15 @@ def test_temporal_inputs_never_break_the_mask_or_finiteness(mask, d, conf, rel, 
     r = rank(mask, f, CFG)
     assert set(r.ordered) == set(mask.allowed) and all(math.isfinite(v) for v in r.scores.values())
     assert -1.0 <= f.trend <= 1.0 and 0.0 <= f.sustained <= 1.0
+
+
+def test_uncertainty_ignored_before_baseline_ready():
+    s = state_c(0.15, conf=0.2).model_copy(update={"baseline_ready": False})
+    assert extract_features(s, None, None, CFG).uncertainty == 0.0
+
+
+def test_repeated_slow_down_does_not_keep_recency_at_one():
+    h = Hamilton(CFG, use_configured_backend=False)
+    for t in range(40):
+        out = h.step(decision(Mode.DEESCALATE, t=float(t)), state_c(0.45, t=float(t)), "reminder")
+    assert out.ranking.features.recency < 0.5

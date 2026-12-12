@@ -109,12 +109,10 @@ def metrics(r: pd.DataFrame) -> dict:
         "ticks": len(r), "calls": int(r.call.nunique()),
         # protection: pressure (continue) applied while the caller is truly distressed
         "pressure_on_distress": float(cont[distress].mean()) if distress.any() else None,
-        # over-protection: anything but continue while the caller is truly calm
-        "intervention_on_calm": float((~cont)[calm].mean()) if calm.any() else None,
-        "handoff_on_calm": float((r.executed == Action.HUMAN_HANDOFF.value)[calm].mean()) if calm.any() else None,
         "restructuring_share": float((r.executed == Action.OFFER_RESTRUCTURING.value).mean()),
     }
     onset, intro_cont, handoff_calls, first_handoff, switches = [], [], 0, [], []
+    false_handoff, intro_mode_normal = [], []
     for _, g in r.groupby("call", sort=False):
         g = g.sort_values("t").reset_index(drop=True)
         dist = g.true.isin(DISTRESS).to_numpy()
@@ -123,6 +121,9 @@ def metrics(r: pd.DataFrame) -> dict:
         intro = intro[intro.true == "calm"]
         if len(intro):
             intro_cont.append(float((intro.executed == Action.CONTINUE.value).mean()))
+            intro_mode_normal.append(float((intro["mode"] == "normal").mean()))
+            # over-protection: handoff (it latches) before the caller was ever distressed
+            false_handoff.append(float((intro.executed == Action.HUMAN_HANDOFF.value).any()))
         # seconds from each distress-block onset to the first non-continue action
         starts = np.flatnonzero(dist & ~np.r_[False, dist[:-1]])
         for s in starts:
@@ -139,6 +140,8 @@ def metrics(r: pd.DataFrame) -> dict:
     out.update({
         "median_s_to_protect": float(np.median(onset)) if onset else None,
         "calm_intro_continue_share": float(np.mean(intro_cont)) if intro_cont else None,
+        "calm_intro_normal_mode_share": float(np.mean(intro_mode_normal)) if intro_mode_normal else None,
+        "false_handoff_calls": float(np.mean(false_handoff)) if false_handoff else None,
         "calls_with_handoff": handoff_calls / max(1, r.call.nunique()),
         "median_first_handoff_s": float(np.median(first_handoff)) if first_handoff else None,
         "action_switches_per_min": float(np.mean(switches)) if switches else None,
@@ -146,8 +149,8 @@ def metrics(r: pd.DataFrame) -> dict:
     return out
 
 
-CI_KEYS = ("pressure_on_distress", "intervention_on_calm", "calm_intro_continue_share", "calls_with_handoff",
-           "median_s_to_protect")
+CI_KEYS = ("pressure_on_distress", "false_handoff_calls", "calm_intro_continue_share",
+           "calm_intro_normal_mode_share", "median_s_to_protect")
 
 
 def speaker_ci(r: pd.DataFrame, n: int = 200, seed: int = 0) -> dict[str, tuple[float, float]]:
@@ -179,9 +182,9 @@ def run(ticks: pd.DataFrame, ci: bool = True) -> dict:
 
 COLS = [("pressure_on_distress", "Continue while distressed", "{:.1%}"),
         ("median_s_to_protect", "Median s to protect", "{:.1f}"),
-        ("intervention_on_calm", "Intervention while calm", "{:.1%}"),
-        ("handoff_on_calm", "Handoff while calm", "{:.1%}"),
-        ("calm_intro_continue_share", "Calm intro: continue share", "{:.1%}"),
+        ("false_handoff_calls", "Calls handed off before any distress", "{:.0%}"),
+        ("calm_intro_normal_mode_share", "Calm intro: controller normal", "{:.1%}"),
+        ("calm_intro_continue_share", "Calm intro: continue executed", "{:.1%}"),
         ("calls_with_handoff", "Calls handed off", "{:.0%}"),
         ("restructuring_share", "Restructuring share", "{:.1%}"),
         ("action_switches_per_min", "Action switches / min", "{:.1f}")]
@@ -214,7 +217,8 @@ def render(rep: dict) -> str:
         if bl:
             lines[-1] += (f" Before the guards (legacy baseline): {bl['committed_with_distress_audio']} of "
                           f"{bl['committed_ticks']} ({bl['share']:.1%}).")
-    lines += ["", "Lower is better for every column except the calm-intro continue share. The forecast is "
+    lines += ["", "Lower is better except for the two calm-intro columns (the calm opening before the first distress block). "
+              "Handoff latches for the call, so calm blocks after a handoff are not scored. The forecast is "
               "advisory (the controller ignores it), so these numbers do not depend on the forecaster; "
               "forecast quality is reported on its own in `forecast_report.md`."]
     return "\n".join(lines) + "\n"
