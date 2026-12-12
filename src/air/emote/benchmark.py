@@ -65,6 +65,12 @@ def evaluate_bundles(data: Path, models: Path) -> dict:
     res = {}
     for name in [n for n in ("crema", "ravdess", "meld") if (data / f"{n}_labels.csv").exists()]:
         df = load_corpus(data, name)
+        from air import holdout
+
+        keep = (~df.speaker.isin(holdout.speakers())).to_numpy()
+        attrs = {k: v[keep] for k, v in df.attrs.items()}
+        df = df[keep].copy()
+        df.attrs = attrs
         for ship in ("w2v2", "egemaps"):
             b = joblib.load(models / f"emote_{ship}.joblib")
             cols = b.eg_cols
