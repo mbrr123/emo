@@ -413,11 +413,11 @@ def template_brief(snap: AgentSnapshot, proposal: AgentProposal | None = None) -
     from air.hamilton.tools import get_emote_history
 
     h = get_emote_history(snap, 120)
-    if h.get("points"):
-        first = next((p for p in snap.history if p.t >= snap.t - 120), snap.history[0])
-        trajectory = (f"distress went from {first.distress:.2f} ({first.state}) to "
-                      f"{snap.distress if snap.distress is not None else 'unknown'} ({snap.state}) over the last "
-                      f"{snap.t - first.t:.0f} s, peak {h['distress_max']}, trend {h['distress_trend_per_10s']:+} per 10 s.")
+    if h.get("points_oldest_first"):
+        s0, pk = h["start"], h["peak"]
+        trajectory = (f"distress went from {s0['distress']:.2f} ({s0['state']}) at {s0['call_time_s']} s to "
+                      f"{snap.distress if snap.distress is not None else 'unknown'} ({snap.state}) at {snap.t:.0f} s, "
+                      f"peak {pk['distress']} at {pk['call_time_s']} s, {h['direction']}.")
     else:
         trajectory = f"no reliable voice reading; handoff rule {snap.rule} ({snap.reason})."
     acts = [a for _, a in snap.actions_tried]

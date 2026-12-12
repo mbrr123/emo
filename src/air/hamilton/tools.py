@@ -101,11 +101,12 @@ def get_emote_history(snap: AgentSnapshot, seconds: float = 60) -> dict[str, Any
     pts = [p for p in snap.history if p.t >= snap.t - seconds]
     if not pts:
         return {"window_s": seconds, "points": [], "note": "no EMOTE readings yet in this window"}
-    # one point per ~10 s so the prompt stays short (prompt evaluation dominates CPU latency)
+    # one point per ~10 s so the prompt stays short (prompt evaluation dominates CPU latency). Times are
+    # call seconds, oldest first, and start / now / peak are spelled out: small models misread relative times.
     sampled, last_t = [], -1e9
     for p in pts:
         if p.t - last_t >= 10.0 or p is pts[-1]:
-            sampled.append({"t": round(p.t - snap.t, 0), "distress": _r(p.distress), "state": p.state})
+            sampled.append({"call_time_s": round(p.t), "distress": _r(p.distress), "state": p.state})
             last_t = p.t
     ds = [p.distress for p in pts]
     slope = 0.0
@@ -114,17 +115,17 @@ def get_emote_history(snap: AgentSnapshot, seconds: float = 60) -> dict[str, Any
         mt, md = sum(ts) / len(ts), sum(ds) / len(ds)
         den = sum((t - mt) ** 2 for t in ts)
         slope = 0.0 if den == 0 else sum((t - mt) * (d - md) for t, d in zip(ts, ds, strict=True)) / den * 10.0
-    states: dict[str, int] = {}
-    for p in pts:
-        states[p.state] = states.get(p.state, 0) + 1
+    peak = max(pts, key=lambda p: p.distress)
+    direction = "rising" if slope > 0.03 else "falling" if slope < -0.03 else "steady"
     return {
-        "window_s": seconds,
-        "points": sampled,
-        "distress_mean": _r(sum(ds) / len(ds)),
-        "distress_max": _r(max(ds)),
+        "from_call_time_s": round(pts[0].t),
+        "start": {"call_time_s": round(pts[0].t), "distress": _r(pts[0].distress), "state": pts[0].state},
+        "now": {"call_time_s": round(pts[-1].t), "distress": _r(pts[-1].distress), "state": pts[-1].state},
+        "peak": {"call_time_s": round(peak.t), "distress": _r(peak.distress)},
+        "direction": direction,
         "distress_trend_per_10s": _r(slope),
         "share_of_time_distressed": _r(sum(d >= 0.5 for d in ds) / len(ds)),
-        "state_counts": states,
+        "points_oldest_first": sampled,
     }
 
 

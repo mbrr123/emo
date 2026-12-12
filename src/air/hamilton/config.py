@@ -54,7 +54,7 @@ class ExplanationConfig(_Cfg):
     """Local LLM explanation settings (backend, model, timeout)."""
     enabled: bool = True
     backend: Literal["ollama", "llamacpp", "none"] = "ollama"
-    model: str = "qwen3:4b"
+    model: str = "qwen3:1.7b"
     base_url: str = "http://127.0.0.1:11434"
     timeout_s: float = Field(3.0, gt=0)
     top_k_features: int = Field(3, ge=0, le=10)
@@ -74,11 +74,11 @@ class AgentConfig(_Cfg):
     """
     enabled: bool = True
     briefing: bool = True
-    max_rounds: int = Field(3, ge=1, le=6)  # tool-calling rounds before the final answer is forced
+    max_rounds: int = Field(1, ge=1, le=6)  # tool-calling rounds before the final answer is forced
     timeout_s: float = Field(60.0, gt=0)  # whole agent run, all rounds
     brief_timeout_s: float = Field(45.0, gt=0)
     max_tokens: int = Field(220, ge=32)
-    proposal_ttl_s: float = Field(45.0, gt=0)  # a proposal older than this (call time) falls back to the ranker
+    proposal_ttl_s: float = Field(90.0, gt=0)  # a proposal older than this (call time) falls back to the ranker
     min_interval_s: float = Field(10.0, ge=0)  # between state- or step-triggered runs
     state_stable_updates: int = Field(3, ge=1)  # EMOTE state must hold this many updates to trigger a run
     offer_min_confidence: float = Field(0.5, ge=0, le=1)  # no restructuring offer on a guess

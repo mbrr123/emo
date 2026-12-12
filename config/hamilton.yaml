@@ -59,7 +59,8 @@ weights:
 explanation:
   enabled: true
   backend: ollama              # ollama | llamacpp | none
-  model: "qwen3:4b"            # or qwen3:1.7b on weaker laptops
+  model: "qwen3:1.7b"          # fast enough on the i5 laptop CPU. Plain "qwen3:4b" is now a thinking build that
+                               # ignores think:false (too slow); for 4B use qwen3:4b-instruct-2507-q4_K_M
   base_url: "http://127.0.0.1:11434"   # llama.cpp server default: http://127.0.0.1:8080
   timeout_s: 3.0
   top_k_features: 3
@@ -84,11 +85,14 @@ explanation:
 agent:
   enabled: true
   briefing: true               # write a 3-line brief for the human agent when the call hands off
-  max_rounds: 3                # tool-calling rounds before the final answer is forced
-  timeout_s: 60.0              # whole run; CPU-only Qwen3-4B needs ~15-40 s for 2-3 rounds
+  max_rounds: 1                # tool-calling rounds before the final answer is forced. One round of
+                               # (parallel) tool calls then a schema-forced answer: on the i5 laptop a second
+                               # tool round cost 16-20 s and usually repeated the same calls
+  timeout_s: 60.0              # whole run; ~25-30 s for qwen3:1.7b on the i5-1145G7
   brief_timeout_s: 45.0
   max_tokens: 220
-  proposal_ttl_s: 45.0         # call seconds a proposal stays usable
+  proposal_ttl_s: 90.0         # call seconds a proposal stays usable after it was requested (mode, mask,
+                               # ranker strictness and confidence are re-checked on every tick regardless)
   min_interval_s: 10.0         # between runs triggered by a state or script-step change
   state_stable_updates: 3
   offer_min_confidence: 0.5

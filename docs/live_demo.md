@@ -25,7 +25,7 @@ hidden unless you tick "Show controller".
    - runs the self-test (loads everything, times wav2vec2, runs 12 s through the real pipeline) and lists
      your microphones.
 
-   - then installs Ollama, pulls Qwen3-4B (~2.5 GB) and benchmarks HAMILTON's agents
+   - then installs Ollama, pulls Qwen3 1.7B (~1.4 GB) and benchmarks HAMILTON's agents
      (`setup_llm.bat`, which you can also run on its own; skip it with `setup_windows.bat -SkipLLM`).
      The demo runs without the LLM: HAMILTON then uses the ranker and templates only.
 
@@ -62,8 +62,8 @@ and the model are ready. The **Agent trace** panel under the four cards shows EM
 HAMILTON, the Qwen3 agents and their tool calls talking, live; the purple card shows the agent's latest
 proposal and whether the validator let it through; after a handoff the red card shows the brief for
 the human agent. An agent decision takes tens of seconds on a laptop CPU, while the gate and the
-ranker keep acting every second. If it is too slow (or times out in the trace), pick `qwen3:1.7b` in
-the "Qwen3 model" box (pull it first: `ollama pull qwen3:1.7b`). Details: [agents.md](agents.md).
+ranker keep acting every second. The default model is `qwen3:1.7b`; the 4B instruct build in the
+"Qwen3 model" box reasons better but is about twice as slow. Details: [agents.md](agents.md).
 
 ### Full call view (default) and EMOTE detail
 
@@ -124,5 +124,5 @@ each state for the model to pick it up.
 | `InconsistentVersionWarning` / bundle load fails in the self-test | Bundles were trained with another scikit-learn; re-run setup after updating `requirements-windows.txt`. |
 | Tick time above ~800 ms, display lags | Tick "Light model (eGeMAPS only)", plug in the charger, close other apps. |
 | Sidebar: "Ollama not reachable" | Start Ollama from the Start menu (or run `setup_llm.bat`); the call still runs without it. |
-| Agent trace shows "timeout" every time | Pick `qwen3:1.7b`, plug in the charger, close other apps. |
+| Agent trace shows "timeout" every time | Use `qwen3:1.7b` (not plain `qwen3:4b`, a slow thinking build), plug in the charger, close other apps. |
 | Port 8501 busy | `.venv\Scripts\python -m air.dashboard --port 8502` |

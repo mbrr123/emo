@@ -126,7 +126,8 @@ def test_tools_never_raise_and_carry_no_identifiers():
     s = snap()
     assert "error" in run_tool("delete_account", {}, s)
     h = run_tool("get_emote_history", {"seconds": "junk", "evil": 1}, s)
-    assert h["window_s"] == 60 and h["distress_trend_per_10s"] > 0 and h["points"]
+    assert h["from_call_time_s"] == 0 and h["direction"] == "rising" and h["points_oldest_first"]
+    assert h["start"]["call_time_s"] < h["now"]["call_time_s"] and h["peak"]["call_time_s"] == 60
     assert run_tool("get_forecast", {}, s)["p_distress_15s"] == 0.65
     assert run_tool("get_forecast", {}, snap(forecast=None))["available"] is False
     dump = json.dumps([run_tool(n, {}, s) for n in ("get_emote_history", "get_forecast", "get_actions_tried",
@@ -310,7 +311,7 @@ def test_random_model_output_never_escapes_mask_or_ranker():
 def test_brief_template_then_llm_and_fallback():
     s = snap(mode="handoff", ranker="human_handoff")
     tb = template_brief(s)
-    assert tb.trajectory.startswith("Distress went from") and "MOCK" in tb.offer and "continue" in tb.tried
+    assert tb.trajectory.startswith("Distress went from") and "peak" in tb.trajectory and "MOCK" in tb.offer and "continue" in tb.tried
 
     good = ChatReply(json.dumps({"trajectory": "Calm for 30 s, then rising.", "tried": "Slowed down at 40 s.",
                                  "offer": "Offer a 12-month extension (EMI 6587)."}))

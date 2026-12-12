@@ -1,7 +1,7 @@
 """Benchmark HAMILTON's Qwen3 agents on this machine: one canned call, real local model, real timings.
 
-    python -m air.hamilton.agentbench                      # qwen3:4b from config/hamilton.yaml
-    python -m air.hamilton.agentbench --model qwen3:1.7b --runs 3
+    python -m air.hamilton.agentbench                      # model from config/hamilton.yaml
+    python -m air.hamilton.agentbench --model qwen3:4b-instruct-2507-q4_K_M --runs 3
     python -m air.hamilton.agentbench --load 4             # with 4 busy threads, as EMOTE would add
 
 For each run it prints the agent's tool calls, its proposal, the validator's verdict on that proposal
@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> None:
         backend.warm(*HamiltonAgent.prefix())
         print(f"model {model} loaded and prompt cache warmed in {time.perf_counter() - t0:.1f} s"
               f" (num_thread={backend.num_thread}, extra load={a.load})")
-        agent_s, brief_s = [], []
+        agent_s, brief_s, accepted = [], [], 0
         for run in range(a.runs):
             for kind in ("rising", "payment"):
                 snap = scenario(kind)
@@ -93,6 +93,7 @@ def main(argv: list[str] | None = None) -> None:
                     ok, why = validate_proposal(p, mode=snap.mode, allowed=MODE_MASKS[Mode(snap.mode)].allowed,
                                                 ranker=Action(snap.ranker_action), confidence=snap.confidence,
                                                 now=snap.t + dt, cfg=acfg)
+                    accepted += ok
                     print(f"  validator: {'ACCEPT' if ok else 'REJECT'} ({why})")
             br = HandoffBriefer(acfg, backend, AgentTrace(), tuple(ecfg.banned_phrases))
             t0 = time.perf_counter()
@@ -104,7 +105,8 @@ def main(argv: list[str] | None = None) -> None:
             print(f"\n--- run {run + 1} handoff brief: {br.latest.status if br.latest else '?'} in {dt:.1f} s")
             print("  " + (br.latest.text().replace("\n", "\n  ") if br.latest else ""))
         print("\nSUMMARY")
-        print(f"  agent decisions: {len(agent_s)}/{2 * a.runs} ok, median {statistics.median(agent_s):.1f} s"
+        print(f"  agent decisions: {len(agent_s)}/{2 * a.runs} finished, {accepted} accepted by the validator, "
+              f"median {statistics.median(agent_s):.1f} s"
               if agent_s else "  agent decisions: none succeeded")
         print(f"  briefs: {len(brief_s)}/{a.runs} ok, median {statistics.median(brief_s):.1f} s"
               if brief_s else "  briefs: none written by the LLM")

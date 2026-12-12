@@ -138,9 +138,10 @@ with st.sidebar:
     llm_model = None
     if use_llm and source != "Open a finished run":
         default_model = _default_model()
-        models = list(dict.fromkeys([default_model, "qwen3:4b", "qwen3:1.7b"]))
+        models = list(dict.fromkeys([default_model, "qwen3:1.7b", "qwen3:4b-instruct-2507-q4_K_M"]))
         llm_model = st.selectbox("Qwen3 model", models, index=0,
-                                 help="qwen3:1.7b answers about twice as fast on a laptop CPU; 4b reasons better.")
+                                 help="qwen3:1.7b: ~25-30 s per agent decision on the i5 laptop. The 4B instruct "
+                                      "build reasons better but is about twice as slow.")
         ok, msg = _llm_status(llm_model)
         (st.caption if ok else st.warning)(("✓ " if ok else "") + msg
                                            + ("" if ok else ". The call still runs; HAMILTON uses the ranker and templates."))

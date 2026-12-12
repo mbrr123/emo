@@ -52,7 +52,7 @@ Every 1 s hop runs left to right in one thread; a separate watchdog thread re-ev
 pip install -e ".[dev,audio,emote,dashboard,hamilton]"   # Python 3.11 or 3.12, CPU only
 pytest                                          # ~200 tests, no models or data needed
 python -m air.dashboard                         # live screen at http://localhost:8501
-ollama pull qwen3:4b                            # optional: the local LLM for HAMILTON's agents
+ollama pull qwen3:1.7b                          # optional: the local LLM for HAMILTON's agents
 python -m air.hamilton.agentbench               # agent + brief latency on this machine
 ```
 
@@ -140,7 +140,7 @@ We would rather you read these here than find them yourself.
 - **Baseline contamination.** 48% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
 - **The forecaster is weaker than a persistence baseline** (AUROC 0.64 vs 0.71 at 15 s). That is why it is advisory: it is shown and logged, and no safety rule reads it. Its transition rates are a stated prior, because no dataset records how a borrower's state changes second by second.
 - **Stitched calls are not ground truth for dynamics.** We chose the block order, so they test the loop, not how real callers move between states.
-- **The LLM agents are slow on a laptop CPU and their decisions are not evaluated.** A Qwen3-4B agent decision takes 25-35 s on 4 idle cores and longer while EMOTE runs; the deterministic layer acts meanwhile. The decision-quality report scores the deterministic layer only. The borrower account and restructuring policy the agent reasons over are mock data.
+- **The LLM agents are slow on a laptop CPU and their decisions are not evaluated.** A Qwen3 agent decision takes tens of seconds on a laptop CPU (qwen3:1.7b: ~15 s on 4 idle cloud cores, about twice that on the i5 laptop); the deterministic layer acts meanwhile. The decision-quality report scores the deterministic layer only. The borrower account and restructuring policy the agent reasons over are mock data.
 - **Licences.** openSMILE and the audEERING wav2vec2 model are research / non-commercial only. Fine for a hackathon; replace before any production use.
 
 ## Next steps

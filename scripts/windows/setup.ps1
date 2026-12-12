@@ -100,7 +100,7 @@ if ($LASTEXITCODE -ne 0) { Fail "self-test failed; see above" }
 Step "Microphones"
 & $Py -m air.dashboard.miccheck --list
 
-Step "Local LLM for HAMILTON's agents (Ollama + Qwen3, ~2.5 GB)"
+Step "Local LLM for HAMILTON's agents (Ollama + Qwen3 1.7B, ~1.4 GB)"
 if ($SkipLLM) {
     Write-Host "skipped (-SkipLLM); run setup_llm.bat later. The demo runs without it on the ranker and templates."
 } else {

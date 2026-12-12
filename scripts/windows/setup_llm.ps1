@@ -1,14 +1,14 @@
 # Local LLM for HAMILTON's agents on Windows: Ollama + Qwen3 (CPU only, no account, nothing leaves the laptop).
 #   Double-click setup_llm.bat in the repo root, or:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\setup_llm.ps1 [-Model qwen3:4b] [-Also1p7b]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\setup_llm.ps1 [-Model qwen3:1.7b] [-Also4b]
 #
 # 1. installs Ollama with winget if it is not installed (about 1 GB on disk)
 # 2. starts the Ollama server if it is not answering on 127.0.0.1:11434
-# 3. pulls the model (qwen3:4b is about 2.5 GB; qwen3:1.7b about 1.4 GB)
+# 3. pulls the model (qwen3:1.7b about 1.4 GB; with -Also4b also qwen3:4b-instruct-2507-q4_K_M, about 2.5 GB)
 # 4. benchmarks the HAMILTON agent and the handoff brief on a canned call (python -m air.hamilton.agentbench)
 param(
-    [string]$Model = "qwen3:4b",
-    [switch]$Also1p7b,
+    [string]$Model = "qwen3:1.7b",
+    [switch]$Also4b,
     [switch]$SkipBench
 )
 $ErrorActionPreference = "Stop"
@@ -57,9 +57,9 @@ Write-Host "server answering on 127.0.0.1:11434"
 Step "Model $Model"
 & $Ollama pull $Model
 if ($LASTEXITCODE -ne 0) { Fail "ollama pull $Model failed (network?)" }
-if ($Also1p7b -and $Model -ne "qwen3:1.7b") {
-    & $Ollama pull qwen3:1.7b
-    if ($LASTEXITCODE -ne 0) { Fail "ollama pull qwen3:1.7b failed" }
+if ($Also4b) {
+    & $Ollama pull qwen3:4b-instruct-2507-q4_K_M
+    if ($LASTEXITCODE -ne 0) { Fail "ollama pull qwen3:4b-instruct-2507-q4_K_M failed" }
 }
 
 $Py = Join-Path $Repo ".venv\Scripts\python.exe"

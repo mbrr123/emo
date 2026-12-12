@@ -46,8 +46,9 @@ confidence; no call id, no words, no audio). It then calls tools, usually severa
 | `get_restructuring_options()` | the plans the policy allows on this call, with amounts | **MOCK** policy, eligibility computed deterministically in `tools.eligible_plans` |
 
 After the tool results come back it answers with JSON: an action, a script line for the assistant,
-a plan id from the eligible plans (or `none`), and a one-sentence rationale. Up to 3 tool rounds,
-then a final round with the JSON schema enforced and no tools. The whole run has a time budget
+a plan id from the eligible plans (or `none`), and a one-sentence rationale. One round of (parallel)
+tool calls, then a final round with the JSON schema enforced and no tools (`agent.max_rounds`; on the
+laptop a second tool round cost 16-20 s and mostly repeated the same calls). The whole run has a time budget
 (`agent.timeout_s`, 60 s); the request is streamed so a timeout or a cancel drops the connection
 and Ollama stops generating.
 
@@ -58,7 +59,7 @@ short, no banned phrase (legal action, court, consequences, ...) in the line or 
 **Validation on every tick** (`validate_proposal`, deterministic). A proposal is used only if all hold:
 
 1. the safety mode is the one it was requested in (otherwise it is stale);
-2. it is younger than `agent.proposal_ttl_s` (45 s of call time);
+2. it is younger than `agent.proposal_ttl_s` (90 s of call time since it was requested);
 3. the action is in the controller's mask;
 4. it is **never less careful than the ranker's own choice on this tick**, by the action strictness
    order (continue < offer restructuring < slow down < handoff). The single exception: a validated
@@ -104,7 +105,7 @@ proposal and, after a handoff, the brief.
 ## Running it
 
 ```bash
-ollama pull qwen3:4b                                  # once; qwen3:1.7b is about twice as fast
+ollama pull qwen3:1.7b                                # once; the default model
 python -m air.hamilton.agentbench --runs 2            # latency and output on this machine
 python -m air.pipeline call.wav --speed 1 --llm       # one call, agents on
 python -m air.dashboard                               # "Qwen3 agents (local LLM)" is ticked by default
@@ -118,15 +119,22 @@ model, the Ollama thread cap (`num_thread: 4`, to leave cores for EMOTE) and eve
 
 | Machine | Model | Agent decision (2 rounds) | Handoff brief |
 |---|---|---|---|
-| Cloud container, 4 vCPU, nothing else running | qwen3:4b Q4_K_M | 25-35 s | 10-17 s |
-| same | qwen3:1.7b Q8_0 | ~14 s | ~9 s |
+| Cloud container, 4 vCPU, nothing else running, 3 tool rounds allowed | qwen3:4b (hybrid, Q4_K_M) | 25-35 s | 10-17 s |
 | same, with EMOTE (wav2vec2) running a real-time replay | qwen3:4b | 40-55 s, sometimes over the 60 s budget | 20-45 s |
-| MBRR's laptop, i5-1145G7 | to be measured with `agentbench` | | |
+| Cloud, idle, one tool round (current setting) | qwen3:1.7b Q8_0 | ~14.5 s, 2/2 accepted | ~10 s |
+| i5-1145G7 laptop, 3 tool rounds allowed | Ollama `qwen3:4b` (thinking build) | 0/4, round 1 alone 45-49 s, then timeout | 27 s (1 of 2) |
+| same | qwen3:1.7b | 47 s median; 1/4 accepted (others older than the old 45 s limit) | 15 s |
+| i5-1145G7, one tool round (current setting) | qwen3:1.7b | being re-measured | |
+
+Ollama's plain `qwen3:4b` tag is now a thinking-only build: it reasons before answering even with
+`think: false`, at about 5 tokens/s on the laptop, so it never reaches a tool call in time. Use
+`qwen3:1.7b` (default), or `qwen3:4b-instruct-2507-q4_K_M` if a 4B model is wanted and the laptop
+keeps up.
 
 Most of the time is prompt evaluation of the tool results and generating the tool calls; tokens
 per second on a laptop CPU are the limit. That is why the agent is triggered on changes rather than
 every tick, why the deterministic layer acts meanwhile, and why the trace shows the agent's progress
-live. If the laptop is too slow with EMOTE running, pick `qwen3:1.7b` in the dashboard.
+live.
 
 ## What is deterministic and what is not
 
