@@ -334,6 +334,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--data", type=Path, default=Path("data/interim/emote"))
     ap.add_argument("--models", type=Path, default=Path("models/emote"))
     ap.add_argument("--report", type=Path, default=Path("eval"))
+    ap.add_argument("--augment", type=Path, default=None,
+                    help="dir with phone-band copies of the CREMA-D train/calib actors (air.emote.benchmark.telephone); "
+                         "added to training and calibration rows")
     a = ap.parse_args(argv)
 
     crema, rav = load_corpus(a.data, "crema"), load_corpus(a.data, "ravdess")
@@ -358,9 +361,30 @@ def main(argv: list[str] | None = None) -> None:
         return d
 
     tr, cal, te = part(split.train), part(split.calib), part(split.test)
+    if a.augment is not None:
+        aug = mark_speech(add_bz(load_corpus(a.augment, "crema"), eg_cols), eg_cols)
+        aug["clip"] = aug["clip"] + "__tel"
+
+        def sub(df, speakers):
+            m = df.speaker.isin(speakers).to_numpy()
+            d = df[m].copy()
+            d.attrs = {k: v[m] for k, v in df.attrs.items()}
+            return d
+
+        def cat(x, y):
+            ax, ay = x.attrs, y.attrs
+            x, y = x.copy(), y.copy()
+            x.attrs = y.attrs = {}
+            d = pd.concat([x, y], ignore_index=True)
+            d.attrs = {k: np.concatenate([ax[k], ay[k]]) for k in ax}
+            return d
+
+        tr = cat(tr, sub(aug, set(tr.speaker)))
+        cal = cat(cal, sub(aug, set(cal.speaker)))
     holdout.assert_clean(tr.speaker.unique())
     holdout.assert_clean(cal.speaker.unique())
     report: dict = {
+        "augmentation": None if a.augment is None else f"phone-band copies from {a.augment} added to train and calibration",
         "split": {"train_speakers": int(tr.speaker.nunique()), "calib_speakers": int(cal.speaker.nunique()),
                   "test_speakers": int(te.speaker.nunique()), "test_speaker_ids": sorted(te.speaker.unique())},
         "n_egemaps_features": len(eg_cols),
