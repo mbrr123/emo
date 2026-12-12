@@ -246,6 +246,9 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
     shell.distress_calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(
         dist.predict_proba(Xcal[lab_cal])[:, 1], cal.distress[lab_cal].to_numpy())
 
+    if backend == "w2v2" and PRETRAINED_BLEND > 0:
+        shell.blend = fit_blend(shell, tr, cal, Xcal, lab_cal, PRETRAINED_BLEND)
+
     if backend == "w2v2":
         # Arousal / valence are the pretrained model's own (MSP-Podcast, natural speech) outputs.
         # A rescale onto the acted circumplex targets is fitted for the report only: it raised CCC on
@@ -306,6 +309,34 @@ def pretrained_zero_shot(tr: pd.DataFrame, tests: dict[str, pd.DataFrame]) -> di
                     "quiet_distress_auroc": float(roc_auc_score((st[qm] == "subdued_distress").astype(int), sc[qm]))}
         out[name] = r
     return out
+
+
+# Weight of the pretrained-only score in the shipped distress probability. Our heads reach 0.93 AUROC
+# on CREMA-D but generalise worse than the pretrained network alone (RAVDESS 0.68 vs 0.78, MELD real
+# dialogue 0.63 vs 0.67). 0.25 was chosen on RAVDESS + MELD-test (development data, not the locked
+# set): it gives up ~0.03 on CREMA-D and gains ~0.06 on RAVDESS and ~0.03 on MELD.
+PRETRAINED_BLEND = 0.25
+
+
+def fit_blend(shell: Bundle, tr: pd.DataFrame, cal: pd.DataFrame, Xcal: np.ndarray, lab_cal: np.ndarray,
+              w: float) -> dict:
+    """Blend (in standardised log-odds) the heads' calibrated distress with a 3-weight logistic on the
+    pretrained arousal / dominance / valence, then Platt-calibrate the blend on calibration speakers."""
+    from sklearn.linear_model import LogisticRegression
+
+    ok = tr[list(ADV)].notna().all(axis=1) & tr.state.notna() & tr.has_speech
+    lr = LogisticRegression().fit(tr.loc[ok, list(ADV)].to_numpy(float), tr.distress[ok].to_numpy())
+    adv = cal[list(ADV)].to_numpy(float)[lab_cal]
+    good = np.isfinite(adv).all(axis=1)
+    p = np.clip(shell.distress_calibrator.predict(shell.distress_model.predict_proba(Xcal[lab_cal])[:, 1]), 1e-4, 1 - 1e-4)
+    lg = np.log(p / (1 - p))[good]
+    z = adv[good] @ lr.coef_[0]
+    blend = {"w": float(w), "coef": lr.coef_[0].tolist(), "z_mu": float(z.mean()), "z_sd": float(z.std()),
+             "l_sd": float(lg.std())}
+    sc = (1 - w) * lg / blend["l_sd"] + w * (z - blend["z_mu"]) / blend["z_sd"]
+    platt = LogisticRegression().fit(sc[:, None], cal.distress[lab_cal].to_numpy()[good])
+    blend["platt"] = (float(platt.coef_[0, 0]), float(platt.intercept_[0]))
+    return blend
 
 
 def raw_w2v2_ccc(df: pd.DataFrame, rescale=None) -> dict:
