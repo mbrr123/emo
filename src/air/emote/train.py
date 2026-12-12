@@ -273,6 +273,8 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
                   "train_speakers": sorted(tr.speaker.unique().tolist()),
                   "calib_speakers": sorted(cal.speaker.unique().tolist()),
                   "temperature": shell.state_temperature, "use_egemaps": use_eg,
+                  # base rate the distress calibrator absorbed; EmoteTracker removes it (prior shift)
+                  "distress_rate_calib": float(cal.distress[lab_cal].mean()),
                   "av_rescale_not_shipped": getattr(shell, "meta_av_rescale", None)}
     return shell, X_of
 

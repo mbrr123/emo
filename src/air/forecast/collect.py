@@ -36,7 +36,8 @@ LEGACY_BASELINE = {"baseline": {"commit_delay_ticks": 0, "distress_release_ticks
 def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, speech_clips: set[str],
         use_w2v2: bool = True, legacy: bool = False):
     """``legacy`` = the pre-2026-12-12 behaviour (no baseline contamination guards, baseline inputs
-    used as soon as provisional), for before/after comparisons."""
+    used as soon as provisional, no distress prior shift, first estimate on any speech), for
+    before/after comparisons."""
     from air.audio import FrontEnd, load_config
     from air.emote.model import EmoteTracker
 
@@ -46,7 +47,9 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
     rng = np.random.default_rng(seed)
     from air.emote.model import TrackerConfig
 
-    tracker = EmoteTracker.load(use_w2v2=use_w2v2, cfg=TrackerConfig(baseline_inputs_when_ready_only=not legacy))
+    tracker = EmoteTracker.load(use_w2v2=use_w2v2, cfg=TrackerConfig(
+        baseline_inputs_when_ready_only=not legacy, distress_prior=None if legacy else 0.5,
+        first_estimate_min_speech_s=0.0 if legacy else 1.5))
     cfg = load_config(**(LEGACY_BASELINE if legacy else {}))
     fe = FrontEnd("x", cfg)
     hop = int(cfg.hop_s * cfg.sample_rate)
