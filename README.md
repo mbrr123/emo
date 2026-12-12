@@ -59,7 +59,8 @@ python -m air.audio call.wav --jsonl obs.jsonl # dump every Observation
 - openSMILE eGeMAPSv02 LLDs run incrementally per hop (0.5 s left context); mean/std/p20/p50/p80 over the 5 s window, speech frames only (voiced frames for F0, jitter, shimmer, HNR, formants).
 - Speech rate: syllable nuclei (de Jong & Wempe 2009) per second of speech, no transcript.
 - Quality: SNR, clipping, noise floor, F0 confidence, digital-silence dropout -> `audio_reliability` (a pause is not bad audio; a dead stream is 0).
-- Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of accepted speech. Every window feature also gets a `__bz` baseline z-score.
+- Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of committed speech. Every window feature also gets a `__bz` baseline z-score.
+- Contamination guards: an accepted tick waits 3 ticks before it joins the baseline and is dropped if distress feedback or atypical speech shows up meanwhile (the first seconds of an episode used to slip in, because windows overlap and EMOTE's feedback is one tick late). The baseline stays frozen 3 ticks after distress feedback drops, and the 20-tick "new normal" re-anchor only happens if EMOTE's distress stayed below 0.3 for the whole shift.
 - All thresholds in `config/audio.yaml`. Per-tick timing in `FrontEnd.last_stage_ms` / `latency_summary()`.
 
 ## EMOTE (`air.emote`)
@@ -86,7 +87,7 @@ In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_a
 
 ## HAMILTON
 
-`air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation and the script step. Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
+`air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation, the script step, and (since 0.2) temporal context and confidence: the distress trend (slope over the last 10 s), the share of those 10 s spent at distress ≥ 0.5, and an uncertainty term for confidence or audio reliability below 0.6. Uncertainty pushes away from both "continue" and "offer restructuring" (no financial offer on a guess). Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
 
 ## Ground rules
 
@@ -97,7 +98,22 @@ In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_a
 
 ## Emotion states
 
-calm, agitated (stressed/angry), subdued_distress (quiet distress/resigned), uncertain. Evasive and cooperative depend on what is said, so acoustic features cannot support them.
+Public (what the safety controller reads): calm, agitated, subdued_distress, uncertain.
+
+Internal (`EmoteState.detail`, display and audit only): a five-way estimate over calm, stressed, angry, distressed and resigned, nested in the public states (stressed/angry → agitated, distressed/resigned → subdued_distress), plus wav2vec2 dominance and separate agitated / subdued scores. Evasive and cooperative depend on what is said, so acoustic features cannot support them; they are listed as `unsupported`, never estimated.
+
+`EmoteState.indicators` carries all six acoustic indicators (F0 in Hz, loudness, speech rate, jitter, shimmer, HNR), each with its value and its z-score against the caller's baseline, plus the silence run and response latency.
+
+## Evaluation and data provenance
+
+- **Acted and synthetic data** (CREMA-D, RAVDESS, the synthetic Monte Carlo set) are test evidence only. No result in `eval/` is real-world validation; every report says so at the top.
+- **Stitched recordings** (acted clips joined into calls) are stress tests of the live loop. We chose the block order, so they are not ground truth for how real callers move between states and are never used to fit transition dynamics.
+- Detection (`eval/emote_report.md`), forecasting (`eval/forecast_report.md`) and decision quality (`eval/decision_report.md`) are measured separately. The decision report replays each call with oracle perception (policy alone) and with EMOTE's real output (policy plus perception), with HAMILTON's new inputs on and off.
+
+```bash
+python -m air.forecast.collect --split test --out data/interim/forecast/test.parquet   # add --legacy for the old baseline
+python -m air.evaluation.decisions --ticks data/interim/forecast/test.parquet          # -> eval/decision_report.md
+```
 
 ## Licences of components
 

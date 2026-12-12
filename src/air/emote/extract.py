@@ -36,7 +36,7 @@ def load_audio(path: str) -> np.ndarray:
     return x
 
 
-def egemaps_rows(table: pd.DataFrame, log_every: int = 500) -> pd.DataFrame:
+def egemaps_rows(table: pd.DataFrame, log_every: int = 500, transform=None) -> pd.DataFrame:
     from air.audio.config import load_config
     from air.audio.frontend import FrontEnd
     from air.audio.vad import make_vad
@@ -49,6 +49,8 @@ def egemaps_rows(table: pd.DataFrame, log_every: int = 500) -> pd.DataFrame:
     t0 = time.time()
     for i, (clip, path) in enumerate(zip(table["clip"], table["path"])):
         x = load_audio(path)
+        if transform is not None:
+            x = transform(x)
         x = np.concatenate([x, np.zeros((-len(x)) % hop, dtype=np.float32)])
         fe.reset(clip)
         obs = None
@@ -66,13 +68,14 @@ def egemaps_rows(table: pd.DataFrame, log_every: int = 500) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def w2v2_arrays(table: pd.DataFrame, threads: int | None = None, log_every: int = 500) -> dict:
+def w2v2_arrays(table: pd.DataFrame, threads: int | None = None, log_every: int = 500, transform=None) -> dict:
     enc = W2v2Encoder(threads=threads)
     adv = np.full((len(table), 3), np.nan, dtype=np.float32)
     emb = np.zeros((len(table), 1024), dtype=np.float32)
     t0 = time.time()
     for i, path in enumerate(table["path"]):
-        out = enc(load_audio(path))
+        x = load_audio(path)
+        out = enc(transform(x) if transform is not None else x)
         if out is not None:
             adv[i] = (out.arousal, out.dominance, out.valence)
             emb[i] = out.embedding
