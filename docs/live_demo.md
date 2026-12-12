@@ -53,6 +53,26 @@ per-second records are saved in `runs\live\<call>.jsonl` and `.parquet`.
 If "Tick time" stays above ~800 ms the laptop cannot keep up with wav2vec2; stop, tick "Light model
 (eGeMAPS only)", and start again.
 
+### Full call view (default) and EMOTE detail
+
+The **Full call** view shows four panels side by side, left to right in the order a decision flows:
+EMOTE's caller state and distress probability; the advisory distress forecast at +5/+15/+30 s with its
+uncertainty band and most likely trajectory; the safety controller's gate (mode, the rule that fired,
+why, and which actions it allows); and HAMILTON's recommended action with its explanation, suggested
+line and ranker scores (greyed when the gate blocks an action; if the ranker preferred something the
+gate blocked, the card says so). Below them, one timeline: distress, the +15 s forecast and confidence
+on top, and three lanes underneath for EMOTE state, gate mode and HAMILTON action over the whole call.
+A black line on the lanes marks a watchdog decision (the pipeline stalled and the controller acted
+without EMOTE). Switch **View** to **EMOTE detail** for the original detector screen (arousal x
+valence, detailed estimates, six indicators).
+
+On a 1366-wide laptop screen, collapse the sidebar (the `<<` at its top) once the call is running, or
+zoom the browser to 80-90 %.
+
+**Open a finished run** redraws any saved `runs\**\<call>.jsonl` with a call-time slider, without
+loading models. It is the fallback if the laptop struggles on stage: run the call beforehand (live or
+replay), then open it and scrub through.
+
 ## Demo script (about 2 minutes)
 
 EMOTE judges you against **your own** baseline, which it learns from the first stretch of calm speech.
