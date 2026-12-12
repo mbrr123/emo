@@ -28,7 +28,7 @@ def free_udp_port() -> int:
 
 def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device: int | str | None = None,
                  wav: str | Path | None = None, egemaps_only: bool = False, control_port: int | None = None,
-                 python: str | None = None) -> list[str]:
+                 python: str | None = None, llm: bool = False, llm_model: str | None = None) -> list[str]:
     """Command line for the ``air.pipeline`` child process the screen starts."""
     cmd = [python or sys.executable, "-m", "air.pipeline"]
     if mic:
@@ -44,6 +44,10 @@ def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device:
     cmd += ["--call-id", call_id, "--out", str(out_dir), "--quiet"]
     if egemaps_only:
         cmd += ["--egemaps-only"]
+    if llm:
+        cmd += ["--llm"]
+        if llm_model:
+            cmd += ["--llm-model", llm_model]
     return cmd
 
 

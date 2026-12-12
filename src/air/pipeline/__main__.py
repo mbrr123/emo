@@ -27,11 +27,19 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--control-port", type=int, default=None, help="mic: UDP port for start/end/stop")
     ap.add_argument("--egemaps-only", action="store_true", help="skip wav2vec2 (fallback backend)")
     ap.add_argument("--no-forecast", action="store_true")
-    ap.add_argument("--llm", action="store_true", help="ask the local Qwen3 for explanations (async)")
+    ap.add_argument("--llm", action="store_true",
+                    help="turn on the Qwen3 agents (tool-using HAMILTON agent, handoff brief); async, never on the tick")
+    ap.add_argument("--llm-model", default=None, help="override the Ollama model in config/hamilton.yaml (e.g. qwen3:1.7b)")
     ap.add_argument("--quiet", action="store_true", help="no per-tick lines")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     kw = {"use_w2v2": not a.egemaps_only, "forecast": not a.no_forecast, "llm": a.llm}
+    if a.llm_model:
+        from air.hamilton import load_config
+
+        hc = load_config()
+        kw["hamilton_cfg"] = hc.model_copy(update={"explanation": hc.explanation.model_copy(
+            update={"model": a.llm_model})})
 
     def show(r: dict) -> None:
         if a.quiet:

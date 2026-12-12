@@ -1,0 +1,37 @@
+# MOCK DATA FOR THE DEMO. NOT A REAL BORROWER, NOT A REAL LENDER POLICY.
+#
+# The HAMILTON agent reads this through two tools (get_borrower_account, get_restructuring_options) so
+# judges can see it reason over an account and a policy. Every value here is invented. A deployment
+# would replace both tools with calls to the lender's loan-management system and its approved hardship
+# policy; nothing else in the agent changes.
+#
+# Every tool result built from this file carries "mock": true and the label below.
+
+label: "MOCK DATA (demo only, not a real account)"
+
+account:
+  account_ref: "DEMO-0001"          # fake reference; never a real identifier
+  product: "personal loan"
+  currency: "INR"
+  principal_outstanding: 184000
+  monthly_emi: 9800
+  remaining_tenure_months: 22
+  days_past_due: 47
+  missed_emis: 2
+  arrears_amount: 19600
+  interest_rate_pct: 14.0
+  last_payment_days_ago: 78
+  broken_promises_to_pay: 1
+  hardship_flag: false               # set by the agent's caller in real systems; false in the demo
+
+# What a collector may offer on this call without a supervisor. The eligibility rules are applied
+# deterministically in air.hamilton.tools.eligible_plans; the agent can only pick from the result.
+policy:
+  max_tenure_extension_months: 12
+  min_emi_fraction: 0.5              # a reduced EMI may not go below 50 % of the current EMI
+  emi_holiday_max_months: 1          # only if days_past_due <= emi_holiday_max_dpd
+  emi_holiday_max_dpd: 60
+  arrears_split_max_months: 6
+  waive_late_fees_max: 1500          # late fees the collector may waive
+  late_fees_accrued: 1180
+  requires_supervisor_above_dpd: 90  # no restructuring offer on the call past this; refer instead

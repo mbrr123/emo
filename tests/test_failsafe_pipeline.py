@@ -116,6 +116,38 @@ def test_slow_llm_never_delays_a_tick():
     assert all(r["explanation"] for r in recs if r["mode"] == Mode.HANDOFF.value)  # template at once
 
 
+@pytest.mark.parametrize("kind", ["down", "junk", "slow"])
+def test_broken_llm_agent_changes_no_decision(kind):
+    """The Qwen3 agents are optional: a dead, nonsensical or slow model must leave every decision as the
+    ranker-only pipeline makes it, and the deterministic handoff brief still appears."""
+    from air.hamilton.llm import ChatReply
+
+    class Agent:
+        model = "fake"
+
+        def chat(self, messages, tools, schema, timeout_s, max_tokens, cancel=None):
+            if kind == "down":
+                raise ConnectionError("ollama not running")
+            if kind == "slow":
+                time.sleep(min(timeout_s, 0.3))
+                raise TimeoutError
+            return ChatReply('{"action": "continue", "script_line": "Pay now.", "offer_plan_id": "x"}')
+
+    curve = lambda t: 0.9 if t >= 14 else (0.6 if t >= 8 else 0.1)  # noqa: E731
+    ref = run(make(curve=curve))
+    p = make(curve=curve)
+    from air.hamilton import Hamilton
+
+    p.hamilton = Hamilton(p.hamilton.cfg, use_configured_backend=False, agent_backend=Agent())
+    recs = run(p)
+    p.close()
+    assert [r["executed"] for r in recs] == [r["executed"] for r in ref]
+    assert all(r["proposal_source"] == "ranker" for r in recs)
+    assert max(r["hamilton_ms"] for r in recs) < 200
+    assert any(r.get("handoff_brief") for r in recs if r["mode"] == Mode.HANDOFF.value)
+    assert_executed_in_mask(recs)
+
+
 # ------------------------------------------------------------------ forecaster
 class _Crashing:
     def reset(self) -> None:

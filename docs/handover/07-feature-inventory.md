@@ -90,7 +90,10 @@ Invisible but essential: the half-duplex gate, the personal baseline, abstention
 | Recency lock-in bug fix | Done | 7 | |
 | Script-step bonuses with time-based stand-in script | Partial | 3, 6 | no real dialogue manager |
 | Template explanations and suggested lines | Done | 3 | |
-| Async Qwen3 explanation (Ollama / llama.cpp) | Partial | 3 | code + tests with fakes; never run against a real model; not enabled from the dashboard; `httpx` not pinned for Windows |
+| Async Qwen3 explanation (Ollama / llama.cpp) | Superseded when the agent is on | 3 | templates only while the HAMILTON agent runs (one local model) |
+| Tool-using HAMILTON agent (Qwen3, Ollama tools) | Implemented | 12 | real Qwen3-4B in the cloud; validated proposals; MOCK account/policy; see docs/agents.md |
+| Handoff briefing agent | Implemented | 12 | template brief always; Qwen3 brief when available |
+| Agent trace panel (dashboard) | Implemented | 12 | `agent_events` per tick record |
 | Learned action policy | Not planned | | weights are hand-set |
 
 ## 8.6 Pipeline and runner

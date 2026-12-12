@@ -195,7 +195,7 @@ def run_file(
             if src is not None:
                 src.stop()
     finally:
-        pipeline.close()
+        sink.write(pipeline.close())
         sink.close()
     summary = summarize(sink.ticks(), time.perf_counter() - t0, call_id)
     summary["records"] = sink.ticks() if out is None else str(out / f"{call_id}.parquet")
@@ -356,7 +356,7 @@ class LiveCall:
         for th in self._threads:
             th.join(timeout=3)
         self.watchdog.stop()
-        self.pipeline.close()
+        self.sink.write(self.pipeline.close())
         self.sink.close()
 
     def __enter__(self) -> LiveCall:

@@ -43,6 +43,19 @@ CSS = """<style>
 .chips .off {color: #adb5bd; text-decoration: line-through;}
 .expl {font-size: 0.95rem; color: #343a40; margin: 4px 0;}
 .line {font-size: 0.95rem; color: #1864ab; font-style: italic; margin: 4px 0;}
+.trace {height: 300px; overflow-y: auto; border: 1px solid #e9ecef; border-radius: 10px; padding: 6px 8px;
+        font-size: 0.82rem; background: #fcfcfd; display: flex; flex-direction: column-reverse;}
+.trace .ev {margin: 2px 0; line-height: 1.3;}
+.trace .who {display: inline-block; border-radius: 8px; padding: 0 6px; color: white; font-size: 0.75rem;
+             margin-right: 4px;}
+.trace .t {color: #868e96; font-variant-numeric: tabular-nums; margin-right: 4px;}
+.trace .tool {font-family: ui-monospace, monospace; font-size: 0.76rem; color: #495057;}
+.agent {border: 1px solid #d0bfff; border-radius: 12px; padding: 8px 12px; background: #f8f0fc; margin: 4px 0;}
+.agent .hd {font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: #862e9c;}
+.brief {border: 2px solid #c92a2a; border-radius: 12px; padding: 8px 12px; background: #fff5f5; margin: 4px 0;
+        font-size: 0.92rem;}
+.brief .hd {font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: #c92a2a;}
+.mock {font-size: 0.72rem; color: #862e9c; border: 1px dashed #be4bdb; border-radius: 6px; padding: 0 4px;}
 </style>"""
 
 
@@ -160,7 +173,11 @@ def hamilton_card(r: dict | None) -> str:
     step = r.get("script_step")
     sub = f"script step: {_e(step)}" if step else ""
     if prop and prop != ex:
-        sub += (" · " if sub else "") + f"ranker preferred {_e(ACTION_LABEL.get(prop, prop))}, safety gate overrode"
+        sub += (" · " if sub else "") + f"proposed {_e(ACTION_LABEL.get(prop, prop))}, safety gate overrode"
+    if r.get("proposal_source") == "agent":
+        sub += (" · " if sub else "") + "chosen by the Qwen3 agent, validated and enforced"
+    elif r.get("proposal_source") == "ranker" and r.get("agent_status") not in (None, "disabled"):
+        sub += (" · " if sub else "") + "chosen by the ranker"
     return card("HAMILTON · recommended action", ACTION_LABEL.get(ex, ex), ACTION_COLOR.get(ex, "#495057"), sub)
 
 
@@ -295,3 +312,106 @@ def call_summary(ticks: list[dict]) -> dict:
     ds = [r.get("distress_prob") for r in ticks if r.get("distress_prob") is not None]
     out["peak_distress"] = max(ds) if ds else None
     return out
+
+
+# ------------------------------------------------------------------------------- LLM agents
+WHO_COLOR = {"EMOTE": "#6741d9", "Safety gate": "#c92a2a", "HAMILTON": "#1c7ed6", "HAMILTON validator": "#1971c2",
+             "HAMILTON agent": "#862e9c", "Briefing agent": "#a61e4d", "Qwen3": "#5f3dc4", "Assistant": "#2b8a3e",
+             "Human agent": "#e8590c"}
+
+
+def trace_events(records: list[dict]) -> list[dict]:
+    """All agent-trace messages in the records, in order (each record carries the ones since the last)."""
+    out: list[dict] = []
+    for r in records:
+        raw = r.get("agent_events")
+        if not raw:
+            continue
+        try:
+            evs = json.loads(raw) if isinstance(raw, str) else list(raw)
+        except (TypeError, ValueError):
+            continue
+        # show when the message reached the pipeline (the record's call time); agent messages also carry
+        # the call time of the snapshot they reason about (``t``), shown as "re" when it differs
+        out += [{**e, "at": r.get("t") if r.get("t") is not None else e.get("t")} for e in evs if isinstance(e, dict)]
+    return out
+
+
+def _who(name: str) -> str:
+    base = "tool" if name.startswith("tool:") else name
+    color = "#495057" if base == "tool" else WHO_COLOR.get(name, "#495057")
+    return f"<span class='who' style='background:{color}'>{_e(name)}</span>"
+
+
+def trace_html(events: list[dict], n: int = 40) -> str:
+    """Scrollable message log: EMOTE -> HAMILTON -> safety gate -> LLM agents -> tools, newest at the bottom."""
+    if not events:
+        return ("<div class='trace'><div class='ev kv'>No agent messages yet. They appear when the caller's "
+                "state, the safety mode or the script step changes.</div></div>")
+    rows = []
+    for e in events[-n:]:
+        # no raw newlines: a blank line would end Streamlit's HTML block and print the rest as text
+        text = _e(e.get("text")).replace("\n", "<br>")
+        if e.get("kind") in ("tool_call", "tool_result"):
+            text = f"<span class='tool'>{text}</span>"
+        at, t = float(e.get("at") or e.get("t") or 0), float(e.get("t") or 0)
+        re_ = f" <span class='t'>(re {t:.0f}s)</span>" if abs(at - t) >= 2 else ""
+        rows.append(f"<div class='ev'><span class='t'>{at:4.0f}s</span>{_who(str(e.get('src')))}"
+                    f"&rarr; {_who(str(e.get('dst')))} {text}{re_}</div>")
+    # column-reverse keeps the view pinned to the newest message
+    return "<div class='trace'>" + "".join(reversed(rows)) + "</div>"
+
+
+AGENT_STATUS_TEXT = {
+    "idle": "waiting for a trigger (state, mode or script-step change)",
+    "thinking": "Qwen3 is calling tools and deciding…",
+    "proposed": "proposal ready",
+    "timeout": "timed out: ranker and template in charge",
+    "error": "LLM unavailable: ranker and template in charge",
+    "rejected": "reply rejected by the checks: ranker and template in charge",
+    "cancelled": "stopped early (mode changed or handed off)",
+    "disabled": "LLM off (start with the Qwen3 agents box ticked)",
+}
+
+
+def agent_html(r: dict | None) -> str:
+    """The HAMILTON agent's status and latest proposal, with the validator's verdict."""
+    r = r or {}
+    st = r.get("agent_status")
+    if st is None:
+        return ("<div class='agent'><div class='hd'>HAMILTON agent · Qwen3</div>"
+                "<div class='kv'>LLM agents off for this run (ranker and templates only).</div></div>")
+    out = f"<div class='agent'><div class='hd'>HAMILTON agent · Qwen3 (local)</div><div class='kv'>{_e(AGENT_STATUS_TEXT.get(st, st))}"
+    if st in ("timeout", "error", "rejected") and r.get("agent_status_detail"):
+        out += f" ({_e(r['agent_status_detail'])})"
+    if r.get("agent_latency_ms"):
+        out += f" · last run {float(r['agent_latency_ms']) / 1000:.1f} s"
+    out += "</div>"
+    if r.get("agent_action"):
+        a = r["agent_action"]
+        used = r.get("proposal_source") == "agent"
+        out += (f"<div><b>Proposed at {float(r.get('agent_requested_t') or 0):.0f} s:</b> "
+                f"<span style='color:{ACTION_COLOR.get(a, '#495057')}'><b>{_e(ACTION_LABEL.get(a, a))}</b></span>"
+                f" · {'<b>in use</b>' if used else 'not in use'}: {_e(r.get('agent_verdict'))}</div>")
+        if r.get("agent_offer"):
+            out += (f"<div>Offer: {_e(r['agent_offer'])} <span class='mock'>MOCK policy</span>"
+                    f" <span class='kv'>({_e(r.get('agent_offer_plan'))})</span></div>")
+        if r.get("agent_line"):
+            out += f"<div class='line'>“{_e(r['agent_line'])}”</div>"
+        if r.get("agent_rationale"):
+            out += f"<div class='kv'>Why: {_e(r['agent_rationale'])}</div>"
+        if r.get("agent_tools"):
+            out += f"<div class='kv'>Tools used: {_e(r['agent_tools'].replace(',', ', '))}</div>"
+    return out + "</div>"
+
+
+def brief_html(r: dict | None) -> str:
+    """Handoff brief for the human agent (only once the call has handed off)."""
+    r = r or {}
+    text = r.get("handoff_brief")
+    if not text:
+        return ""
+    src = {"llm": "written by Qwen3", "pending": "template; Qwen3 is writing", "template": "template"}.get(
+        str(r.get("brief_status")), f"template ({r.get('brief_status')})")
+    lines = "".join(f"<div>{_e(ln)}</div>" for ln in str(text).splitlines())
+    return f"<div class='brief'><div class='hd'>Handoff brief for the human agent · {_e(src)}</div>{lines}</div>"

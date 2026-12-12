@@ -74,6 +74,23 @@ def _runs() -> list[Path]:
     return sorted(root.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True) if root.exists() else []
 
 
+def _default_model() -> str:
+    from air.hamilton import load_config
+
+    return load_config().explanation.model
+
+
+@st.cache_data(ttl=10)
+def _llm_status(model: str) -> tuple[bool, str]:
+    from air.hamilton import load_config
+    from air.hamilton.agentic import ping
+
+    cfg = load_config().explanation
+    if cfg.backend != "ollama":
+        return True, f"LLM backend {cfg.backend} ({model})"
+    return ping(cfg.base_url, model)
+
+
 def _run() -> LiveRun | RecordedRun | None:
     return st.session_state.get("run")
 
@@ -114,6 +131,20 @@ with st.sidebar:
             st.info("Put WAV files in demo_audio/ or upload one.")
     fast = st.checkbox("Light model (eGeMAPS only)", value=False,
                        help="Skips wav2vec2. Use if the laptop cannot keep up (tick time above ~800 ms).")
+    use_llm = st.checkbox("Qwen3 agents (local LLM)", value=True,
+                          help="HAMILTON's tool-using agent and the handoff briefing agent, on the local Qwen3 "
+                               "through Ollama. They run in the background; the ranker and the safety gate "
+                               "act every second without them.")
+    llm_model = None
+    if use_llm and source != "Open a finished run":
+        default_model = _default_model()
+        models = list(dict.fromkeys([default_model, "qwen3:1.7b", "qwen3:4b-instruct-2507-q4_K_M"]))
+        llm_model = st.selectbox("Qwen3 model", models, index=0,
+                                 help="qwen3:1.7b: ~25-30 s per agent decision on the i5 laptop. The 4B instruct "
+                                      "build reasons better but is about twice as slow.")
+        ok, msg = _llm_status(llm_model)
+        (st.caption if ok else st.warning)(("✓ " if ok else "") + msg
+                                           + ("" if ok else ". The call still runs; HAMILTON uses the ranker and templates."))
     show_forecast = st.checkbox("Show distress forecast (advisory, 5/15/30 s)", value=True)
     show_ctrl = st.checkbox("Show controller line in EMOTE detail", value=False)
     whole_call = st.checkbox("Timeline shows the whole call", value=True,
@@ -132,7 +163,8 @@ with st.sidebar:
         else:
             call_id = datetime.now().strftime("live-%Y%m%d-%H%M%S")
             st.session_state.run = LiveRun.start(call_id, RUNS, cwd=REPO, mic=source == "Microphone",
-                                                 device=device, wav=wav, egemaps_only=fast)
+                                                 device=device, wav=wav, egemaps_only=fast, llm=use_llm,
+                                                 llm_model=llm_model)
             st.rerun()
     if c2.button("Stop", disabled=not (run and run.alive), width="stretch"):
         run.stop()
@@ -366,6 +398,13 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
         st.markdown(cv.hamilton_text(last), unsafe_allow_html=True)
         if any(last.get(f"score_{x}") is not None for x in cv.ACTIONS):
             st.plotly_chart(cv.scores_fig(last), width="stretch", key="fc_scores")
+    e, f = st.columns([1.55, 1])
+    with e:
+        st.markdown("**Agent trace** · EMOTE → HAMILTON → safety gate → Qwen3 agents → tools", unsafe_allow_html=True)
+        st.markdown(cv.trace_html(cv.trace_events(records)), unsafe_allow_html=True)
+    with f:
+        st.markdown(cv.brief_html(last), unsafe_allow_html=True)
+        st.markdown(cv.agent_html(last), unsafe_allow_html=True)
     st.markdown(cv.legend_html(), unsafe_allow_html=True)
     st.plotly_chart(cv.call_timeline(ticks, None if whole_call else WINDOW_S, show_forecast,
                                      [r.get("t") for r in wd]),

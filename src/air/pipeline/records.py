@@ -18,7 +18,13 @@ Groups of columns:
 - forecast (advisory): ``p_distress_5s/15s/30s``, ``forecaster_active``
 - safety: ``mode``, ``rule``, ``reason``, ``latched``, ``allowed``, ``triggers`` (JSON)
 - HAMILTON: ``script_step``, ``proposed``, ``executed``, ``score_<action>``, ``feat_<name>``,
-  ``explanation``, ``suggested_line``, ``explanation_source``, ``mode_changed``
+  ``explanation``, ``suggested_line``, ``explanation_source``, ``mode_changed``, ``proposal_source``
+  (ranker | agent)
+- LLM agents (only with ``--llm``; see ``air.hamilton.agentic``): ``agent_status``, ``agent_status_detail``,
+  ``agent_latency_ms``, ``agent_action``, ``agent_line``, ``agent_rationale``, ``agent_offer_plan``,
+  ``agent_offer``, ``agent_requested_t``, ``agent_tools``, ``agent_verdict``; ``handoff_brief``,
+  ``brief_source``, ``brief_status`` (the deterministic brief appears without the LLM too);
+  ``agent_events`` (JSON list of trace messages emitted since the previous tick)
 - label (optional, from a labels file): ``state_now``
 - timing: ``frontend_ms``, ``emote_ms``, ``forecast_ms``, ``safety_ms``, ``hamilton_ms``, ``total_ms``
 - ``emote_state``: the full EmoteState as JSON, for exact replays
@@ -107,11 +113,18 @@ def build_record(obs: Observation, state: EmoteState | None, decision: SafetyDec
 
     rec["script_step"] = script_step
     rec.update({k: v for k, v in ham_out.to_record().items() if k not in ("t", "mode")})
-    if ham_out.explanation is not None:
-        rec["suggested_line"] = ham_out.explanation.suggested_line
+    line = ham_out.suggested_line
+    if line is not None:
+        rec["suggested_line"] = line
     rec["state_now"] = label
     rec.update(timing)
     return {k: _num(v) for k, v in rec.items()}
+
+
+def trace_record(call_id: str, events: list, t: float | None) -> dict:
+    """Row for agent-trace messages that landed after the last tick (end of a run)."""
+    return {"kind": "trace", "schema": RECORD_SCHEMA, "call": call_id, "t": t, "wall_time": time.time(),
+            "agent_events": json.dumps([e.as_dict() for e in events])}
 
 
 def watchdog_record(call_id: str, decision: SafetyDecision, t: float | None) -> dict:

@@ -20,7 +20,7 @@ Given a microphone or a WAV file, once per second it: mutes the assistant's own 
 
 - Adaptive baseline (contamination still 48%).
 - Calm-opening behaviour (only 33% of calm intros stay NORMAL; 17% of held-out LibriSpeech calm calls hand off).
-- LLM explanations (code and tests exist; never run against a real Qwen3; not enabled from the dashboard; `httpx` not pinned on Windows).
+- LLM agents (PR #12): tool-using HAMILTON agent, handoff briefing agent and agent trace panel; run against a real Qwen3-4B in the cloud; enabled from the dashboard; decision quality of the agent not evaluated; laptop latency to be measured with `python -m air.hamilton.agentbench`.
 - Script steps (time-based stand-in, no dialogue manager).
 - Forecaster (works, but worse than persistence; advisory).
 - Full call view (cloud-tested, not run on the laptop).
