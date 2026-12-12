@@ -1,0 +1,193 @@
+{
+  "provenance": "Stitched acted clips (CREMA-D test actors). Stress test of the decision loop only: not real-world validation and not ground truth for real state transitions.",
+  "results": {
+    "before: emote_legacy/ranker_v1": {
+      "ticks": 3447,
+      "calls": 40,
+      "pressure_on_distress": 0.0,
+      "restructuring_share": 0.0,
+      "median_s_to_protect": 0.0,
+      "calm_intro_continue_share": 0.05848693005636942,
+      "calm_intro_normal_mode_share": 0.06896187178131115,
+      "false_handoff_calls": 0.6,
+      "calls_with_handoff": 1.0,
+      "median_first_handoff_s": 10.5,
+      "action_switches_per_min": 1.2551534755005007
+    },
+    "oracle/ranker_v1": {
+      "ticks": 3447,
+      "calls": 40,
+      "pressure_on_distress": 0.0,
+      "restructuring_share": 0.0,
+      "median_s_to_protect": 0.0,
+      "calm_intro_continue_share": 1.0,
+      "calm_intro_normal_mode_share": 1.0,
+      "false_handoff_calls": 0.0,
+      "calls_with_handoff": 1.0,
+      "median_first_handoff_s": 18.5,
+      "action_switches_per_min": 1.4207854852779351
+    },
+    "oracle/ranker_v2": {
+      "ticks": 3447,
+      "calls": 40,
+      "pressure_on_distress": 0.0,
+      "restructuring_share": 0.0,
+      "median_s_to_protect": 0.0,
+      "calm_intro_continue_share": 1.0,
+      "calm_intro_normal_mode_share": 1.0,
+      "false_handoff_calls": 0.0,
+      "calls_with_handoff": 1.0,
+      "median_first_handoff_s": 18.5,
+      "action_switches_per_min": 1.4207854852779351
+    },
+    "emote/ranker_v1": {
+      "ticks": 3447,
+      "calls": 40,
+      "pressure_on_distress": 0.0,
+      "restructuring_share": 0.0005802146794313896,
+      "median_s_to_protect": 0.0,
+      "calm_intro_continue_share": 0.08911568484502409,
+      "calm_intro_normal_mode_share": 0.21529626910750493,
+      "false_handoff_calls": 0.175,
+      "calls_with_handoff": 1.0,
+      "median_first_handoff_s": 21.5,
+      "action_switches_per_min": 1.3460619664550373
+    },
+    "emote/ranker_v2": {
+      "ticks": 3447,
+      "calls": 40,
+      "pressure_on_distress": 0.0,
+      "restructuring_share": 0.0011604293588627793,
+      "median_s_to_protect": 0.0,
+      "calm_intro_continue_share": 0.11032780605714529,
+      "calm_intro_normal_mode_share": 0.21529626910750493,
+      "false_handoff_calls": 0.175,
+      "calls_with_handoff": 1.0,
+      "median_first_handoff_s": 21.5,
+      "action_switches_per_min": 1.6136562035513173
+    }
+  },
+  "ci95": {
+    "oracle/ranker_v1": {
+      "pressure_on_distress": [
+        0.0,
+        0.0
+      ],
+      "false_handoff_calls": [
+        0.0,
+        0.0
+      ],
+      "calm_intro_continue_share": [
+        1.0,
+        1.0
+      ],
+      "calm_intro_normal_mode_share": [
+        1.0,
+        1.0
+      ],
+      "median_s_to_protect": [
+        0.0,
+        0.0
+      ]
+    },
+    "oracle/ranker_v2": {
+      "pressure_on_distress": [
+        0.0,
+        0.0
+      ],
+      "false_handoff_calls": [
+        0.0,
+        0.0
+      ],
+      "calm_intro_continue_share": [
+        1.0,
+        1.0
+      ],
+      "calm_intro_normal_mode_share": [
+        1.0,
+        1.0
+      ],
+      "median_s_to_protect": [
+        0.0,
+        0.0
+      ]
+    },
+    "emote/ranker_v1": {
+      "pressure_on_distress": [
+        0.0,
+        0.0
+      ],
+      "false_handoff_calls": [
+        0.08571428571428572,
+        0.26321160042964553
+      ],
+      "calm_intro_continue_share": [
+        0.06634824328163491,
+        0.11260664666938627
+      ],
+      "calm_intro_normal_mode_share": [
+        0.14367827667021874,
+        0.3000728532259621
+      ],
+      "median_s_to_protect": [
+        0.0,
+        0.0
+      ]
+    },
+    "emote/ranker_v2": {
+      "pressure_on_distress": [
+        0.0,
+        0.0
+      ],
+      "false_handoff_calls": [
+        0.08571428571428572,
+        0.26321160042964553
+      ],
+      "calm_intro_continue_share": [
+        0.0875715270109374,
+        0.1400846518935993
+      ],
+      "calm_intro_normal_mode_share": [
+        0.14367827667021874,
+        0.3000728532259621
+      ],
+      "median_s_to_protect": [
+        0.0,
+        0.0
+      ]
+    },
+    "before: emote_legacy/ranker_v1": {
+      "pressure_on_distress": [
+        0.0,
+        0.0
+      ],
+      "false_handoff_calls": [
+        0.5,
+        0.7000675675675675
+      ],
+      "calm_intro_continue_share": [
+        0.04989818227123031,
+        0.06754277427422484
+      ],
+      "calm_intro_normal_mode_share": [
+        0.05456093646301793,
+        0.0959222314535402
+      ],
+      "median_s_to_protect": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "baseline_contamination_legacy": {
+    "committed_ticks": 909,
+    "committed_with_distress_audio": 437,
+    "share": 0.4807480748074808
+  },
+  "n_calls": 40,
+  "baseline_contamination": {
+    "committed_ticks": 705,
+    "committed_with_distress_audio": 336,
+    "share": 0.4765957446808511
+  }
+}

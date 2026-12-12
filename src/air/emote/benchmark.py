@@ -35,7 +35,17 @@ def telephone(x: np.ndarray, sr: int = 16_000) -> np.ndarray:
     return resample_poly(y, 2, 1).astype(np.float32)
 
 
-CHANNELS = {"telephone": telephone, "clean": None}
+def clean(x: np.ndarray, sr: int = 16_000, max_s: float = 8.0) -> np.ndarray:
+    """As recorded, but at most the middle ``max_s`` seconds (some MELD utterances run 30 s+; the live
+    system never sees more than a 5 s window, and long inputs blow up the encoder's memory)."""
+    n = int(max_s * sr)
+    if len(x) <= n:
+        return x
+    start = (len(x) - n) // 2
+    return x[start : start + n]
+
+
+CHANNELS = {"telephone": telephone, "clean": clean}
 
 
 def extract(tables: dict[str, pd.DataFrame], out: Path, channel) -> None:
