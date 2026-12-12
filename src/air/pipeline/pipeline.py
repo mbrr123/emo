@@ -241,9 +241,17 @@ class CallPipeline:
         log.error("pipeline fault: %s", why)
         self.controller.report_fault(why, self.now(self.fe.t))
 
-    def close(self) -> None:
-        """Give an in-flight LLM explanation a moment to land (it is best-effort)."""
+    def close(self, llm_grace_s: float = 1.0) -> dict | None:
+        """Give in-flight LLM work a moment to land (it is best-effort). Returns a ``trace`` record with
+        any agent-trace messages emitted after the last tick, or None."""
         try:
-            self.hamilton.explainer.wait_idle(timeout=1.0)
+            self.hamilton.close(llm_grace_s)
+            events = self.hamilton.trace.drain()
         except Exception:  # noqa: BLE001
-            log.debug("explainer wait failed", exc_info=True)
+            log.debug("hamilton close failed", exc_info=True)
+            return None
+        if not events:
+            return None
+        from air.pipeline.records import trace_record
+
+        return trace_record(self.call_id, events, None if self.last_record is None else self.last_record.get("t"))

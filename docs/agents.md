@@ -1,0 +1,161 @@
+# HAMILTON's LLM agents
+
+AIR has two layers of decision-making on top of EMOTE:
+
+1. A **deterministic layer that acts every second**: the safety controller sets the mode and the
+   allowed actions, the linear ranker picks one inside that mask, and `enforce()` makes sure nothing
+   outside the mask can reach the assistant. This layer never waits on a model or an LLM, and it is
+   the only thing that can hand a call off.
+2. An **agentic layer on a local Qwen3** that reasons over the call when something changes and
+   proposes what to do and say next. It runs in background threads. Its proposals are checked by
+   deterministic code on every tick before they can be used, and `enforce()` still has the last word.
+
+This page describes the second layer and exactly what it can and cannot do.
+
+```mermaid
+flowchart LR
+    E["EMOTE<br/>state, distress, confidence"] --> S["Safety controller<br/>mode + mask"]
+    S --> R["HAMILTON ranker<br/>(deterministic)"]
+    R --> V{"validate_proposal()<br/>(deterministic)"}
+    V --> X{"enforce(mask)"}
+    X --> A["Assistant / human agent"]
+    R -. "trigger: mode, state<br/>or script-step change" .-> HA["HAMILTON agent<br/>Qwen3, background thread"]
+    HA <-. "tool calls" .-> T["Tools: EMOTE history, forecast,<br/>actions tried, MOCK account,<br/>MOCK restructuring policy"]
+    HA -. "proposal: action, script line,<br/>restructuring plan, rationale" .-> V
+    S -. "handoff" .-> B["Briefing agent<br/>Qwen3, background thread"]
+    B -. "3-line brief" .-> HU["Human agent"]
+```
+
+## The HAMILTON agent (`air.hamilton.agentic.HamiltonAgent`)
+
+**When it runs.** On a safety-mode change (normal to de-escalate, say), when EMOTE's public state
+changes and holds for 3 readings, and when the script reaches the payment discussion or negotiation.
+At most one run is in flight; a trigger that arrives meanwhile replaces any queued one, so the agent
+always reasons about the newest situation. It never runs in handoff (the controller has decided).
+
+**What it does.** Qwen3 gets the system prompt (decision guide, allowed actions, rules on tone) and the
+call facts (mode, allowed actions, the ranker's choice, script step, caller state, distress and
+confidence; no call id, no words, no audio). It then calls tools, usually several in one turn:
+
+| Tool | Returns | Source |
+|---|---|---|
+| `get_emote_history(seconds)` | distress every ~10 s, mean, max, trend per 10 s, share of time distressed, state counts | HAMILTON's own record of EMOTE updates |
+| `get_forecast()` | P(distress) in 5, 15, 30 s | the advisory particle filter |
+| `get_actions_tried()` | what the assistant has executed so far, with times | HAMILTON's history |
+| `get_borrower_account()` | outstanding, EMI, tenure, days past due, arrears | **MOCK** `config/mock_borrower.yaml` |
+| `get_restructuring_options()` | the plans the policy allows on this call, with amounts | **MOCK** policy, eligibility computed deterministically in `tools.eligible_plans` |
+
+After the tool results come back it answers with JSON: an action, a script line for the assistant,
+a plan id from the eligible plans (or `none`), and a one-sentence rationale. Up to 3 tool rounds,
+then a final round with the JSON schema enforced and no tools. The whole run has a time budget
+(`agent.timeout_s`, 60 s); the request is streamed so a timeout or a cancel drops the connection
+and Ollama stops generating.
+
+**Reply checks** (`check_reply`): the action must be one of the four, the script line non-empty and
+short, no banned phrase (legal action, court, consequences, ...) in the line or the rationale, and an
+`offer_restructuring` must name an eligible plan. Anything else is rejected and logged in the trace.
+
+**Validation on every tick** (`validate_proposal`, deterministic). A proposal is used only if all hold:
+
+1. the safety mode is the one it was requested in (otherwise it is stale);
+2. it is younger than `agent.proposal_ttl_s` (45 s of call time);
+3. the action is in the controller's mask;
+4. it is **never less careful than the ranker's own choice on this tick**, by the action strictness
+   order (continue < offer restructuring < slow down < handoff). The single exception: a validated
+   restructuring offer may replace *slow down and empathise*, because turning empathy into a concrete,
+   policy-checked offer is the point of the agent;
+5. a restructuring offer names an eligible plan and EMOTE's confidence is at least
+   `agent.offer_min_confidence`.
+
+Then `enforce(mask, action)` runs as always. If the caller's distress rises after the proposal, the
+ranker's choice becomes stricter and rule 4 sends the decision back to the ranker on that very tick.
+`tests/test_hamilton_agentic.py` checks rules 3 and 4 exhaustively over every mode, ranker choice and
+proposed action, and with random model output over random calls.
+
+**What it changes.** When a proposal is in use, HAMILTON executes the agent's action and the record's
+`suggested_line` is the agent's script line (with the plan's real amounts when it offers). The
+record says `proposal_source: agent`, and the dashboard says "chosen by the Qwen3 agent, validated and
+enforced". When the agent is on, the old explainer stays on templates so the two do not compete for
+the one local model.
+
+## The handoff briefing agent (`HandoffBriefer`)
+
+When the controller hands off, HAMILTON cancels any agent run in flight (the briefing needs the
+model) and the briefer writes three one-sentence lines for the human agent:
+
+- **Trajectory**: how the caller's voice-only state evolved, with times;
+- **Tried**: what the assistant already did;
+- **Offer**: the single most suitable eligible plan or first step.
+
+A deterministic brief built from the same facts is shown immediately and stays if the LLM is
+missing, slow, malformed or uses a banned phrase. The briefer is given its facts directly (one LLM
+call, for speed); the trace shows which facts it was given.
+
+## The agent trace
+
+Every message between components goes into `AgentTrace`: EMOTE's stable state changes, the safety
+gate's mode changes, HAMILTON's executed action, each agent trigger, each Qwen3 round with token
+counts and seconds, each tool call and result, the proposal, the validator's verdict, cancellations
+and errors, and the brief. Each tick record carries the messages since the previous tick
+(`agent_events`, JSON); messages that land after the last tick go in a final `trace` record. The
+dashboard's **Agent trace** panel shows them as a live conversation, next to the agent's status and
+proposal and, after a handoff, the brief.
+
+## Running it
+
+```bash
+ollama pull qwen3:4b                                  # once; qwen3:1.7b is about twice as fast
+python -m air.hamilton.agentbench --runs 2            # latency and output on this machine
+python -m air.pipeline call.wav --speed 1 --llm       # one call, agents on
+python -m air.dashboard                               # "Qwen3 agents (local LLM)" is ticked by default
+```
+
+On Windows, `setup_llm.bat` installs Ollama, pulls the model and runs the benchmark
+(`setup_windows.bat` calls it at the end unless run with `-SkipLLM`). `config/hamilton.yaml` holds the
+model, the Ollama thread cap (`num_thread: 4`, to leave cores for EMOTE) and every agent setting.
+
+## Latency (CPU only)
+
+| Machine | Model | Agent decision (2 rounds) | Handoff brief |
+|---|---|---|---|
+| Cloud container, 4 vCPU, nothing else running | qwen3:4b Q4_K_M | 25-35 s | 10-17 s |
+| same | qwen3:1.7b Q8_0 | ~14 s | ~9 s |
+| same, with EMOTE (wav2vec2) running a real-time replay | qwen3:4b | 40-55 s, sometimes over the 60 s budget | 20-45 s |
+| MBRR's laptop, i5-1145G7 | to be measured with `agentbench` | | |
+
+Most of the time is prompt evaluation of the tool results and generating the tool calls; tokens
+per second on a laptop CPU are the limit. That is why the agent is triggered on changes rather than
+every tick, why the deterministic layer acts meanwhile, and why the trace shows the agent's progress
+live. If the laptop is too slow with EMOTE running, pick `qwen3:1.7b` in the dashboard.
+
+## What is deterministic and what is not
+
+| Part | Deterministic? |
+|---|---|
+| Safety mode, mask, handoff, watchdog | yes, always |
+| HAMILTON ranker | yes |
+| Eligibility of restructuring plans (MOCK policy) | yes |
+| Whether an agent proposal is used (`validate_proposal`, `enforce`) | yes |
+| Which action the agent proposes, the script line, which eligible plan, the rationale, the brief text | no (Qwen3, temperature 0.2) |
+
+So the LLM can make the assistant more careful, or turn "slow down" into a specific offer the policy
+allows; it can never relax the safety gate, invent a plan, or delay a tick.
+
+## Mock data
+
+`config/mock_borrower.yaml` is invented: one personal loan with two missed EMIs and an invented
+hardship policy (tenure extension up to 12 months with a floor on the EMI, a one-month EMI holiday
+under 60 days past due, arrears spread over 3 or 6 months, a late-fee waiver, no offers past 90 days
+past due). Every tool result built from it carries `"mock": true`, and the dashboard labels offers
+"MOCK policy". A deployment would replace `get_borrower_account` and `get_restructuring_options`
+with the lender's systems; nothing else changes.
+
+## Limits
+
+- The agents' decision quality is not evaluated; the decision-quality report scores the deterministic
+  layer. The agent's proposals are logged per tick (`agent_action`, `agent_verdict`), so they can be.
+- On a laptop CPU the agent needs tens of seconds per decision. It refines the deterministic decision;
+  it is not a real-time controller and is not presented as one.
+- Qwen3-4B sometimes produces a script line that is generic, or a brief that misquotes a number from
+  the facts. The checks catch format and tone problems, not factual slips; the dashboard labels whether
+  the brief on screen came from Qwen3 or from the deterministic template.

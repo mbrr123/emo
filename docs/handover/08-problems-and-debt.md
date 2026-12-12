@@ -171,7 +171,7 @@ Summary:
 
 ## 9.4 Deployment (verified)
 
-- **D1. `httpx` missing from `requirements-windows.txt`.** The LLM explainer cannot run on the laptop without `pip install httpx`. Fix: add a pin if the LLM is wanted.
+- **D1. `httpx` missing from `requirements-windows.txt`.** Fixed in PR #12 (pinned; `setup_llm.bat` installs Ollama and Qwen3).
 - **D2. Full call view not run on the laptop.** Only cloud-tested (Playwright). At 1366×768 the sidebar must be collapsed or zoom 80 to 90%. Fix: run it on the laptop before the demo.
 - **D3. Laptop checkout state unknown.** It was installed from the PR #8 branch; whether it has PRs #7, #9, #10 and the phone-augmented bundles is not recorded. Fix: `git -C C:\Users\Dell\emo log -1` and check bundle dates.
 - **D4. `praat-parselmouth` installed but unused.** Extra dependency; remove or use.

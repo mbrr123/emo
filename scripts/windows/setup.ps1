@@ -8,9 +8,11 @@
 # 4. copies the EMOTE bundles (emote_w2v2.joblib, emote_egemaps.joblib) into models\emote
 #    from -Bundles, or from your Downloads folder if they are there
 # 5. runs the self-test and lists microphones
+# 6. installs Ollama and the Qwen3 model for HAMILTON's agents (scripts\windows\setup_llm.ps1; skip with -SkipLLM)
 param(
     [string]$Bundles = "",
-    [switch]$SkipModel
+    [switch]$SkipModel,
+    [switch]$SkipLLM
 )
 $ErrorActionPreference = "Stop"
 $Repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -97,6 +99,14 @@ if ($LASTEXITCODE -ne 0) { Fail "self-test failed; see above" }
 
 Step "Microphones"
 & $Py -m air.dashboard.miccheck --list
+
+Step "Local LLM for HAMILTON's agents (Ollama + Qwen3, ~2.5 GB)"
+if ($SkipLLM) {
+    Write-Host "skipped (-SkipLLM); run setup_llm.bat later. The demo runs without it on the ranker and templates."
+} else {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "setup_llm.ps1")
+    if ($LASTEXITCODE -ne 0) { Write-Host "LLM setup failed; the demo still runs without it. Re-run setup_llm.bat." -ForegroundColor Yellow }
+}
 
 Write-Host ""
 Write-Host "Setup done. Next:" -ForegroundColor Green

@@ -104,7 +104,18 @@ Rules, thresholds, hysteresis and latch are listed in Part 4 Stage 5. Design pro
 - **Prompt.** A fixed system prompt (in `explain.py`) says the system hears only acoustic features against the caller's own baseline, never words; the action is already chosen and must not be questioned; reply as JSON with `explanation` (two short sentences: why, and which vocal signals) and `suggested_line`. The user message is `/no_think` + a JSON context: mode, rule, executed action, top-3 evidence z-scores, distress, confidence, forecast, script step. No call id, no names, no numbers about the debt.
 - **Validation.** JSON parse; length ≤ 600 / 250 chars; banned phrases (legal action, must pay, immediately, final notice, court, police, consequences) → reject; first two sentences kept; a reply for an older mode change is discarded.
 - **Fallback.** The template (`fallback_lines` per action plus a rule-based explanation) is returned at once and kept on timeout, error, rejection or no backend.
-- **Cost / limits.** Zero API cost. Latency of Qwen3 on the i5 laptop is not measured.
+- **Cost / limits.** Zero API cost. Since PR #12 the dashboard passes `--llm`, but with the agent on the explainer stays on templates (see 6.7b).
+
+## 6.7b The Qwen3 agents (added 12-13 Dec, PR #12)
+
+Full description: [docs/agents.md](../agents.md). Summary for maintainers:
+
+- **HAMILTON agent** (`air.hamilton.agentic.HamiltonAgent`): triggered on a mode change, a stable EMOTE state change (3 readings, `min_interval_s` apart) or the script reaching payment discussion / negotiation. Qwen3 calls tools in `air.hamilton.tools` (EMOTE history, forecast, actions tried, MOCK account, MOCK policy) through Ollama's native tool calling, then returns JSON {action, script_line, offer_plan_id, rationale}. Max 3 tool rounds, 60 s budget, streamed so a timeout or cancel drops the connection.
+- **Validation** (`validate_proposal`, every tick): same mode as requested, younger than 45 s, in the mask, never less careful than the ranker's choice on that tick (exception: offer restructuring may replace slow down), offers need an eligible plan and confidence ≥ 0.5. Then `enforce()`. Tested exhaustively and with random model output.
+- **Briefing agent** (`HandoffBriefer`): on handoff, cancels the decision agent and writes {trajectory, tried, offer}; deterministic `template_brief` shown first and kept on any failure.
+- **Explainer** stays in the code; with the agent on it runs on templates only (one local model).
+- **Trace**: `AgentTrace` events drained into each tick record as `agent_events`; dashboard "Agent trace" panel.
+- **Latency**: Qwen3-4B on 4 cloud vCPUs 25-35 s per agent decision idle, 40-60 s with EMOTE running; brief 10-45 s. Laptop numbers: run `python -m air.hamilton.agentbench`.
 
 ## 6.8 Conflict resolution between components
 
@@ -112,7 +123,8 @@ Rules, thresholds, hysteresis and latch are listed in Part 4 Stage 5. Design pro
 |---|---|
 | EMOTE says calm, forecast says rising | Controller ignores the forecast (advisory); HAMILTON's `forecast_rise` can push towards slow-down within the mask |
 | HAMILTON prefers continue, controller says DEESCALATE | `continue` is not in the mask, so it is never scored |
-| LLM text suggests another action | Text cannot change `executed`; banned phrases rejected |
+| LLM explanation text suggests another action | Text cannot change `executed`; banned phrases rejected |
+| Qwen3 agent proposes an action | used only if `validate_proposal` accepts it on the current tick (never less careful than the ranker), then `enforce()` |
 | EMOTE uncertain | state `uncertain`, distress held; after 15 s of low confidence with a ready baseline → HANDOFF |
 | Model crash | sticky fault → HANDOFF |
 | Baseline vs distress | distress feedback freezes the baseline |

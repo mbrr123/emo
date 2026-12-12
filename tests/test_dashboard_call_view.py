@@ -55,3 +55,26 @@ def test_summary_and_recorded_run(tmp_path):
                  encoding="utf-8")
     run = RecordedRun(p)
     assert not run.alive and len(run.records) == 3 and [r["t"] for r in run.ticks()] == [1.0, 2.0]
+
+
+def test_agent_trace_panels_render_and_escape():
+    ev = [{"t": 7.0, "src": "HAMILTON agent", "dst": "tool:get_forecast", "kind": "tool_call", "text": "<script>"},
+          {"t": 9.0, "src": "Safety gate", "dst": "HAMILTON", "kind": "gate", "text": "mode deescalate"}]
+    recs = [_tick(8, agent_events=json.dumps(ev[:1])), _tick(9), _tick(10, agent_events=json.dumps(ev[1:])),
+            {"kind": "trace", "t": 10.0, "agent_events": "not json"}]
+    got = cv.trace_events(recs)
+    assert [e["at"] for e in got] == [8.0, 10.0]
+    html = cv.trace_html(got)
+    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "No agent messages yet" in cv.trace_html([])
+    r = _tick(12, mode="deescalate", executed="offer_restructuring", agent_status="proposed",
+              agent_action="offer_restructuring", proposal_source="agent", agent_verdict="accepted",
+              agent_offer="extend by 12 months", agent_offer_plan="TENURE_EXT_12M", agent_line="We can lower it.",
+              agent_requested_t=9.0, agent_tools="get_forecast,get_restructuring_options", agent_latency_ms=21000)
+    a = cv.agent_html(r)
+    assert "in use" in a and "MOCK policy" in a and "21.0 s" in a and "get_forecast, get_restructuring_options" in a
+    assert "Qwen3 agent" in cv.hamilton_card(r)
+    assert "LLM agents off" in cv.agent_html(_tick(1))
+    assert cv.brief_html(_tick(1)) == ""
+    b = cv.brief_html(_tick(20, handoff_brief="Trajectory: a\nTried: b\nOffer: c", brief_status="llm"))
+    assert "written by Qwen3" in b and b.count("<div>") == 3

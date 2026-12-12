@@ -232,7 +232,7 @@ timeline
 | 14 | Rare high-risk trajectory handling | **Not implemented**. |
 | 15 | 5/15/30 s forecasting | **Implemented (open PR)**, advisory only. |
 | 16 | Deterministic safety controller | **Merged**. |
-| 17 | Local Qwen3-4B integration | **Implemented, unverified** (never run against a real Qwen3). |
+| 17 | Local Qwen3-4B integration | **Implemented** (PR #12): tool-using HAMILTON agent and handoff briefing agent, run against a real Qwen3-4B in the cloud; laptop latency pending. |
 | 18 | HAMILTON decision-making | **Implemented (open PR)**. |
 | 19 | Human handoff trigger and explanation | **Implemented (open PR)**; the "handoff" is a mode and an action, no telephony transfer exists. |
 | 20 | Simple scripted speaking assistant | **Deferred** (MBRR's call pending); hooks exist (half-duplex gate, UDP). |

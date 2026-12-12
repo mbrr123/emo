@@ -65,6 +65,7 @@ explanation:
   top_k_features: 3
   max_tokens: 160
   temperature: 0.2
+  num_thread: 4                # Ollama CPU threads; leaves the rest of an 8-thread laptop for EMOTE
   # An LLM reply containing any of these (case-insensitive) is discarded for the template.
   banned_phrases: ["legal action", "must pay", "immediately", "final notice", "court", "police", "consequences"]
   # Template empathetic lines, used until (or instead of) the LLM reply.
@@ -73,3 +74,22 @@ explanation:
     slow_down_empathise: "I can hear this is a lot right now. There's no rush, let's take it one step at a time."
     offer_restructuring: "If the current amount is difficult, we can look at a smaller plan that fits what you can manage."
     human_handoff: "I'd like to bring in one of my colleagues who can help with this personally. Please stay on the line."
+
+# Tool-using HAMILTON agent and handoff briefing agent (air.hamilton.agentic). They use the explanation
+# backend/model/base_url above and only run when the pipeline is started with --llm.
+# The LLM never sits on the tick: each run happens in a background thread, and its proposal is used only
+# if the deterministic validator accepts it (same safety mode, not stale, in the controller's mask, never
+# less careful than the ranker, restructuring only from the MOCK policy's eligible plans) and enforce()
+# lets it through. Anything else, including a timeout or a malformed reply, leaves the ranker in charge.
+agent:
+  enabled: true
+  briefing: true               # write a 3-line brief for the human agent when the call hands off
+  max_rounds: 3                # tool-calling rounds before the final answer is forced
+  timeout_s: 60.0              # whole run; CPU-only Qwen3-4B needs ~15-40 s for 2-3 rounds
+  brief_timeout_s: 45.0
+  max_tokens: 220
+  proposal_ttl_s: 45.0         # call seconds a proposal stays usable
+  min_interval_s: 10.0         # between runs triggered by a state or script-step change
+  state_stable_updates: 3
+  offer_min_confidence: 0.5
+  trigger_steps: [payment_discussion, negotiation]

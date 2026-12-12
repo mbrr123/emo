@@ -25,6 +25,10 @@ hidden unless you tick "Show controller".
    - runs the self-test (loads everything, times wav2vec2, runs 12 s through the real pipeline) and lists
      your microphones.
 
+   - then installs Ollama, pulls Qwen3-4B (~2.5 GB) and benchmarks HAMILTON's agents
+     (`setup_llm.bat`, which you can also run on its own; skip it with `setup_windows.bat -SkipLLM`).
+     The demo runs without the LLM: HAMILTON then uses the ranker and templates only.
+
    If Windows blocks the script, run it from PowerShell:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\setup.ps1 -Bundles C:\path\to\bundles`
 
@@ -52,6 +56,14 @@ per-second records are saved in `runs\live\<call>.jsonl` and `.parquet`.
 
 If "Tick time" stays above ~800 ms the laptop cannot keep up with wav2vec2; stop, tick "Light model
 (eGeMAPS only)", and start again.
+
+**Qwen3 agents.** "Qwen3 agents (local LLM)" is ticked by default and the sidebar says whether Ollama
+and the model are ready. The **Agent trace** panel under the four cards shows EMOTE, the safety gate,
+HAMILTON, the Qwen3 agents and their tool calls talking, live; the purple card shows the agent's latest
+proposal and whether the validator let it through; after a handoff the red card shows the brief for
+the human agent. An agent decision takes tens of seconds on a laptop CPU, while the gate and the
+ranker keep acting every second. If it is too slow (or times out in the trace), pick `qwen3:1.7b` in
+the "Qwen3 model" box (pull it first: `ollama pull qwen3:1.7b`). Details: [agents.md](agents.md).
 
 ### Full call view (default) and EMOTE detail
 
@@ -111,4 +123,6 @@ each state for the model to pick it up.
 | Everything stays "Uncertain / listening" | The mic is too quiet or the wrong device: run `miccheck.bat`. |
 | `InconsistentVersionWarning` / bundle load fails in the self-test | Bundles were trained with another scikit-learn; re-run setup after updating `requirements-windows.txt`. |
 | Tick time above ~800 ms, display lags | Tick "Light model (eGeMAPS only)", plug in the charger, close other apps. |
+| Sidebar: "Ollama not reachable" | Start Ollama from the Start menu (or run `setup_llm.bat`); the call still runs without it. |
+| Agent trace shows "timeout" every time | Pick `qwen3:1.7b`, plug in the charger, close other apps. |
 | Port 8501 busy | `.venv\Scripts\python -m air.dashboard --port 8502` |
