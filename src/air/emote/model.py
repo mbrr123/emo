@@ -59,6 +59,9 @@ class Bundle:
     # Richer internal head over DETAIL_STATES (calm, stressed, angry, distressed, resigned).
     detail_model: object | None = None
     detail_temperature: float = 1.0
+    # Optional blend of the heads' distress with a pretrained-only (A/D/V logistic) score, see
+    # air.emote.train.fit_blend. Keys: w, coef, z_mu, z_sd, l_sd, platt=(slope, intercept).
+    blend: dict | None = None
 
     # ------------------------------------------------------------------ inputs
     @property
@@ -102,6 +105,12 @@ class Bundle:
         p /= p.sum(axis=1, keepdims=True)
         raw = self.distress_model.predict_proba(X)[:, 1]
         distress = np.clip(self.distress_calibrator.predict(raw), 0.0, 1.0)
+        bl = getattr(self, "blend", None)
+        if bl and adv is not None:
+            pc = np.clip(distress, 1e-4, 1 - 1e-4)
+            sc = (1 - bl["w"]) * np.log(pc / (1 - pc)) / bl["l_sd"] + bl["w"] * (adv @ np.asarray(bl["coef"]) - bl["z_mu"]) / bl["z_sd"]
+            blended = 1.0 / (1.0 + np.exp(-(bl["platt"][0] * sc + bl["platt"][1])))
+            distress = np.where(np.isfinite(blended), blended, distress)
         p_correct = np.clip(self.confidence_calibrator.predict(p.max(axis=1)), 0.0, 1.0)
         if self.backend == "w2v2":
             (sa, ia), (sv, iv) = self.av_linear
@@ -150,9 +159,11 @@ class TrackerConfig:
     # The distress calibrator is fitted on acted corpora where ~65% of clips are distress, so its
     # output carries that base rate: ambiguous neutral speech came out at 0.55-0.8. The tracker
     # shifts the log-odds from the training base rate to this prior (Bayes prior correction; 0.5 =
-    # "no prior either way", which keeps the controller's 0.4 / 0.7 thresholds meaningful).
-    # None disables the shift.
-    distress_prior: float | None = 0.5
+    # "no prior either way"). 0.25 was chosen on half of 24 LibriSpeech neutral calls
+    # (eval/calm_calls_report.md: handed-off calls 33% -> 0-17%) and checked on 40 stitched acted
+    # calls (eval/decision_report.md: false handoff before distress 20% -> 0%, continue-while-
+    # distressed still 0%). A monotonic shift, so AUROC is unchanged. None disables the shift.
+    distress_prior: float | None = 0.25
     # Minimum speech in the window (seconds) before the first estimate of a call. A window with a
     # fraction of a second of speech after silence gave distress 1.0 on the first tick.
     first_estimate_min_speech_s: float = 1.5

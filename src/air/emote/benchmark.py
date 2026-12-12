@@ -96,9 +96,9 @@ def render(rep: dict, clean: dict, channel: str) -> str:
          "| Backend / corpus | " + " | ".join(k[1] + " clean → " + channel for k in KEYS) + " |",
          "|---|" + "---|" * len(KEYS)]
     for k, r in rep.items():
-        ship, corpus = k.split("/")
         if k.startswith("_"):
             continue
+        ship, corpus = k.split("/")
         c = clean["variants"][SHIPPED[ship]].get(corpus)
         if c is None or channel == "clean":  # no clean reference (e.g. MELD): values only
             L.append(f"| {k} | " + " | ".join(f"{r[m]:.3f}" for m, _ in KEYS) + " |")
