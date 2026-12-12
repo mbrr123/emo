@@ -1,4 +1,4 @@
-"""EMOTE live screen: what the detector hears from one voice, second by second.
+"""AIR live screen: the whole call, second by second (EMOTE, forecast, safety gate, HAMILTON).
 
     python -m air.dashboard            # opens http://localhost:8501
     streamlit run src/air/dashboard/live.py
@@ -6,8 +6,10 @@
 Starts ``python -m air.pipeline --mic`` (or a real-time replay of a WAV) in a child process and draws
 its per-tick records: public state, arousal / valence, distress probability, confidence, the five
 detailed estimates, the six acoustic indicators against the caller's own baseline, and audio quality.
-The safety controller and HAMILTON still run inside the pipeline (they cost nothing); their output is
-hidden unless "Show controller" is ticked.
+The default "Full call" view puts the caller state, the advisory distress forecast, the safety
+controller's gate and HAMILTON's recommended action side by side above a timeline of all four; the
+"EMOTE detail" view is the original detector screen. "Open a finished run" redraws any saved
+``runs/**/<call>.jsonl`` with a time slider and needs no models (a fallback if the laptop struggles).
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
-from air.dashboard.live_proc import LiveRun
+from air.dashboard import call_view as cv
+from air.dashboard.live_proc import LiveRun, RecordedRun
 
 REPO = Path(__file__).resolve().parents[3]
 RUNS = REPO / "runs" / "live"
@@ -36,7 +39,7 @@ GAUGES = [("f0", "Pitch (F0)", "Hz", "{:.0f}"), ("loudness", "Loudness", "", "{:
           ("shimmer", "Shimmer", "dB", "{:.2f}"), ("hnr", "Voice clarity (HNR)", "dB", "{:.1f}")]
 WINDOW_S = 90  # seconds shown in the timeline
 
-st.set_page_config(page_title="EMOTE live", layout="wide")
+st.set_page_config(page_title="AIR live call", layout="wide")
 st.markdown("""<style>
 .block-container {padding-top: 2.6rem; padding-bottom: 0.5rem;}
 .tile {border-radius: 14px; padding: 14px 18px; color: white;}
@@ -44,6 +47,7 @@ st.markdown("""<style>
 .tile p {margin: 2px 0 0 0; font-size: 1.0rem; opacity: 0.92;}
 .kv {font-size: 0.95rem; color: #495057;}
 </style>""", unsafe_allow_html=True)
+st.markdown(cv.CSS, unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------------------- controls
@@ -65,16 +69,29 @@ def _wavs() -> list[Path]:
     return out
 
 
-def _run() -> LiveRun | None:
+def _runs() -> list[Path]:
+    root = REPO / "runs"
+    return sorted(root.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True) if root.exists() else []
+
+
+def _run() -> LiveRun | RecordedRun | None:
     return st.session_state.get("run")
 
 
 with st.sidebar:
-    st.header("EMOTE live")
-    source = st.radio("Input", ["Microphone", "Replay a recording"], horizontal=True)
+    st.header("AIR live call")
+    view = st.radio("View", ["Full call", "EMOTE detail"], horizontal=True)
+    source = st.radio("Input", ["Microphone", "Replay a recording", "Open a finished run"])
     device = None
     wav = None
-    if source == "Microphone":
+    saved = None
+    if source == "Open a finished run":
+        runs = _runs()
+        if runs:
+            saved = st.selectbox("Run", runs, format_func=lambda p: str(p.relative_to(REPO / "runs")))
+        else:
+            st.info("No runs yet under runs/.")
+    elif source == "Microphone":
         devs = _devices()
         if devs:
             labels = [f"{d['index']}: {d['name']} ({d['hostapi']})" for d in devs]
@@ -97,13 +114,20 @@ with st.sidebar:
             st.info("Put WAV files in demo_audio/ or upload one.")
     fast = st.checkbox("Light model (eGeMAPS only)", value=False,
                        help="Skips wav2vec2. Use if the laptop cannot keep up (tick time above ~800 ms).")
-    show_forecast = st.checkbox("Show distress forecast (advisory, 5/15/30 s)", value=False)
-    show_ctrl = st.checkbox("Show controller (safety mode, HAMILTON)", value=False)
+    show_forecast = st.checkbox("Show distress forecast (advisory, 5/15/30 s)", value=True)
+    show_ctrl = st.checkbox("Show controller line in EMOTE detail", value=False)
+    whole_call = st.checkbox("Timeline shows the whole call", value=True,
+                             help="Untick to show only the last 90 s.")
 
     run = _run()
     c1, c2 = st.columns(2)
-    if c1.button("Start", type="primary", disabled=bool(run and run.alive), width="stretch"):
-        if source == "Replay a recording" and wav is None:
+    if c1.button("Open" if saved is not None else "Start", type="primary", disabled=bool(run and run.alive),
+                 width="stretch"):
+        if source == "Open a finished run":
+            if saved is not None:
+                st.session_state.run = RecordedRun(saved)
+                st.rerun()
+        elif source == "Replay a recording" and wav is None:
             st.error("Pick a recording first.")
         else:
             call_id = datetime.now().strftime("live-%Y%m%d-%H%M%S")
@@ -113,6 +137,12 @@ with st.sidebar:
     if c2.button("Stop", disabled=not (run and run.alive), width="stretch"):
         run.stop()
         st.rerun()
+
+    t_cut = None
+    if isinstance(run, RecordedRun) and run.ticks():
+        ts = [r["t"] for r in run.ticks()]
+        t_cut = st.slider("Call time (s)", min_value=float(ts[0]), max_value=float(ts[-1]), value=float(ts[-1]),
+                          step=1.0)
 
     with st.expander("Mic check (3 s)"):
         if st.button("Record and measure", disabled=bool(run and run.alive)):
@@ -255,6 +285,9 @@ def status_line(run: LiveRun, ticks: list[dict]) -> None:
         st.error("The pipeline stopped before its first tick. Log:")
         st.code(run.log_tail(), language="text")
         return
+    if last is None and isinstance(run, RecordedRun):
+        st.warning("This run has no ticks.")
+        return
     if last is None:
         st.info(f"Loading models and opening the {'microphone' if run.control_port else 'recording'}... "
                 f"({time.time() - run.started_wall:.0f} s; first start takes 10-30 s)")
@@ -273,8 +306,11 @@ def status_line(run: LiveRun, ticks: list[dict]) -> None:
     snr = last.get("snr_db")
     cols[3].metric("Audio reliability", _fmt(last.get("audio_reliability")),
                    help=None if snr is None else f"SNR {snr:.0f} dB")
-    cols[4].metric("Tick time", f"{(last.get('total_ms') or 0):.0f} ms", help=f"display lag {lag:.1f} s")
-    if not run.alive:
+    cols[4].metric("Tick time", f"{(last.get('total_ms') or 0):.0f} ms",
+                   help=None if isinstance(run, RecordedRun) else f"display lag {lag:.1f} s")
+    if isinstance(run, RecordedRun):
+        st.caption(f"Finished run: {run.jsonl}")
+    elif not run.alive:
         st.caption(f"Stopped (exit code {run.returncode}). Records: {run.jsonl}")
 
 
@@ -285,10 +321,49 @@ def live_view() -> None:
         st.info("Pick the input on the left and press Start.")
         return
     run.poll()
-    ticks = run.ticks()
+    records = run.records
+    if t_cut is not None:
+        records = [r for r in records if r.get("t") is None or r["t"] <= t_cut]
+    ticks = [r for r in records if r.get("kind") == "tick"]
     status_line(run, ticks)
     if not ticks:
         return
+    if view == "Full call":
+        full_call(records, ticks)
+    else:
+        emote_detail(ticks)
+
+
+def full_call(records: list[dict], ticks: list[dict]) -> None:
+    last = ticks[-1]
+    # a watchdog record newer than the last tick means the pipeline stalled and the controller acted alone
+    wd = [r for r in records if r.get("kind") == "watchdog"]
+    stalled = wd[-1] if wd and (wd[-1].get("wall_time") or 0) > (last.get("wall_time") or 0) else None
+    a, b, c, d = st.columns([1, 1, 1.05, 1.25])
+    with a:
+        st.markdown(cv.emote_card(last), unsafe_allow_html=True)
+        st.plotly_chart(distress_gauge(last).update_layout(height=170).update_traces(number={"font": {"size": 30}}), width="stretch", key="fc_gauge")
+    with b:
+        st.plotly_chart(cv.forecast_fig(last if show_forecast else {}), width="stretch", key="fc_fore")
+        st.markdown(f"<div class='kv'>{cv.regime_text(last) if show_forecast else 'forecast hidden'}<br>"
+                    "Advisory only: it can raise caution through rule 4, never relax it.</div>",
+                    unsafe_allow_html=True)
+    with c:
+        st.markdown(cv.gate_card(last, stalled), unsafe_allow_html=True)
+        st.markdown(cv.allowed_chips(stalled or last), unsafe_allow_html=True)
+        st.markdown(cv.triggers_text(stalled or last), unsafe_allow_html=True)
+    with d:
+        st.markdown(cv.hamilton_card(last), unsafe_allow_html=True)
+        st.markdown(cv.hamilton_text(last), unsafe_allow_html=True)
+        if any(last.get(f"score_{x}") is not None for x in cv.ACTIONS):
+            st.plotly_chart(cv.scores_fig(last), width="stretch", key="fc_scores")
+    st.markdown(cv.legend_html(), unsafe_allow_html=True)
+    st.plotly_chart(cv.call_timeline(ticks, None if whole_call else WINDOW_S, show_forecast,
+                                     [r.get("t") for r in wd]),
+                    width="stretch", key="fc_timeline")
+
+
+def emote_detail(ticks: list[dict]) -> None:
     last = ticks[-1]
     a, b, c = st.columns([1.2, 1.0, 1.1])
     with a:

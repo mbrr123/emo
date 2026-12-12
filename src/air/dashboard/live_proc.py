@@ -142,3 +142,34 @@ class LiveRun:
             self.proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+
+
+class RecordedRun:
+    """A finished run read from its JSONL: same surface as LiveRun, nothing running.
+
+    Lives here, not in live.py, because Streamlit re-executes live.py on every rerun, so a class defined
+    there would be a new class each time and ``isinstance`` on the stored object would fail."""
+
+    alive = False
+    control_port = None
+    returncode = 0
+
+    def __init__(self, path: Path) -> None:
+        self.jsonl = path
+        self.started_wall = time.time()
+        rows = []
+        for ln in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(ln))
+            except json.JSONDecodeError:
+                continue
+        self.records = rows
+
+    def poll(self) -> list[dict]:
+        return []
+
+    def ticks(self) -> list[dict]:
+        return [r for r in self.records if r.get("kind") == "tick"]
+
+    def stop(self) -> None:
+        pass
