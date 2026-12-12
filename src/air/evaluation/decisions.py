@@ -176,6 +176,11 @@ def render(rep: dict) -> str:
     fmt = lambda v, f: "n/a" if v is None else f.format(v)
     for k, m in rep["results"].items():
         lines.append(f"| {k} | " + " | ".join(fmt(m.get(c), f) for c, _, f in COLS) + " |")
+    bc = rep.get("baseline_contamination")
+    if bc:
+        lines += ["", f"Baseline contamination (EMOTE condition): {bc['committed_with_distress_audio']} of "
+                  f"{bc['committed_ticks']} ticks committed to the caller's baseline had distress audio in their "
+                  f"window ({bc['share']:.1%})."]
     lines += ["", "Lower is better for every column except the calm-intro continue share. The forecast is "
               "advisory (the controller ignores it), so these numbers do not depend on the forecaster; "
               "forecast quality is reported on its own in `forecast_report.md`."]
@@ -188,7 +193,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", type=Path, default=Path("eval"))
     a = ap.parse_args(argv)
     rep = run(pd.read_parquet(a.ticks))
-    rep["n_calls"] = int(pd.read_parquet(a.ticks).call.nunique())
+    t = pd.read_parquet(a.ticks)
+    rep["n_calls"] = int(t.call.nunique())
+    if "baseline_committed" in t:
+        n = int(t.baseline_committed.sum())
+        rep["baseline_contamination"] = {
+            "committed_ticks": n, "committed_with_distress_audio": int(t.baseline_committed_distress.sum()),
+            "share": float(t.baseline_committed_distress.sum() / max(1, n))}
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "decision_report.json").write_text(json.dumps(rep, indent=2))
     (a.out / "decision_report.md").write_text(render(rep))

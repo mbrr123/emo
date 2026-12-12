@@ -67,8 +67,15 @@ COLS = ["F0semitoneFrom27.5Hz_sma3nz__mean", "Loudness_sma3__mean"]
 
 
 def _toy_bundle() -> Bundle:
+    from sklearn.impute import SimpleImputer
     from sklearn.isotonic import IsotonicRegression
-    from sklearn.linear_model import LinearRegression, LogisticRegression
+    from sklearn.linear_model import LinearRegression as _LinR
+    from sklearn.linear_model import LogisticRegression as _LogR
+    from sklearn.pipeline import make_pipeline
+
+    # the real heads (LightGBM) take NaN; these toy ones get an imputer so they do too
+    LogisticRegression = lambda **kw: make_pipeline(SimpleImputer(keep_empty_features=True), _LogR(**kw))
+    LinearRegression = lambda: make_pipeline(SimpleImputer(keep_empty_features=True), _LinR())
 
     rng = np.random.default_rng(0)
     n = 600
@@ -163,3 +170,33 @@ def test_trained_bundles_load():
     tr = EmoteTracker.load(use_w2v2=False)
     s = tr.update(_obs(0, 0.0))
     assert isinstance(s, EmoteState)
+
+
+def test_baseline_inputs_blank_until_baseline_ready(bundle):
+    seen = []
+
+    class Spy:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def predict_proba(self, X):
+            seen.append(X.copy())
+            return self.inner.predict_proba(X)
+
+    import copy
+
+    b = copy.copy(bundle)
+    b.state_model = Spy(bundle.state_model)
+    EmoteTracker(None, b).update(_obs(0, 1.0, ready=False))
+    EmoteTracker(None, b).update(_obs(0, 1.0, ready=True))
+    unready, ready = seen
+    assert np.isnan(unready[0, 2:]).all() and np.isfinite(unready[0, :2]).all()
+    assert np.isfinite(ready[0]).all()
+
+
+def test_state_carries_six_indicators_and_detail(bundle):
+    s = EmoteTracker(None, bundle).update(_obs(0, 1.0))
+    assert s.indicators is not None and s.indicators.f0.z == 1.0 and s.indicators.hnr.value is None
+    assert set(s.indicators.as_dict()) >= {"f0", "loudness", "speech_rate", "jitter", "shimmer", "hnr"}
+    assert s.detail is not None and s.detail.unsupported == ("evasive", "cooperative")
+    assert s.detail.p_agitated is not None

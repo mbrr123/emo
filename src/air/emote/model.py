@@ -142,6 +142,11 @@ class TrackerConfig:
     # wav2vec2 sees only the trailing seconds: the training clips are ~3 s long, and cost grows with
     # length (~0.25 s for 3 s vs ~0.42 s for 5 s on a 4-core CPU).
     encoder_window_s: float = 3.0
+    # Baseline-relative inputs (eGeMAPS __bz and wav2vec2 deltas) only once baseline_ready. Before
+    # that the front end's provisional z-scores come from 3+ overlapping windows of the same few
+    # seconds, so their spread is tiny and the z-scores hit the clip; training never saw such values
+    # (its early-call rows have these inputs blank), and they pushed calm openings toward distress.
+    baseline_inputs_when_ready_only: bool = True
 
 
 class EmoteTracker:
@@ -272,11 +277,14 @@ class EmoteTracker:
         b = self.primary if enc_out is not None else self.fallback
         eg = observation_vector(obs.features, b.eg_cols)[None]
         bz = observation_vector(obs.features, bz_columns(b.eg_cols))[None] if b.use_bz else None
+        early = self.cfg.baseline_inputs_when_ready_only and not obs.baseline_ready
+        if bz is not None and early:
+            bz = np.full_like(bz, np.nan)
         adv = emb = delta = emb_delta = None
         if enc_out is not None:
             adv = np.array([[enc_out.arousal, enc_out.dominance, enc_out.valence]])
             emb = enc_out.embedding[None]
-            if len(self._adv_ref) >= self.cfg.adv_ref_min:
+            if len(self._adv_ref) >= self.cfg.adv_ref_min and not early:
                 delta = adv - np.median(np.stack(self._adv_ref), axis=0)
                 emb_delta = emb - np.median(np.stack(self._emb_ref), axis=0)
             # same acceptance rule as the front end's baseline; added after use, never self-normalised

@@ -30,8 +30,13 @@ def state_at(spans, t):
     return None
 
 
+LEGACY_BASELINE = {"baseline": {"commit_delay_ticks": 0, "distress_release_ticks": 0, "reanchor_max_distress": 1.1}}
+
+
 def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, speech_clips: set[str],
-        use_w2v2: bool = True):
+        use_w2v2: bool = True, legacy: bool = False):
+    """``legacy`` = the pre-2026-12-12 behaviour (no baseline contamination guards, baseline inputs
+    used as soon as provisional), for before/after comparisons."""
     from air.audio import FrontEnd, load_config
     from air.emote.model import EmoteTracker
 
@@ -39,8 +44,10 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
     df = df[df.speaker.isin(speakers)].copy()
     df["has_speech"] = df["clip"].isin(speech_clips)
     rng = np.random.default_rng(seed)
-    tracker = EmoteTracker.load(use_w2v2=use_w2v2)
-    cfg = load_config()
+    from air.emote.model import TrackerConfig
+
+    tracker = EmoteTracker.load(use_w2v2=use_w2v2, cfg=TrackerConfig(baseline_inputs_when_ready_only=not legacy))
+    cfg = load_config(**(LEGACY_BASELINE if legacy else {}))
     fe = FrontEnd("x", cfg)
     hop = int(cfg.hop_s * cfg.sample_rate)
     rows, call_spans = [], {}
@@ -68,6 +75,12 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
             st = tracker.update(obs, fe.window_audio() if tracker.primary is not None else None)
             fe.set_distress_feedback(tracker.baseline_feedback(st))
             window_state, _ = label_at(spans, obs.t - obs.window_s, obs.t)
+            bu = getattr(fe, "last_baseline_update", None)
+            # baseline contamination check: did any distress audio reach the baseline this tick?
+            committed = [] if bu is None else [ct for ct in bu.committed_t if ct is not None]
+            contaminated = sum(1 for ct in committed if any(
+                s in ("agitated", "subdued_distress") and a < ct and ct - obs.window_s < b
+                for a, b, s, _ in spans))
             rows.append({
                 "call": call, "speaker": spk, "t": obs.t,
                 "state_now": state_at(spans, obs.t),       # block containing the newest audio
@@ -76,6 +89,7 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
                 "confidence": st.confidence, "audio_reliability": st.audio_reliability,
                 "baseline_ready": st.baseline_ready, "pred": st.state.value,
                 "emote_state": st.model_dump_json(),
+                "baseline_committed": len(committed), "baseline_committed_distress": contaminated,
             })
     return pd.DataFrame(rows), call_spans
 
@@ -92,6 +106,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--blocks", type=int, default=8)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--legacy", action="store_true", help="old baseline + early baseline inputs, for A/B")
     a = ap.parse_args(argv)
     if a.split == "test":
         speakers = json.loads(a.report.read_text())["split"]["test_speaker_ids"]
@@ -99,7 +114,8 @@ def main(argv: list[str] | None = None) -> None:
         speakers = load_bundle("egemaps").meta["calib_speakers"]
     eg = pd.read_parquet(a.data / "crema_egemaps.parquet")
     speech = set(eg["clip"][eg.filter(like="__mean").notna().any(axis=1)])
-    ticks, spans = run(a.crema, speakers, a.calls, a.blocks, a.seed + (a.split == "test"), speech)
+    ticks, spans = run(a.crema, speakers, a.calls, a.blocks, a.seed + (a.split == "test"), speech,
+                        legacy=a.legacy)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     ticks.to_parquet(a.out)
     a.out.with_suffix(".spans.json").write_text(json.dumps(spans))
