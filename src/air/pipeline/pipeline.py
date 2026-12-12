@@ -216,6 +216,9 @@ class CallPipeline:
             timing=timing,
             keep_state_json=self.keep_state_json,
         )
+        bu = getattr(self.fe, "last_baseline_update", None)  # contamination audit, as in forecast.collect
+        if bu is not None:
+            rec["baseline_committed"] = sum(ct is not None for ct in getattr(bu, "committed_t", ()) or ())
         self.last_record = rec
         return rec
 
