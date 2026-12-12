@@ -1,96 +1,96 @@
 {
   "provenance": "LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched into one call per speaker. Public-corpus check of false alarms on neutral speech; not real call data.",
   "by_prior": {
+    "0.15": {
+      "check": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.7759259259259259,
+        "deescalate_share": 0.22407407407407406,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.1287037037037037,
+        "distress_median": 0.1114022275206143,
+        "distress_p90": 0.29995033583424,
+        "share_distress_ge_0.4": 0.030555555555555555,
+        "share_distress_ge_0.7": 0.000925925925925926
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.8425925925925926,
+        "deescalate_share": 0.1574074074074074,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.21944444444444444,
+        "distress_median": 0.08921352375006941,
+        "distress_p90": 0.2851787268617098,
+        "share_distress_ge_0.4": 0.03611111111111111,
+        "share_distress_ge_0.7": 0.0
+      }
+    },
     "0.25": {
       "check": {
         "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.6194444444444445,
-        "deescalate_share": 0.28055555555555556,
-        "calls_handed_off": 0.16666666666666666,
-        "continue_share": 0.17916666666666667,
-        "distress_median": 0.11870490883734652,
-        "distress_p90": 0.39841192099218303,
-        "share_distress_ge_0.4": 0.09861111111111111,
-        "share_distress_ge_0.7": 0.013888888888888888
+        "ticks": 1080,
+        "normal_share": 0.5916666666666667,
+        "deescalate_share": 0.3675925925925926,
+        "calls_handed_off": 0.08333333333333333,
+        "continue_share": 0.07962962962962963,
+        "distress_median": 0.18579008212460832,
+        "distress_p90": 0.43303741354724035,
+        "share_distress_ge_0.4": 0.12222222222222222,
+        "share_distress_ge_0.7": 0.002777777777777778
       },
       "fit": {
         "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.5944444444444444,
-        "deescalate_share": 0.40555555555555556,
-        "calls_handed_off": 0.0,
-        "continue_share": 0.10972222222222222,
-        "distress_median": 0.10290971278974984,
-        "distress_p90": 0.3924817753976762,
-        "share_distress_ge_0.4": 0.09583333333333334,
-        "share_distress_ge_0.7": 0.004166666666666667
+        "ticks": 1080,
+        "normal_share": 0.5777777777777777,
+        "deescalate_share": 0.37037037037037035,
+        "calls_handed_off": 0.16666666666666666,
+        "continue_share": 0.09537037037037037,
+        "distress_median": 0.15420780717002153,
+        "distress_p90": 0.4219624501393283,
+        "share_distress_ge_0.4": 0.11388888888888889,
+        "share_distress_ge_0.7": 0.007407407407407408
       }
     },
-    "0.35": {
+    "0.4": {
       "check": {
         "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.41805555555555557,
-        "deescalate_share": 0.44305555555555554,
+        "ticks": 1080,
+        "normal_share": 0.1925925925925926,
+        "deescalate_share": 0.5787037037037037,
         "calls_handed_off": 0.3333333333333333,
-        "continue_share": 0.08055555555555556,
-        "distress_median": 0.17285508615381698,
-        "distress_p90": 0.4890372356426363,
-        "share_distress_ge_0.4": 0.17083333333333334,
-        "share_distress_ge_0.7": 0.034722222222222224
+        "continue_share": 0.025925925925925925,
+        "distress_median": 0.3020774702732735,
+        "distress_p90": 0.5898515513202935,
+        "share_distress_ge_0.4": 0.30277777777777776,
+        "share_distress_ge_0.7": 0.02962962962962963
       },
       "fit": {
         "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.46111111111111114,
-        "deescalate_share": 0.48194444444444445,
+        "ticks": 1080,
+        "normal_share": 0.38425925925925924,
+        "deescalate_share": 0.5342592592592592,
         "calls_handed_off": 0.16666666666666666,
-        "continue_share": 0.07916666666666666,
-        "distress_median": 0.14877660823337935,
-        "distress_p90": 0.48209578001292325,
-        "share_distress_ge_0.4": 0.1527777777777778,
-        "share_distress_ge_0.7": 0.018055555555555554
-      }
-    },
-    "0.5": {
-      "check": {
-        "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.20416666666666666,
-        "deescalate_share": 0.6333333333333333,
-        "calls_handed_off": 0.3333333333333333,
-        "continue_share": 0.04861111111111111,
-        "distress_median": 0.2631139042753407,
-        "distress_p90": 0.6159167991306013,
-        "share_distress_ge_0.4": 0.30972222222222223,
-        "share_distress_ge_0.7": 0.059722222222222225
-      },
-      "fit": {
-        "calls": 12,
-        "ticks": 720,
-        "normal_share": 0.25833333333333336,
-        "deescalate_share": 0.49722222222222223,
-        "calls_handed_off": 0.3333333333333333,
-        "continue_share": 0.04583333333333333,
-        "distress_median": 0.2328035895478867,
-        "distress_p90": 0.6078658612545432,
-        "share_distress_ge_0.4": 0.26805555555555555,
-        "share_distress_ge_0.7": 0.05277777777777778
+        "continue_share": 0.041666666666666664,
+        "distress_median": 0.2608199093817909,
+        "distress_p90": 0.5800985575130326,
+        "share_distress_ge_0.4": 0.2722222222222222,
+        "share_distress_ge_0.7": 0.03148148148148148
       }
     }
   },
-  "chosen_prior": 0.25,
+  "chosen_prior": 0.15,
   "chosen_check_half": {
     "calls": 12,
-    "ticks": 720,
-    "normal_share": 0.6194444444444445,
-    "deescalate_share": 0.28055555555555556,
-    "calls_handed_off": 0.16666666666666666,
-    "continue_share": 0.17916666666666667,
-    "distress_median": 0.11870490883734652,
-    "distress_p90": 0.39841192099218303,
-    "share_distress_ge_0.4": 0.09861111111111111,
-    "share_distress_ge_0.7": 0.013888888888888888
+    "ticks": 1080,
+    "normal_share": 0.7759259259259259,
+    "deescalate_share": 0.22407407407407406,
+    "calls_handed_off": 0.0,
+    "continue_share": 0.1287037037037037,
+    "distress_median": 0.1114022275206143,
+    "distress_p90": 0.29995033583424,
+    "share_distress_ge_0.4": 0.030555555555555555,
+    "share_distress_ge_0.7": 0.000925925925925926
   }
 }

@@ -6,11 +6,11 @@ Every tick is calm, so anything but normal mode is a false alarm. `fit` = the sp
 
 | distress_prior | Half | Calls | Normal share | De-escalate share | Calls handed off | Distress median | Distress p90 | Ticks ≥ 0.4 | Ticks ≥ 0.7 |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.25 | fit | 12 | 59.4% | 40.6% | 0% | 0.10 | 0.39 | 9.6% | 0.4% |
-| 0.25 | check | 12 | 61.9% | 28.1% | 17% | 0.12 | 0.40 | 9.9% | 1.4% |
-| 0.35 | fit | 12 | 46.1% | 48.2% | 17% | 0.15 | 0.48 | 15.3% | 1.8% |
-| 0.35 | check | 12 | 41.8% | 44.3% | 33% | 0.17 | 0.49 | 17.1% | 3.5% |
-| 0.5 | fit | 12 | 25.8% | 49.7% | 33% | 0.23 | 0.61 | 26.8% | 5.3% |
-| 0.5 | check | 12 | 20.4% | 63.3% | 33% | 0.26 | 0.62 | 31.0% | 6.0% |
+| 0.15 | fit | 12 | 84.3% | 15.7% | 0% | 0.09 | 0.29 | 3.6% | 0.0% |
+| 0.15 | check | 12 | 77.6% | 22.4% | 0% | 0.11 | 0.30 | 3.1% | 0.1% |
+| 0.25 | fit | 12 | 57.8% | 37.0% | 17% | 0.15 | 0.42 | 11.4% | 0.7% |
+| 0.25 | check | 12 | 59.2% | 36.8% | 8% | 0.19 | 0.43 | 12.2% | 0.3% |
+| 0.4 | fit | 12 | 38.4% | 53.4% | 17% | 0.26 | 0.58 | 27.2% | 3.1% |
+| 0.4 | check | 12 | 19.3% | 57.9% | 33% | 0.30 | 0.59 | 30.3% | 3.0% |
 
-Chosen on the fit half: distress_prior = 0.25. A lower prior also lowers sensitivity to real distress, so check it against the decision report before shipping it.
+Chosen on the fit half: distress_prior = 0.15. A lower prior also lowers sensitivity to real distress, so check it against the decision report before shipping it.
