@@ -129,6 +129,7 @@ class Hamilton:
         self._state_run = 0
         self._last_trigger_t = -1e9
         self._last_step: str | None = None
+        self._pending: str | None = None  # trigger waiting for the agent to be free
         self._last_verdict: tuple[int, bool, str] | None = None
         if self.agent.enabled and hasattr(agent_backend, "warm"):
             # load the model now, in the background, so the first trigger does not pay for it
@@ -306,17 +307,30 @@ class Hamilton:
               and t - self._last_trigger_t >= acfg.min_interval_s):
             trigger = "script_step"
         self._last_step = script_step
-        if trigger is None:
-            return
-        snap = self._snapshot(decision, state, ranking, executed, script_step, t, trigger)
         if decision.mode is Mode.HANDOFF:
-            if mode_changed:
+            self._pending = None
+            if trigger == "mode_change":
+                snap = self._snapshot(decision, state, ranking, executed, script_step, t, trigger)
                 self.agent.cancel("call handed off; the briefing agent needs the model", t)
                 self.briefer.request(snap, self.agent.latest)
             return  # nothing left to decide: the handoff is the controller's
-        if self.agent.enabled:
+        if not self.agent.enabled:
+            return
+        if trigger is not None:
             self._last_trigger_t = t
-            self.agent.request(snap)
+            if self.agent.busy:
+                if trigger == "mode_change":  # whatever it is working on would be stale on arrival
+                    self.agent.cancel(f"mode changed to {decision.mode.value}; restarting with fresh facts", t)
+                elif self._pending is None:
+                    tr.emit(t, "HAMILTON", self.agent.NAME, "signal",
+                            f"{trigger} noted; agent busy, will start on fresh facts when it is free")
+                self._pending = trigger if self._pending != "mode_change" else self._pending
+                return
+            self._pending = trigger
+        if self._pending is not None and not self.agent.busy:
+            snap = self._snapshot(decision, state, ranking, executed, script_step, t, self._pending)
+            if self.agent.request(snap):
+                self._pending = None
 
     def close(self, timeout: float = 1.0) -> None:
         """Give in-flight LLM work a moment to land (it is best-effort)."""

@@ -109,7 +109,8 @@ AGENT_SYSTEM = (
     "already tried and a plan clearly eases the problem; in payment_discussion or negotiation with "
     "missed EMIs and a calm or mildly stressed caller -> offer_restructuring with the plan that best "
     "fits the account; otherwise continue. Never be less careful than ranker_choice, except replacing "
-    "slow_down_empathise with a concrete offer. The script line (max 40 words) must be warm, specific (amounts from "
+    "slow_down_empathise with a concrete offer. The script line (max 30 words) and the rationale must fit the chosen "
+    "action; the line must be warm, specific (amounts from "
     "the plan when offering) and pressure-free; never mention deadlines, penalties, legal steps, credit "
     "scores or consequences. When done, reply ONLY with JSON: {\"action\", \"script_line\", "
     "\"offer_plan_id\" (a plan_id or \"none\"), \"rationale\" (one short sentence)}."
@@ -192,8 +193,15 @@ def check_reply(reply: dict[str, Any] | None, snap: AgentSnapshot, banned: tuple
         return f"banned phrase {hit!r}"
     offer = None
     pid = str(reply.get("offer_plan_id") or "none").strip()
+    plans = {p["plan_id"]: p for p in eligible_plans(load_mock(snap.mock_path))}
+    if action is not Action.OFFER_RESTRUCTURING:
+        # a line that quotes a plan's amounts is an offer in disguise: the assistant would make it without
+        # the offer checks (confidence, eligibility) having run
+        amounts = {str(p[k]) for p in plans.values() for k in ("new_monthly_emi", "extra_per_month", "waived")
+                   if p.get(k)}
+        if any(a in line.replace(",", "") for a in amounts):
+            return f"script line describes a plan but the action is {action.value}"
     if action is Action.OFFER_RESTRUCTURING:
-        plans = {p["plan_id"]: p for p in eligible_plans(load_mock(snap.mock_path))}
         if pid not in plans:
             return f"offer_restructuring needs an eligible plan_id, got {pid!r}"
         offer = plans[pid]
@@ -287,7 +295,8 @@ class HamiltonAgent:
 
     def cancel(self, why: str, t: float) -> None:
         """Stop the run in flight (its connection is dropped, which frees the model) and drop any queued
-        trigger. Used when the call hands off: there is nothing left for this agent to decide."""
+        trigger. Used on handoff (nothing left to decide) and on a mode change (the run's proposal would be
+        stale on arrival)."""
         self._worker.drop_queued()
         if self._worker.busy:
             self._cancel.set()
@@ -297,13 +306,17 @@ class HamiltonAgent:
     def enabled(self) -> bool:
         return self.backend is not None and self.cfg.enabled
 
-    def request(self, snap: AgentSnapshot) -> None:
-        if not self.enabled:
-            return
-        started = self._worker.submit(self._run, snap)
-        if not started:
-            self.trace.emit(snap.t, "HAMILTON", self.NAME, "signal",
-                            f"new trigger ({snap.trigger}) queued; agent still busy")
+    @property
+    def busy(self) -> bool:
+        return self._worker.busy
+
+    def request(self, snap: AgentSnapshot) -> bool:
+        """Start a run on ``snap`` if the agent is idle. Returns False (and does nothing) if it is busy:
+        HAMILTON then keeps the trigger and starts a run with a fresh snapshot once the agent is free,
+        so the agent never reasons about facts that were already old when it started."""
+        if not self.enabled or self._worker.busy:
+            return False
+        return self._worker.submit(self._run, snap)
 
     def wait_idle(self, timeout: float | None = None) -> bool:
         return self._worker.wait_idle(timeout)

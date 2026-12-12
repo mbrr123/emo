@@ -164,6 +164,7 @@ def test_agent_forces_a_structured_answer_after_max_rounds():
     (final(action="threaten"), "rejected"),
     (final(plan="FREE_MONEY"), "rejected"),
     (final(line="Pay now or face legal action."), "rejected"),
+    (final(action="slow_down_empathise", plan="none", line="We could spread it: 3,267 extra a month."), "rejected"),
 ])
 def test_agent_failures_leave_no_proposal(reply, status):
     a, events, _ = run_agent([reply, ChatReply("{}")])
@@ -353,3 +354,32 @@ def test_trace_is_thread_safe():
     for th in ths:
         th.join()
     assert got + len(tr.drain()) == 2000
+
+
+def test_busy_agent_restarts_on_fresh_facts():
+    """A mode change cancels the run in flight; the next run starts from a snapshot taken when it starts."""
+
+    class Recorder(FakeChat):
+        def __init__(self):
+            super().__init__([], delay=0.6)
+            self.snap_times: list[float] = []
+
+        def chat(self, messages, tools, schema, timeout_s, max_tokens, cancel=None):
+            if tools:  # first round of a run: record the call time of the facts it was given
+                self.snap_times.append(json.loads(messages[1]["content"].split("Call facts: ", 1)[1].split("\n")[0])
+                                       ["call_time_s"])
+            self.replies = [final("slow_down_empathise", "none", "Take your time.")]
+            return super().chat(messages, tools, schema, timeout_s, max_tokens, cancel)
+
+    rec = Recorder()
+    h = ham(rec)
+    h.step(dec(Mode.NORMAL, 1.0), es(1, 0.2, EmotionState.CALM), "payment_discussion")
+    h.step(dec(Mode.DEESCALATE, 2.0), es(2, 0.55))  # run 1 starts on t=2 facts
+    time.sleep(0.1)
+    h.step(dec(Mode.NORMAL, 3.0), es(3, 0.3, EmotionState.CALM))  # mode change while busy: cancel
+    assert h.agent.wait_idle(3) and h.agent.status.status == "cancelled"
+    h.step(dec(Mode.NORMAL, 9.0), es(9, 0.3, EmotionState.CALM))  # free again: fresh snapshot
+    assert h.agent.wait_idle(3)
+    assert rec.snap_times == [2.0, 9.0]
+    h.step(dec(Mode.NORMAL, 10.0), es(10, 0.3, EmotionState.CALM))
+    assert h.agent.latest.requested_t == 9.0 and h.agent.latest.mode == "normal"

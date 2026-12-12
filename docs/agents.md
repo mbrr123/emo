@@ -30,8 +30,10 @@ flowchart LR
 
 **When it runs.** On a safety-mode change (normal to de-escalate, say), when EMOTE's public state
 changes and holds for 3 readings, and when the script reaches the payment discussion or negotiation.
-At most one run is in flight; a trigger that arrives meanwhile replaces any queued one, so the agent
-always reasons about the newest situation. It never runs in handoff (the controller has decided).
+At most one run is in flight. A trigger that arrives meanwhile is remembered, and the next run starts
+from a snapshot taken when it starts, so the agent never reasons about facts that were old before it
+began. A safety-mode change cancels the run in flight (its proposal would be stale on arrival) and
+restarts it on the new mode. It never runs in handoff (the controller has decided).
 
 **What it does.** Qwen3 gets the system prompt (decision guide, allowed actions, rules on tone) and the
 call facts (mode, allowed actions, the ranker's choice, script step, caller state, distress and
@@ -53,8 +55,9 @@ laptop a second tool round cost 16-20 s and mostly repeated the same calls). The
 and Ollama stops generating.
 
 **Reply checks** (`check_reply`): the action must be one of the four, the script line non-empty and
-short, no banned phrase (legal action, court, consequences, ...) in the line or the rationale, and an
-`offer_restructuring` must name an eligible plan. Anything else is rejected and logged in the trace.
+short, no banned phrase (legal action, court, consequences, ...) in the line or the rationale, an
+`offer_restructuring` must name an eligible plan, and any other action's line must not quote a plan's
+amounts (that would be an offer that skipped the offer checks). Anything else is rejected and logged in the trace.
 
 **Validation on every tick** (`validate_proposal`, deterministic). A proposal is used only if all hold:
 
@@ -124,7 +127,13 @@ model, the Ollama thread cap (`num_thread: 4`, to leave cores for EMOTE) and eve
 | Cloud, idle, one tool round (current setting) | qwen3:1.7b Q8_0 | ~14.5 s, 2/2 accepted | ~10 s |
 | i5-1145G7 laptop, 3 tool rounds allowed | Ollama `qwen3:4b` (thinking build) | 0/4, round 1 alone 45-49 s, then timeout | 27 s (1 of 2) |
 | same | qwen3:1.7b | 47 s median; 1/4 accepted (others older than the old 45 s limit) | 15 s |
-| i5-1145G7, one tool round (current setting) | qwen3:1.7b | being re-measured | |
+| i5-1145G7, one tool round (current setting), CPU | qwen3:1.7b | 23.7 s median (22.0 s with 2 busy processes); 8/8 accepted | 10-13 s |
+| same, Intel Iris Xe GPU (`OLLAMA_VULKAN=1 OLLAMA_IGPU_ENABLE=1`) | qwen3:1.7b | 20.1 s; 8/8 accepted | 10 s |
+| same, CPU | qwen3:4b-instruct-2507-q4_K_M | 45 s median, 2 of 4 over the 60 s budget | 45 s timeout |
+
+On a real-time 61 s call on the laptop, EMOTE's tick went from 575 ms (p50, LLM off) to 907 ms with
+the agents on the CPU and 1148 ms with them on the iGPU (the iGPU shares memory bandwidth with the
+CPU, so EMOTE slows down and the call fell 8 s behind). Keep Ollama on the CPU for the demo.
 
 Ollama's plain `qwen3:4b` tag is now a thinking-only build: it reasons before answering even with
 `think: false`, at about 5 tokens/s on the laptop, so it never reaches a tool call in time. Use
