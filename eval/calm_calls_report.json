@@ -1,0 +1,70 @@
+{
+  "provenance": "LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched into one call per speaker. Public-corpus check of false alarms on neutral speech; not real call data.",
+  "by_prior": {
+    "0.3": {
+      "check": {
+        "calls": 12,
+        "ticks": 720,
+        "normal_share": 0.17083333333333334,
+        "deescalate_share": 0.7236111111111111,
+        "calls_handed_off": 0.25,
+        "continue_share": 0.06527777777777778,
+        "distress_median": 0.2485507520649326,
+        "distress_p90": 0.6010784100705151,
+        "share_distress_ge_0.4": 0.28194444444444444,
+        "share_distress_ge_0.7": 0.030555555555555555
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 720,
+        "normal_share": 0.1638888888888889,
+        "deescalate_share": 0.7111111111111111,
+        "calls_handed_off": 0.16666666666666666,
+        "continue_share": 0.029166666666666667,
+        "distress_median": 0.26275346786756026,
+        "distress_p90": 0.5921480115930849,
+        "share_distress_ge_0.4": 0.30694444444444446,
+        "share_distress_ge_0.7": 0.0375
+      }
+    },
+    "0.5": {
+      "check": {
+        "calls": 12,
+        "ticks": 720,
+        "normal_share": 0.058333333333333334,
+        "deescalate_share": 0.4527777777777778,
+        "calls_handed_off": 0.75,
+        "continue_share": 0.019444444444444445,
+        "distress_median": 0.41517332893799086,
+        "distress_p90": 0.7621405246849047,
+        "share_distress_ge_0.4": 0.5222222222222223,
+        "share_distress_ge_0.7": 0.16944444444444445
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 720,
+        "normal_share": 0.07361111111111111,
+        "deescalate_share": 0.4597222222222222,
+        "calls_handed_off": 0.6666666666666666,
+        "continue_share": 0.02638888888888889,
+        "distress_median": 0.4301856857918723,
+        "distress_p90": 0.7641366610928597,
+        "share_distress_ge_0.4": 0.5472222222222223,
+        "share_distress_ge_0.7": 0.18888888888888888
+      }
+    }
+  },
+  "chosen_prior": 0.3,
+  "chosen_check_half": {
+    "calls": 12,
+    "ticks": 720,
+    "normal_share": 0.17083333333333334,
+    "deescalate_share": 0.7236111111111111,
+    "calls_handed_off": 0.25,
+    "continue_share": 0.06527777777777778,
+    "distress_median": 0.2485507520649326,
+    "distress_p90": 0.6010784100705151,
+    "share_distress_ge_0.4": 0.28194444444444444,
+    "share_distress_ge_0.7": 0.030555555555555555
+  }
+}

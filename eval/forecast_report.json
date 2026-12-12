@@ -1,0 +1,188 @@
+{
+  "n_calls": 40,
+  "n_ticks": 3447,
+  "setups": {
+    "off": {
+      "emote_distress_auroc": 0.9364936158512485,
+      "distress_blocks": 209,
+      "distress_blocks_never_protected": 0,
+      "median_s_to_protect": 0.5394374999999911,
+      "distress_ticks_left_in_normal": 0.0,
+      "calm_ticks_before_distress": 643,
+      "calm_ticks_not_normal": 0.9393468118195957,
+      "handoff_share": 0.8537859007832899,
+      "decisions_identical_to_off": 1.0,
+      "distress_prob_identical_to_off": true
+    },
+    "advisory": {
+      "emote_distress_auroc": 0.9364936158512485,
+      "distress_blocks": 209,
+      "distress_blocks_never_protected": 0,
+      "median_s_to_protect": 0.5394374999999911,
+      "distress_ticks_left_in_normal": 0.0,
+      "calm_ticks_before_distress": 643,
+      "calm_ticks_not_normal": 0.9393468118195957,
+      "handoff_share": 0.8537859007832899,
+      "decisions_identical_to_off": 1.0,
+      "distress_prob_identical_to_off": true
+    },
+    "deescalate": {
+      "emote_distress_auroc": 0.9364936158512485,
+      "distress_blocks": 209,
+      "distress_blocks_never_protected": 0,
+      "median_s_to_protect": 0.5394374999999911,
+      "distress_ticks_left_in_normal": 0.0,
+      "calm_ticks_before_distress": 643,
+      "calm_ticks_not_normal": 0.9486780715396579,
+      "handoff_share": 0.8537859007832899,
+      "decisions_identical_to_off": 0.9982593559617058,
+      "distress_prob_identical_to_off": true
+    },
+    "crashing": {
+      "emote_distress_auroc": 0.9364936158512485,
+      "distress_blocks": 209,
+      "distress_blocks_never_protected": 0,
+      "median_s_to_protect": 0.5394374999999911,
+      "distress_ticks_left_in_normal": 0.0,
+      "calm_ticks_before_distress": 643,
+      "calm_ticks_not_normal": 0.9393468118195957,
+      "handoff_share": 0.8537859007832899,
+      "decisions_identical_to_off": 1.0,
+      "distress_prob_identical_to_off": true
+    }
+  },
+  "forecast_quality": {
+    "particle_filter": {
+      "5s": {
+        "auroc": 0.6358387715821603,
+        "brier": 0.2244446032634469,
+        "ece": 0.2088162122135701,
+        "base_rate": 0.7900874635568513,
+        "n": 2058
+      },
+      "15s": {
+        "auroc": 0.6395904661368684,
+        "brier": 0.13612462824071217,
+        "ece": 0.15354707971258727,
+        "base_rate": 0.9178814382896016,
+        "n": 2058
+      },
+      "30s": {
+        "auroc": 0.6327023563048408,
+        "brier": 0.09718258976936674,
+        "ece": 0.11803341559490407,
+        "base_rate": 0.9387755102040817,
+        "n": 2058
+      }
+    },
+    "persistence": {
+      "5s": {
+        "auroc": 0.7105328344950117,
+        "brier": 0.1764454626609945,
+        "ece": 0.1231865570901315,
+        "base_rate": 0.7900874635568513,
+        "n": 2058
+      },
+      "15s": {
+        "auroc": 0.7050598137457281,
+        "brier": 0.16145015455813364,
+        "ece": 0.22409240700103636,
+        "base_rate": 0.9178814382896016,
+        "n": 2058
+      },
+      "30s": {
+        "auroc": 0.7249088041013507,
+        "brier": 0.1602459448606315,
+        "ece": 0.24498647891551645,
+        "base_rate": 0.9387755102040817,
+        "n": 2058
+      }
+    },
+    "ewma": {
+      "5s": {
+        "auroc": 0.6458973964739647,
+        "brier": 0.19402382030306634,
+        "ece": 0.1464203634800249,
+        "base_rate": 0.7900874635568513,
+        "n": 2058
+      },
+      "15s": {
+        "auroc": 0.6679311241350578,
+        "brier": 0.15269360926288786,
+        "ece": 0.19656117428962913,
+        "base_rate": 0.9178814382896016,
+        "n": 2058
+      },
+      "30s": {
+        "auroc": 0.6763654737257222,
+        "brier": 0.14636026532424723,
+        "ece": 0.1996419674542097,
+        "base_rate": 0.9387755102040817,
+        "n": 2058
+      }
+    }
+  },
+  "emission_check_heldout": {
+    "calm": {
+      "n_ticks": 324,
+      "logit_distress": {
+        "ks": 0.03909320987654322,
+        "wasserstein": 0.08426303593182279,
+        "sd_real": 1.191660438069389,
+        "sd_model": 1.1464481364749026,
+        "mean_real": -0.5491641733431747,
+        "mean_model": -0.4828854427592167
+      },
+      "arousal": {
+        "ks": 0.12656790123456785,
+        "wasserstein": 0.04457882002896082,
+        "sd_real": 0.2473157704077652,
+        "sd_model": 0.23238287615785516,
+        "mean_real": -0.2820244021658181,
+        "mean_model": -0.24477434565082332
+      }
+    },
+    "agitated": {
+      "n_ticks": 350,
+      "logit_distress": {
+        "ks": 0.19049285714285713,
+        "wasserstein": 0.296097933288486,
+        "sd_real": 1.083037911564824,
+        "sd_model": 1.0190815714922465,
+        "mean_real": 1.738388286920275,
+        "mean_model": 1.460720206129124
+      },
+      "arousal": {
+        "ks": 0.1001285714285714,
+        "wasserstein": 0.059997542015283525,
+        "sd_real": 0.3385583547872348,
+        "sd_model": 0.2869260716534037,
+        "mean_real": -0.07200471930101812,
+        "mean_model": -0.03201397187435517
+      }
+    },
+    "subdued_distress": {
+      "n_ticks": 247,
+      "logit_distress": {
+        "ks": 0.049817408906882577,
+        "wasserstein": 0.20173301482770706,
+        "sd_real": 1.512308504908631,
+        "sd_model": 1.1295364183237433,
+        "mean_real": 2.110404128198541,
+        "mean_model": 1.9876240390172832
+      },
+      "arousal": {
+        "ks": 0.06079615384615389,
+        "wasserstein": 0.03503641270464644,
+        "sd_real": 0.27841170328751513,
+        "sd_model": 0.23133172464938434,
+        "mean_real": -0.44569293087356626,
+        "mean_model": -0.47401766679319834
+      }
+    }
+  },
+  "params": {
+    "source_emissions": "fitted on 728 real EMOTE ticks from 13 CREMA-D calibration actors (stitched calls, live front end + EMOTE)",
+    "source_rates": "prior (no real per-second call dynamics available)"
+  }
+}

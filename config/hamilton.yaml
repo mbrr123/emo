@@ -1,0 +1,75 @@
+# HAMILTON ranker weights and explanation settings.
+# Every key maps 1:1 to air.hamilton.config.HamiltonConfig (unknown keys are rejected).
+#
+# score(action) = bias
+#               + distress       * distress_prob                     (0..1)
+#               + forecast_rise  * (P(distress in 15 s) - distress)  (-1..1; > 0 means risk is rising)
+#               + recency        * exp(-seconds_since_deescalation / recency_tau_s)  (1 right after, 0 if never)
+#               + uncertainty    * max(0, confident_at - min(confidence, audio_reliability)) / confident_at  (0..1)
+#               + trend          * distress slope per 10 s over the last trend_window_s  (-1..1)
+#               + sustained      * share of the last trend_window_s with distress >= sustained_at  (0..1)
+#               + step[script_step]
+# HAMILTON only scores the actions in the safety controller's mask. Ties go to the stricter action.
+
+recency_tau_s: 30.0
+missing_state_distress: 1.0   # distress assumed when EMOTE has no usable state (pessimistic)
+trend_window_s: 10.0          # temporal context window
+trend_min_points: 3           # fewer EMOTE updates than this in the window -> trend = sustained = 0
+sustained_at: 0.6
+confident_at: 0.6             # confidence (and audio reliability) at or above this adds no uncertainty
+
+weights:
+  continue:
+    bias: 1.0
+    distress: -3.0
+    forecast_rise: -2.0
+    recency: -1.0
+    uncertainty: -1.5
+    trend: -2.0
+    sustained: -2.0
+    step: {greeting: 0.3, identity_check: 0.3}
+  slow_down_empathise:
+    bias: 0.2
+    distress: 2.0
+    forecast_rise: 1.5
+    recency: 0.8
+    uncertainty: 1.0
+    trend: 1.5
+    sustained: 0.5
+    step: {}
+  offer_restructuring:
+    bias: 0.0
+    distress: 1.0
+    forecast_rise: 0.5
+    recency: 0.3
+    uncertainty: -0.8   # no financial offer on a guess
+    trend: 0.0
+    sustained: 0.5
+    step: {greeting: -1.0, identity_check: -1.0, payment_discussion: 0.8, negotiation: 0.6}
+  human_handoff:
+    bias: -1.0
+    distress: 2.5
+    forecast_rise: 1.0
+    recency: 0.0
+    uncertainty: 1.0
+    trend: 0.5
+    sustained: 0.5      # handoff itself is the controller's call (distress rule); don't pre-empt it on 0.5-ish readings
+    step: {}
+
+explanation:
+  enabled: true
+  backend: ollama              # ollama | llamacpp | none
+  model: "qwen3:4b"            # or qwen3:1.7b on weaker laptops
+  base_url: "http://127.0.0.1:11434"   # llama.cpp server default: http://127.0.0.1:8080
+  timeout_s: 3.0
+  top_k_features: 3
+  max_tokens: 160
+  temperature: 0.2
+  # An LLM reply containing any of these (case-insensitive) is discarded for the template.
+  banned_phrases: ["legal action", "must pay", "immediately", "final notice", "court", "police", "consequences"]
+  # Template empathetic lines, used until (or instead of) the LLM reply.
+  fallback_lines:
+    continue: "Thank you, that's helpful. Shall we go through the next step together?"
+    slow_down_empathise: "I can hear this is a lot right now. There's no rush, let's take it one step at a time."
+    offer_restructuring: "If the current amount is difficult, we can look at a smaller plan that fits what you can manage."
+    human_handoff: "I'd like to bring in one of my colleagues who can help with this personally. Please stay on the line."
