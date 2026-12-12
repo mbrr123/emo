@@ -198,8 +198,10 @@ def load_meld(root: str | Path, split: str = "test") -> pd.DataFrame:
 
     Only the emotion label and speaker are read. The CSV also holds the spoken words; that column is
     dropped on load and never used. Intensity is not annotated, so every clip counts as "high"
-    (fear -> agitated, disgust -> agitated; sadness -> subdued_distress either way). Test-only: a
-    cross-corpus check, never trained on.
+    (fear -> agitated, disgust -> agitated; sadness -> subdued_distress either way). ``test`` is the
+    development check, ``dev`` is locked (config/demo_holdout.yaml) and ``train`` is trained on. Dialogue
+    ids restart in every split, so non-test clips carry the split in their id. The main cast speaks in
+    every split, so MELD is not speaker-independent: report non-cast speakers separately.
     """
     root = Path(root)
     meta = pd.read_csv(root / f"{split}.csv", usecols=["Speaker", "Emotion", "Dialogue_ID", "Utterance_ID"])
@@ -207,7 +209,8 @@ def load_meld(root: str | Path, split: str = "test") -> pd.DataFrame:
     for spk, emo, dia, utt in meta.itertuples(index=False):
         path = root / split / f"dia{dia}_utt{utt}.flac"
         if path.exists():
-            rows.append({"clip": f"meld_dia{dia}_utt{utt}", "speaker": f"meld_{spk}", "sentence": str(dia),
+            tag = "" if split == "test" else f"{split}_"
+            rows.append({"clip": f"meld_{tag}dia{dia}_utt{utt}", "speaker": f"meld_{spk}", "sentence": str(dia),
                          "emotion": MELD_EMO[emo], "acted_level": "XX", "high": True,
                          "voice_agreement": np.nan, "path": str(path)})
     return _finish(pd.DataFrame(rows))
