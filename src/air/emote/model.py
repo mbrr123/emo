@@ -147,6 +147,15 @@ class TrackerConfig:
     # seconds, so their spread is tiny and the z-scores hit the clip; training never saw such values
     # (its early-call rows have these inputs blank), and they pushed calm openings toward distress.
     baseline_inputs_when_ready_only: bool = True
+    # The distress calibrator is fitted on acted corpora where ~65% of clips are distress, so its
+    # output carries that base rate: ambiguous neutral speech came out at 0.55-0.8. The tracker
+    # shifts the log-odds from the training base rate to this prior (Bayes prior correction; 0.5 =
+    # "no prior either way", which keeps the controller's 0.4 / 0.7 thresholds meaningful).
+    # None disables the shift.
+    distress_prior: float | None = 0.5
+    # Minimum speech in the window (seconds) before the first estimate of a call. A window with a
+    # fraction of a second of speech after silence gave distress 1.0 on the first tick.
+    first_estimate_min_speech_s: float = 1.5
 
 
 class EmoteTracker:
@@ -189,6 +198,8 @@ class EmoteTracker:
         c = self.cfg
         voiced = obs.features.get("vad_voiced_ratio", obs.quality.voiced_ratio)
         enough = voiced >= c.min_voiced_ratio and any("__" in k for k in obs.features)
+        if self._probs is None and voiced * obs.window_s < c.first_estimate_min_speech_s:
+            enough = False
         dt = 1.0 if self._last_t is None else max(0.0, obs.t - self._last_t)
         self._last_t = obs.t
 
@@ -199,7 +210,7 @@ class EmoteTracker:
             av = np.array([out["arousal"][0], out["valence"][0]])
             self._probs = probs if self._probs is None else a * probs + (1 - a) * self._probs
             self._av = av if self._av is None else a * av + (1 - a) * self._av
-            d = float(out["distress"][0])
+            d = self._prior_shift(float(out["distress"][0]), backend)
             self._distress = d if self._distress is None else a * d + (1 - a) * self._distress
             if "detail_probs" in out:
                 q = out["detail_probs"][0]
@@ -257,6 +268,16 @@ class EmoteTracker:
                            p_agitated=float(np.clip(self._probs[1], 0, 1)),
                            p_subdued=float(np.clip(self._probs[2], 0, 1)),
                            backend=self.last_backend)
+
+    def _prior_shift(self, p: float, backend: str) -> float:
+        target = self.cfg.distress_prior
+        b = self.primary if backend == "w2v2" else self.fallback
+        rate = (getattr(b, "meta", None) or {}).get("distress_rate_calib")
+        if target is None or rate is None or not 0.0 < rate < 1.0:
+            return p
+        p = min(max(p, 1e-4), 1 - 1e-4)
+        z = math.log(p / (1 - p)) - math.log(rate / (1 - rate)) + math.log(target / (1 - target))
+        return 1.0 / (1.0 + math.exp(-z))
 
     @staticmethod
     def baseline_feedback(state: EmoteState) -> float | None:
