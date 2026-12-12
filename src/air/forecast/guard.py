@@ -16,14 +16,24 @@ from __future__ import annotations
 import logging
 import math
 import time
+from typing import Protocol
 
 from air.contracts import EmoteState, Forecast
 
 log = logging.getLogger(__name__)
 
 
+class Forecaster(Protocol):
+    """Anything with a per-call ``reset`` and a per-tick ``update`` returning a Forecast or None."""
+
+    def reset(self) -> None: ...
+
+    def update(self, state: EmoteState | None, t: float) -> Forecast | None: ...
+
+
 class GuardedForecaster:
-    def __init__(self, inner, budget_ms: float = 50.0, max_failures: int = 3, enabled: bool = True):
+    """Wraps any forecaster so that it can only attach a forecast, never raise or alter detection."""
+    def __init__(self, inner: Forecaster, budget_ms: float = 50.0, max_failures: int = 3, enabled: bool = True):
         self.inner = inner
         self.budget_ms = budget_ms
         self.max_failures = max_failures

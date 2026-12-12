@@ -21,6 +21,7 @@ def count_nuclei(
     cfg: SpeechRateConfig,
     frame_s: float = 0.01,
 ) -> int:
+    """Count syllable nuclei: intensity peaks in speech, next to voicing, separated by a dip (de Jong & Wempe 2009)."""
     n = min(len(intensity_db), len(speech), len(voiced))
     if n < 5 or not speech[:n].any():
         return 0
@@ -52,6 +53,7 @@ def speech_rate(
     frame_s: float = 0.01,
     min_speech_s: float = 0.5,
 ) -> float | None:
+    """Syllable nuclei per second of detected speech, or None if there is too little speech."""
     speech_s = float(np.sum(speech)) * frame_s
     if speech_s < min_speech_s:
         return None

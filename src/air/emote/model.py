@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from air.contracts import AcousticIndicators, DetailedState, EmoteDetail, EmoteState, EmotionState, Observation
-from air.emote.encoder import REPO, EncoderOutput
+from air.emote.encoder import REPO, EncoderOutput, W2v2Encoder
 from air.emote.features import bz_columns, observation_vector
 
 MODELS_DIR = REPO / "models" / "emote"
@@ -130,6 +130,7 @@ class Bundle:
 
 
 def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
+    """Load a trained head bundle (``emote_w2v2`` or ``emote_egemaps``) from ``models_dir``."""
     import joblib
 
     return joblib.load(Path(models_dir) / f"emote_{backend}.joblib")
@@ -137,6 +138,7 @@ def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
 
 @dataclass
 class TrackerConfig:
+    """EMOTE serving thresholds: abstention, minimum speech, confidence factors and silence decay."""
     abstain_below: float = 0.4  # confidence under this -> state "uncertain"
     min_voiced_ratio: float = 0.15  # less speech than this in the window = no new estimate
     speech_full_at: float = 0.4  # voiced ratio at which the speech factor reaches 1
@@ -174,7 +176,7 @@ class TrackerConfig:
 class EmoteTracker:
     """Per-call EMOTE. Not thread-safe; one per worker."""
 
-    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder=None,
+    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder: W2v2Encoder | None = None,
                  cfg: TrackerConfig | None = None):
         self.primary, self.fallback, self.encoder = primary, fallback, encoder
         self.cfg = cfg or TrackerConfig()
@@ -247,7 +249,7 @@ class EmoteTracker:
             distress, state = 0.0, EmotionState.UNCERTAIN
         else:
             conf = self._conf
-            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs)}
+            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs, strict=True)}
             state_probs[EmotionState.UNCERTAIN] = 1.0 - conf
             top = STATE_ORDER[int(np.argmax(self._probs))]
             state = top if conf >= c.abstain_below else EmotionState.UNCERTAIN
@@ -274,7 +276,7 @@ class EmoteTracker:
             return None
         probs, top = {}, None
         if self._detail is not None:
-            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail)}
+            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail, strict=True)}
             top = DETAIL_ORDER[int(np.argmax(self._detail))]
         dom = None if self._dominance is None else float(np.clip(self._dominance, -1, 1))
         return EmoteDetail(dominance=dom, probs=probs, top=top,

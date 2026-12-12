@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,7 @@ from air.emote.labels import load_crema, load_ravdess
 
 
 def load_audio(path: str) -> np.ndarray:
+    """Read a clip as 16 kHz mono float32."""
     import soundfile as sf
     from scipy.signal import resample_poly
 
@@ -36,7 +38,9 @@ def load_audio(path: str) -> np.ndarray:
     return x
 
 
-def egemaps_rows(table: pd.DataFrame, log_every: int = 500, transform=None) -> pd.DataFrame:
+def egemaps_rows(table: pd.DataFrame, log_every: int = 500,
+                 transform: Callable[[np.ndarray], np.ndarray] | None = None) -> pd.DataFrame:
+    """Run every clip through the real FrontEnd and keep its window features (training/serving match)."""
     from air.audio.config import load_config
     from air.audio.frontend import FrontEnd
     from air.audio.vad import make_vad
@@ -47,7 +51,7 @@ def egemaps_rows(table: pd.DataFrame, log_every: int = 500, transform=None) -> p
     hop = int(cfg.hop_s * cfg.sample_rate)
     rows = []
     t0 = time.time()
-    for i, (clip, path) in enumerate(zip(table["clip"], table["path"])):
+    for i, (clip, path) in enumerate(zip(table["clip"], table["path"], strict=True)):
         x = load_audio(path)
         if transform is not None:
             x = transform(x)
@@ -68,7 +72,9 @@ def egemaps_rows(table: pd.DataFrame, log_every: int = 500, transform=None) -> p
     return pd.DataFrame(rows)
 
 
-def w2v2_arrays(table: pd.DataFrame, threads: int | None = None, log_every: int = 500, transform=None) -> dict:
+def w2v2_arrays(table: pd.DataFrame, threads: int | None = None, log_every: int = 500,
+                transform: Callable[[np.ndarray], np.ndarray] | None = None) -> dict:
+    """wav2vec2 A/D/V and the 1024-d embedding for every clip."""
     enc = W2v2Encoder(threads=threads)
     adv = np.full((len(table), 3), np.nan, dtype=np.float32)
     emb = np.zeros((len(table), 1024), dtype=np.float32)
@@ -85,6 +91,7 @@ def w2v2_arrays(table: pd.DataFrame, threads: int | None = None, log_every: int 
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: extract eGeMAPS and wav2vec2 features for CREMA-D and RAVDESS."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--crema", type=Path)
     ap.add_argument("--ravdess", type=Path)

@@ -46,15 +46,16 @@ CSS = """<style>
 </style>"""
 
 
-def _e(s) -> str:
+def _e(s: object) -> str:
     return html.escape("" if s is None else str(s))
 
 
-def _fmt(v, f: str = "{:.2f}") -> str:
+def _fmt(v: float | None, f: str = "{:.2f}") -> str:
     return "–" if v is None else f.format(v)
 
 
 def card(label: str, title: str, color: str, sub: str = "", dim: bool = False) -> str:
+    """HTML for one coloured status card."""
     return (f"<div class='card' style='background:{color};opacity:{0.6 if dim else 1}'>"
             f"<p class='lbl'>{_e(label)}</p><h2>{_e(title)}</h2>"
             + (f"<p class='sub'>{sub}</p>" if sub else "") + "</div>")
@@ -62,6 +63,7 @@ def card(label: str, title: str, color: str, sub: str = "", dim: bool = False) -
 
 # ------------------------------------------------------------------------------- panels
 def emote_card(r: dict | None) -> str:
+    """Card with EMOTE's current state, distress and confidence."""
     r = r or {}
     pred = r.get("pred") or "uncertain"
     sub = (f"distress <b>{_fmt(r.get('distress_prob'))}</b> · confidence <b>{_fmt(r.get('confidence'))}</b>"
@@ -84,6 +86,7 @@ def forecast_bands(r: dict | None) -> dict:
 
 
 def forecast_fig(r: dict | None) -> go.Figure:
+    """Distress now and the advisory forecast at 5, 15 and 30 s."""
     r = r or {}
     hs = [0, 5, 15, 30]
     ps = [r.get("distress_prob"), r.get("p_distress_5s"), r.get("p_distress_15s"), r.get("p_distress_30s")]
@@ -107,6 +110,7 @@ def forecast_fig(r: dict | None) -> go.Figure:
 
 
 def regime_text(r: dict | None) -> str:
+    """One line describing the forecaster's regime probabilities."""
     reg = forecast_bands(r)["regimes"]
     if not reg:
         return ""
@@ -128,12 +132,14 @@ def gate_card(r: dict | None, watchdog: dict | None = None) -> str:
 
 
 def allowed_chips(r: dict | None) -> str:
+    """Chips showing which actions the safety mask allows."""
     allowed = set(((r or {}).get("allowed") or "").split(",")) - {""}
     chips = "".join(f"<span class='{'on' if a in allowed else 'off'}'>{_e(ACTION_LABEL[a])}</span>" for a in ACTIONS)
     return f"<div class='chips'>allowed: {chips}</div>"
 
 
 def triggers_text(r: dict | None) -> str:
+    """Which safety rules fired on this tick, as readable text."""
     try:
         trig = json.loads((r or {}).get("triggers") or "{}")
     except (TypeError, ValueError):
@@ -147,6 +153,7 @@ def triggers_text(r: dict | None) -> str:
 
 
 def hamilton_card(r: dict | None) -> str:
+    """Card with the executed action (and the proposal, if the mask overrode it)."""
     r = r or {}
     ex = r.get("executed") or "continue"
     prop = r.get("proposed")
@@ -158,6 +165,7 @@ def hamilton_card(r: dict | None) -> str:
 
 
 def hamilton_text(r: dict | None) -> str:
+    """HAMILTON's explanation and suggested line for the human agent."""
     r = r or {}
     out = ""
     if r.get("explanation"):
@@ -169,6 +177,7 @@ def hamilton_text(r: dict | None) -> str:
 
 
 def scores_fig(r: dict | None) -> go.Figure:
+    """Bar chart of HAMILTON's per-action scores; disallowed actions greyed out."""
     r = r or {}
     acts = [a for a in ACTIONS if r.get(f"score_{a}") is not None]
     allowed = set((r.get("allowed") or "").split(","))
@@ -206,6 +215,7 @@ LANES = [("pred", "EMOTE state", STATE_COLOR, STATE_LABEL), ("mode", "Safety gat
 
 def call_timeline(ticks: list[dict], window_s: float | None = None, show_forecast: bool = True,
                   watchdog_ts: list[float] | None = None) -> go.Figure:
+    """Whole-call timeline: distress and forecast on top, state, mode and action lanes below."""
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.6, 0.4], vertical_spacing=0.04)
     if not ticks:
         return fig.update_layout(height=380)
@@ -238,7 +248,7 @@ def call_timeline(ticks: list[dict], window_s: float | None = None, show_forecas
         fig.add_annotation(x=ready, y=1.0, text="baseline ready", showarrow=False, xanchor="left",
                            font={"size": 11, "color": "#2e9e5b"}, row=1, col=1)
     # categorical lanes
-    for i, (key, name, colors, labels) in enumerate(LANES):
+    for i, (key, _name, colors, labels) in enumerate(LANES):
         y0, y1 = 2 - i - 0.4, 2 - i + 0.4
         for s0, s1, v in segments(rows, key):
             fig.add_shape(type="rect", x0=s0, x1=s1, y0=y0, y1=y1, line_width=0,
@@ -261,7 +271,8 @@ def call_timeline(ticks: list[dict], window_s: float | None = None, show_forecas
 
 
 def legend_html() -> str:
-    def sw(c, label):
+    """Colour legend for the timeline lanes."""
+    def sw(c: str, label: str) -> str:
         return (f"<span style='display:inline-block;width:11px;height:11px;border-radius:2px;background:{c};"
                 f"margin:0 4px 0 10px;vertical-align:middle'></span>{_e(label)}")
 

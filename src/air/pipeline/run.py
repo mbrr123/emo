@@ -22,6 +22,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -29,12 +30,17 @@ from air.pipeline.gate import HalfDuplexGate, load_turns
 from air.pipeline.pipeline import CallPipeline, Labels
 from air.pipeline.records import RecordSink, watchdog_record
 
+if TYPE_CHECKING:
+    from air.audio.ring import RingBuffer
+    from air.contracts import SafetyDecision
+
 log = logging.getLogger(__name__)
 AUDIO_EXT = {".wav", ".flac", ".ogg", ".mp3", ".m4a"}
 STATES = {"calm", "agitated", "subdued_distress"}
 
 
 def load_labels(path: str | Path) -> Labels:
+    """Read a ``<name>.labels.csv`` (``start,end,state``); unknown states are rejected."""
     rows: Labels = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
@@ -53,16 +59,18 @@ def load_labels(path: str | Path) -> Labels:
 
 
 def sidecars(audio: Path) -> tuple[Path | None, Path | None]:
+    """The optional ``.turns.csv`` and ``.labels.csv`` files next to a recording."""
     turns, labels = audio.with_suffix(".turns.csv"), audio.with_suffix(".labels.csv")
     return (turns if turns.exists() else None), (labels if labels.exists() else None)
 
 
 def iter_hops(x: np.ndarray, hop: int) -> Iterator[tuple[int, np.ndarray]]:
+    """Consecutive whole hops of ``x`` with their start sample."""
     for i in range(0, len(x) - hop + 1, hop):
         yield i, x[i : i + hop]
 
 
-def iter_ring_hops(ring, hop: int, stall_timeout_s: float = 3.0) -> Iterator[tuple[int, np.ndarray]]:
+def iter_ring_hops(ring: RingBuffer, hop: int, stall_timeout_s: float = 3.0) -> Iterator[tuple[int, np.ndarray]]:
     """Hops from a ring buffer as it fills (paced file replay or mic), with their sample positions.
 
     Ends when the source closes or stalls. If the pipeline falls a whole ring behind, it skips to the
@@ -85,6 +93,7 @@ def iter_ring_hops(ring, hop: int, stall_timeout_s: float = 3.0) -> Iterator[tup
 
 
 def summarize(ticks: list[dict], wall_s: float, call_id: str) -> dict:
+    """Per-call summary: mode shares, first de-escalation and handoff, latency and label-based errors."""
     if not ticks:
         return {"call": call_id, "ticks": 0}
     modes = [r["mode"] for r in ticks]
@@ -121,7 +130,7 @@ def summarize(ticks: list[dict], wall_s: float, call_id: str) -> dict:
     return out
 
 
-def _call_id(audio) -> str:
+def _call_id(audio: str | Path | np.ndarray) -> str:
     return Path(audio).stem if isinstance(audio, (str, Path)) else "array"
 
 
@@ -194,6 +203,7 @@ def run_file(
 
 
 def find_audio(paths: Iterable[str | Path]) -> list[Path]:
+    """Expand files and folders into a sorted list of audio files."""
     files: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir():
@@ -242,7 +252,7 @@ class LiveCall:
     127.0.0.1:<port> instead of calling the methods.
     """
 
-    def __init__(self, call_id: str = "live", out_dir: str | Path | None = "runs", device=None,
+    def __init__(self, call_id: str = "live", out_dir: str | Path | None = "runs", device: int | str | None = None,
                  holdoff_s: float = 0.3, control_port: int | None = None,
                  on_record: Callable[[dict], None] | None = None, max_seconds: float | None = None,
                  **pipeline_kw) -> None:
@@ -277,7 +287,7 @@ class LiveCall:
     def agent_end(self) -> None:
         self.pipeline.gate.agent_end()
 
-    def _on_watchdog(self, d) -> None:
+    def _on_watchdog(self, d: SafetyDecision) -> None:
         # Only log what the pipeline could not: a mode change while it produced no tick for > 1.5 s.
         if time.monotonic() - self._last_rec_wall > 1.5 and d.mode.value != self._last_mode:
             self._last_mode = d.mode.value
@@ -358,6 +368,7 @@ class LiveCall:
 
 def run_mic(call_id: str = "live", out_dir: str | Path | None = "runs", seconds: float | None = None,
             **kw) -> dict:
+    """Run a live microphone call until Ctrl+C or ``seconds``; returns the call summary."""
     t0 = time.perf_counter()
     live = LiveCall(call_id, out_dir, max_seconds=seconds, **kw)
     with live:

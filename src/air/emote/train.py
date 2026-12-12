@@ -31,6 +31,7 @@ EARLY_CALL_FRACTION = 0.15  # training rows with baseline features blanked, as b
 
 # ---------------------------------------------------------------------------- data
 def load_corpus(data: Path, name: str) -> pd.DataFrame:
+    """Join labels, eGeMAPS rows and wav2vec2 arrays for one corpus."""
     lab = pd.read_csv(data / f"{name}_labels.csv")
     eg = pd.read_parquet(data / f"{name}_egemaps.parquet")
     # the front end's own __bz (from a 3 s clip, so mostly empty) is replaced by add_bz below
@@ -43,7 +44,7 @@ def load_corpus(data: Path, name: str) -> pd.DataFrame:
     df.attrs["emb"] = w["emb"][idx]
     df["corpus"] = name
     if "detail" not in df.columns:  # label tables written before the detail head existed
-        df["detail"] = [map_detail(e, bool(h)) for e, h in zip(df.emotion, df.high)]
+        df["detail"] = [map_detail(e, bool(h)) for e, h in zip(df.emotion, df.high, strict=True)]
     return df
 
 
@@ -54,6 +55,7 @@ def mark_speech(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 
 
 def add_bz(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """Offline baseline z-scores from each actor's neutral clips, with the live formula."""
     ref = df["emotion"] == "neutral"
     bz = offline_baseline_z(df, cols, reference=ref)
     spk, refm = df.speaker.to_numpy(), ref.to_numpy()
@@ -67,6 +69,7 @@ def add_bz(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 
 # ---------------------------------------------------------------------------- metrics
 def ccc(y: np.ndarray, p: np.ndarray) -> float:
+    """Lin's concordance correlation coefficient."""
     m = np.isfinite(y) & np.isfinite(p)
     y, p = y[m], p[m]
     vy, vp = y.var(), p.var()
@@ -75,6 +78,7 @@ def ccc(y: np.ndarray, p: np.ndarray) -> float:
 
 
 def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
+    """Expected calibration error over equal-width bins."""
     edges = np.linspace(0, 1, bins + 1)
     idx = np.clip(np.digitize(p, edges) - 1, 0, bins - 1)
     return float(sum(abs(y[idx == b].mean() - p[idx == b].mean()) * (idx == b).mean()
@@ -82,6 +86,7 @@ def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
 
 
 def speaker_bootstrap_auc(y, p, speakers, n: int = 1000, seed: int = SEED) -> tuple[float, float]:
+    """95% AUROC interval from resampling whole speakers."""
     from sklearn.metrics import roc_auc_score
 
     rng = np.random.default_rng(seed)
@@ -96,6 +101,7 @@ def speaker_bootstrap_auc(y, p, speakers, n: int = 1000, seed: int = SEED) -> tu
 
 
 def evaluate(bundle: Bundle, df: pd.DataFrame, X: np.ndarray) -> dict:
+    """Clip-level metrics for one bundle on one corpus."""
     from sklearn.metrics import balanced_accuracy_score, brier_score_loss, confusion_matrix, f1_score, roc_auc_score
 
     res: dict = {"n_clips_total": len(df)}
@@ -196,6 +202,7 @@ def _temperature(p: np.ndarray, y: np.ndarray) -> float:
 
 def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
                cal: pd.DataFrame, use_eg: bool = True, use_delta: bool = False) -> tuple[Bundle, callable]:
+    """Fit LightGBM heads on the train split and calibrate on the calibration split."""
     from sklearn.decomposition import PCA
     from sklearn.isotonic import IsotonicRegression
 
@@ -340,6 +347,7 @@ def fit_blend(shell: Bundle, tr: pd.DataFrame, cal: pd.DataFrame, Xcal: np.ndarr
 
 
 def raw_w2v2_ccc(df: pd.DataFrame, rescale=None) -> dict:
+    """CCC of the pretrained model's own arousal/valence against the circumplex targets."""
     (sa, ia), (sv, iv) = rescale or ((1.0, 0.0), (1.0, 0.0))
     a = np.clip(sa * df.w2v2_arousal.to_numpy() + ia, -1, 1)
     v = np.clip(sv * df.w2v2_valence.to_numpy() + iv, -1, 1)
@@ -359,6 +367,7 @@ SHIPPED = {"w2v2": "w2v2+egemaps+bz+w2v2delta", "egemaps": "egemaps+bz"}
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: train both bundles, evaluate and write ``eval/emote_report.json``."""
     import joblib
 
     ap = argparse.ArgumentParser()

@@ -23,11 +23,16 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
 
 class HalfDuplexGate:
+    """Replaces mic audio with comfort noise while the assistant speaks (plus a short hold-off).
+
+    The VAD hears a pause, so the baseline stays frozen and EMOTE holds its last estimate.
+    """
     def __init__(
         self,
         sample_rate: int = 16_000,
@@ -121,7 +126,7 @@ class HalfDuplexGate:
         return out, float(m.mean())
 
 
-def load_turns(path) -> list[tuple[float, float]]:
+def load_turns(path: str | Path) -> list[tuple[float, float]]:
     """Agent turns from a CSV with ``start,end`` columns in call seconds (header optional)."""
     rows: list[tuple[float, float]] = []
     with open(path, encoding="utf-8") as fh:

@@ -30,14 +30,26 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from air.contracts import EmoteState
 from air.pipeline.gate import HalfDuplexGate
 from air.pipeline.records import build_record
+
+if TYPE_CHECKING:
+    from air.audio import FrontEnd
+    from air.audio.config import FrontEndConfig
+    from air.emote.model import EmoteTracker
+    from air.forecast import GuardedForecaster
+    from air.hamilton import Hamilton
+    from air.hamilton.config import HamiltonConfig
+    from air.hamilton.explain import Explanation
+    from air.safety import SafetyController
+    from air.safety.config import SafetyConfig
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +61,8 @@ DEFAULT_SCRIPT: tuple[tuple[float, str], ...] = (
 )
 
 
-def scripted_step(t: float, script=DEFAULT_SCRIPT) -> str:
+def scripted_step(t: float, script: Sequence[tuple[float, str]] = DEFAULT_SCRIPT) -> str:
+    """Collection script step at call time ``t`` (stand-in for the real dialogue manager)."""
     return next(s for end, s in script if t < end)
 
 
@@ -57,6 +70,7 @@ Labels = list[tuple[float, float, str]]
 
 
 def label_at(labels: Labels | None, t: float) -> str | None:
+    """Ground-truth state label covering time ``t``, if labels were supplied."""
     if not labels:
         return None
     for a, b, s in labels:
@@ -74,11 +88,11 @@ class CallPipeline:
     def __init__(
         self,
         call_id: str,
-        frontend,
-        tracker,
-        controller,
-        hamilton,
-        forecaster=None,
+        frontend: FrontEnd,
+        tracker: EmoteTracker,
+        controller: SafetyController,
+        hamilton: Hamilton,
+        forecaster: GuardedForecaster | None = None,
         gate: HalfDuplexGate | None = None,
         clock: Callable[[], float] | None = None,
         script_step: Callable[[float], str | None] | None = scripted_step,
@@ -106,7 +120,7 @@ class CallPipeline:
         cls,
         call_id: str,
         *,
-        tracker=None,
+        tracker: EmoteTracker | None = None,
         models_dir: str | Path | None = None,
         use_w2v2: bool = True,
         forecast: bool = True,
@@ -116,11 +130,11 @@ class CallPipeline:
         holdoff_s: float = 0.3,
         labels: Labels | None = None,
         script_step: Callable[[float], str | None] | None = scripted_step,
-        audio_cfg=None,
-        safety_cfg=None,
-        hamilton_cfg=None,
-        frontend=None,
-        on_explanation=None,
+        audio_cfg: FrontEndConfig | None = None,
+        safety_cfg: SafetyConfig | None = None,
+        hamilton_cfg: HamiltonConfig | None = None,
+        frontend: FrontEnd | None = None,
+        on_explanation: Callable[[Explanation], None] | None = None,
     ) -> CallPipeline:
         from air.audio import FrontEnd, load_config
         from air.hamilton import Hamilton

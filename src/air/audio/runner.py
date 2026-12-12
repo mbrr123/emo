@@ -8,8 +8,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 import numpy as np
 
@@ -49,6 +49,7 @@ def run_file(
     cfg: FrontEndConfig | None = None,
     frontend: FrontEnd | None = None,
 ) -> Iterator[Observation]:
+    """Yield one Observation per hop for a recording, optionally paced at real time."""
     cfg = cfg or load_config()
     fe = frontend or FrontEnd(call_id, cfg)
     ring = RingBuffer(int(cfg.ring_buffer_s * cfg.sample_rate))
@@ -72,6 +73,7 @@ def run_mic(
     device: int | str | None = None,
     frontend: FrontEnd | None = None,
 ) -> Iterator[Observation]:
+    """Yield one Observation per hop from the live microphone."""
     cfg = cfg or load_config()
     fe = frontend or FrontEnd(call_id, cfg)
     ring = RingBuffer(int(cfg.ring_buffer_s * cfg.sample_rate))
