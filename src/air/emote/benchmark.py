@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from air.emote.extract import egemaps_rows, w2v2_arrays
-from air.emote.labels import load_crema, load_ravdess
+from air.emote.labels import load_crema, load_meld, load_ravdess
 
 
 def telephone(x: np.ndarray, sr: int = 16_000) -> np.ndarray:
@@ -35,7 +35,17 @@ def telephone(x: np.ndarray, sr: int = 16_000) -> np.ndarray:
     return resample_poly(y, 2, 1).astype(np.float32)
 
 
-CHANNELS = {"telephone": telephone}
+def clean(x: np.ndarray, sr: int = 16_000, max_s: float = 8.0) -> np.ndarray:
+    """As recorded, but at most the middle ``max_s`` seconds (some MELD utterances run 30 s+; the live
+    system never sees more than a 5 s window, and long inputs blow up the encoder's memory)."""
+    n = int(max_s * sr)
+    if len(x) <= n:
+        return x
+    start = (len(x) - n) // 2
+    return x[start : start + n]
+
+
+CHANNELS = {"telephone": telephone, "clean": clean}
 
 
 def extract(tables: dict[str, pd.DataFrame], out: Path, channel) -> None:
@@ -53,8 +63,14 @@ def evaluate_bundles(data: Path, models: Path) -> dict:
     from air.emote.train import ADV, ADV_DELTA, add_bz, evaluate, load_corpus, mark_speech
 
     res = {}
-    for name in ("crema", "ravdess"):
+    for name in [n for n in ("crema", "ravdess", "meld") if (data / f"{n}_labels.csv").exists()]:
         df = load_corpus(data, name)
+        from air import holdout
+
+        keep = (~df.speaker.isin(holdout.speakers())).to_numpy()
+        attrs = {k: v[keep] for k, v in df.attrs.items()}
+        df = df[keep].copy()
+        df.attrs = attrs
         for ship in ("w2v2", "egemaps"):
             b = joblib.load(models / f"emote_{ship}.joblib")
             cols = b.eg_cols
@@ -81,9 +97,34 @@ def render(rep: dict, clean: dict, channel: str) -> str:
          "|---|" + "---|" * len(KEYS)]
     for k, r in rep.items():
         ship, corpus = k.split("/")
-        c = clean["variants"][SHIPPED[ship]][corpus]
-        L.append(f"| {k} | " + " | ".join(f"{c[m]:.3f} → {r[m]:.3f}" for m, _ in KEYS) + " |")
+        if k.startswith("_"):
+            continue
+        c = clean["variants"][SHIPPED[ship]].get(corpus)
+        if c is None or channel == "clean":  # no clean reference (e.g. MELD): values only
+            L.append(f"| {k} | " + " | ".join(f"{r[m]:.3f}" for m, _ in KEYS) + " |")
+        else:
+            L.append(f"| {k} | " + " | ".join(f"{c[m]:.3f} → {r[m]:.3f}" for m, _ in KEYS) + " |")
+    zs = rep.get("_pretrained_zero_shot")
+    if zs:
+        L += ["", "Pretrained wav2vec2 alone on the same clips (no heads): "
+              + "; ".join(f"{k} distress AUROC {v:.3f}" for k, v in zs.items())]
     return "\n".join(L) + "\n"
+
+
+def zero_shot(data: Path, coef: list[float]) -> dict:
+    """AUROC of the raw pretrained outputs (and of the CREMA-fitted A/D/V logistic direction) per corpus."""
+    from sklearn.metrics import roc_auc_score
+
+    from air.emote.train import ADV, load_corpus
+
+    out = {}
+    for name in [n for n in ("crema", "ravdess", "meld") if (data / f"{n}_labels.csv").exists()]:
+        d = load_corpus(data, name)
+        m = d[list(ADV)].notna().all(axis=1) & d.state.notna()
+        y, a = d.distress[m].to_numpy(), d.loc[m, list(ADV)].to_numpy(float)
+        out[f"{name} -valence"] = float(roc_auc_score(y, -a[:, 2]))
+        out[f"{name} A/D/V logistic"] = float(roc_auc_score(y, a @ np.asarray(coef)))
+    return out
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -94,17 +135,26 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--report", type=Path, default=Path("eval/emote_report.json"))
     ap.add_argument("--models", type=Path, default=Path("models/emote"))
     ap.add_argument("--skip-extract", action="store_true")
+    ap.add_argument("--meld", type=Path, default=None, help="data/raw/meld: add MELD test (real TV dialogue)")
     a = ap.parse_args(argv)
     clean = json.loads(a.report.read_text())
     data = Path(f"data/interim/emote_{a.channel}")
     if not a.skip_extract:
         crema = load_crema(a.crema)
         crema = crema[crema.speaker.isin(clean["split"]["test_speaker_ids"])]
-        extract({"crema": crema, "ravdess": load_ravdess(a.ravdess)}, data, CHANNELS[a.channel])
+        tables = {"crema": crema, "ravdess": load_ravdess(a.ravdess)} if a.channel != "clean" else {}
+        if a.meld is not None:
+            tables["meld"] = load_meld(a.meld)
+        extract(tables, data, CHANNELS[a.channel])
     rep = evaluate_bundles(data, a.models)
+    coef = clean.get("pretrained_zero_shot", {}).get("adv_logistic_coef")
+    if coef:
+        rep["_pretrained_zero_shot"] = zero_shot(data, coef)
     Path("eval").mkdir(exist_ok=True)
     Path(f"eval/emote_benchmark_{a.channel}.json").write_text(json.dumps(rep, indent=2, default=float))
     md = render(rep, clean, a.channel)
+    if a.channel == "clean":
+        md = md.replace("passed through a simulated channel", "as recorded (MELD: real TV dialogue)")
     Path(f"eval/emote_benchmark_{a.channel}.md").write_text(md)
     print(md)
 

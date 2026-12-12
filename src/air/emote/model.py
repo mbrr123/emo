@@ -156,6 +156,8 @@ class TrackerConfig:
     # Minimum speech in the window (seconds) before the first estimate of a call. A window with a
     # fraction of a second of speech after silence gave distress 1.0 on the first tick.
     first_estimate_min_speech_s: float = 1.5
+    # Baseline freeze signal = max(distress_prob, state head's agitated + subdued share).
+    feedback_uses_state_head: bool = True
 
 
 class EmoteTracker:
@@ -279,8 +281,7 @@ class EmoteTracker:
         z = math.log(p / (1 - p)) - math.log(rate / (1 - rate)) + math.log(target / (1 - target))
         return 1.0 / (1.0 + math.exp(-z))
 
-    @staticmethod
-    def baseline_feedback(state: EmoteState) -> float | None:
+    def baseline_feedback(self, state: EmoteState) -> float | None:
         """What to pass to ``FrontEnd.set_distress_feedback`` after this tick.
 
         Nothing until the caller's baseline is ready: an early false alarm would otherwise freeze the
@@ -289,7 +290,15 @@ class EmoteTracker:
         """
         if not state.baseline_ready or state.state == EmotionState.UNCERTAIN:
             return None
-        return state.distress_prob
+        # Freeze on suspicion from either head: the calibrated distress probability, or the state
+        # head's share for agitated + subdued distress. After the prior shift the distress head alone
+        # sat below the 0.5 freeze line on much acted distress, and that audio went into the baseline.
+        if not self.cfg.feedback_uses_state_head:
+            return state.distress_prob
+        p = state.state_probs
+        known = sum(v for k, v in p.items() if k != EmotionState.UNCERTAIN)
+        p_state = (p.get(EmotionState.AGITATED, 0.0) + p.get(EmotionState.SUBDUED_DISTRESS, 0.0)) / known if known > 0 else 0.0
+        return max(state.distress_prob, float(p_state))
 
     def _infer(self, obs: Observation, audio: np.ndarray | None) -> tuple[dict, str]:
         enc_out: EncoderOutput | None = None

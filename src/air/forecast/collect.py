@@ -49,7 +49,7 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
 
     tracker = EmoteTracker.load(use_w2v2=use_w2v2, cfg=TrackerConfig(
         baseline_inputs_when_ready_only=not legacy, distress_prior=None if legacy else 0.5,
-        first_estimate_min_speech_s=0.0 if legacy else 1.5))
+        first_estimate_min_speech_s=0.0 if legacy else 1.5, feedback_uses_state_head=not legacy))
     cfg = load_config(**(LEGACY_BASELINE if legacy else {}))
     fe = FrontEnd("x", cfg)
     hop = int(cfg.hop_s * cfg.sample_rate)

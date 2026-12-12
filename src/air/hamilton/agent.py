@@ -83,7 +83,9 @@ class Hamilton:
         proposed: Action | None = None
         try:
             since = None if self._last_deescalation_t is None else max(0.0, t - self._last_deescalation_t)
-            if state is not None and state.seq != self._last_seq:  # one history point per EMOTE update
+            # one history point per EMOTE update; skip the placeholder EMOTE sends before it has heard
+            # any speech (confidence 0), which would read as a jump from 0 to the first estimate
+            if state is not None and state.seq != self._last_seq and state.confidence > 0:
                 self._history.append((float(state.t), float(state.distress_prob)))
                 self._last_seq = state.seq
             feats = extract_features(state, since, script_step, self.cfg, self._history)
@@ -95,7 +97,11 @@ class Hamilton:
         executed = enforce(decision.mask, proposed)
 
         mode_changed = decision.mode is not self._last_mode
-        if decision.mode is Mode.DEESCALATE and mode_changed or executed is Action.SLOW_DOWN:
+        # Recency marks the START of a de-escalation (mode entered, or the assistant switching to
+        # slowing down). Re-stamping it on every tick HAMILTON keeps choosing SLOW_DOWN made
+        # recency stick at 1 and locked the ranker into slowing down for the rest of the call.
+        started_slow = executed is Action.SLOW_DOWN and self._last_executed is not Action.SLOW_DOWN
+        if decision.mode is Mode.DEESCALATE and mode_changed or started_slow:
             self._last_deescalation_t = t
         explanation = self.explainer.latest
         if mode_changed:

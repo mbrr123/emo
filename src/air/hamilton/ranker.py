@@ -9,7 +9,8 @@ with weights from config/hamilton.yaml. Typical cost is a few microseconds. Feat
   ``sustained``, the share of that window with distress at or above ``sustained_at``; plus
   ``recency`` of the last de-escalation;
 - confidence: ``uncertainty`` = how far min(EMOTE confidence, audio reliability) is below
-  ``confident_at``, scaled to 0..1 (0 for a confident reading). An unsure reading pushes
+  ``confident_at``, scaled to 0..1 (0 for a confident reading, and 0 before the caller's baseline
+  is ready, matching the controller's low-confidence rule). An unsure reading pushes
   away from both "continue" and "offer restructuring" (a financial offer on a guess) toward slowing
   down or a human.
 """
@@ -99,7 +100,10 @@ def extract_features(
         p15 = state.forecast.p_distress_15s if state.forecast is not None else None
         rise = _unit(p15, 0.0, 1.0, distress) - distress
         conf = min(_unit(state.confidence, 0.0, 1.0, 0.0), _unit(state.audio_reliability, 0.0, 1.0, 0.0))
-        uncertainty = max(0.0, cfg.confident_at - conf) / cfg.confident_at
+        # Like the controller's low-confidence rule, only once the caller's baseline is ready: before
+        # that EMOTE's confidence is low by construction (x0.85), and counting it pushed calm
+        # openings into slowing down or handing off.
+        uncertainty = max(0.0, cfg.confident_at - conf) / cfg.confident_at if state.baseline_ready else 0.0
         trend, sustained = temporal_context(history, state.t, cfg)
     if seconds_since_deescalation is None:
         recency = 0.0

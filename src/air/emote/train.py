@@ -341,6 +341,16 @@ def main(argv: list[str] | None = None) -> None:
     crema, rav = add_bz(crema, eg_cols), add_bz(rav, eg_cols)
     crema, rav = mark_speech(crema, eg_cols), mark_speech(rav, eg_cols)
     split = speaker_split(crema.speaker, seed=SEED)
+    # Locked demo/final-test actors (config/demo_holdout.yaml) leave the training pool. The split is
+    # drawn first so the calibration and test actors stay exactly as before.
+    from air import holdout
+
+    split = type(split)(train=split.train & ~crema.speaker.isin(holdout.speakers()).to_numpy(),
+                        calib=split.calib, test=split.test)
+    keep = (~rav.speaker.isin(holdout.speakers())).to_numpy()
+    attrs = {k: v[keep] for k, v in rav.attrs.items()}
+    rav = rav[keep].copy()
+    rav.attrs = attrs
 
     def part(mask):
         d = crema[mask].copy()
@@ -348,6 +358,8 @@ def main(argv: list[str] | None = None) -> None:
         return d
 
     tr, cal, te = part(split.train), part(split.calib), part(split.test)
+    holdout.assert_clean(tr.speaker.unique())
+    holdout.assert_clean(cal.speaker.unique())
     report: dict = {
         "split": {"train_speakers": int(tr.speaker.nunique()), "calib_speakers": int(cal.speaker.nunique()),
                   "test_speakers": int(te.speaker.nunique()), "test_speaker_ids": sorted(te.speaker.unique())},
