@@ -291,6 +291,7 @@ class HamiltonAgent:
         self.status = AgentStatus("idle" if backend is not None else "disabled")
         self._worker = _Worker("hamilton-agent")
         self._cancel = threading.Event()
+        self._cancel_reason = "cancelled"
         self.runs = 0
 
     def cancel(self, why: str, t: float) -> None:
@@ -299,6 +300,7 @@ class HamiltonAgent:
         stale on arrival)."""
         self._worker.drop_queued()
         if self._worker.busy:
+            self._cancel_reason = why
             self._cancel.set()
             self.trace.emit(t, "HAMILTON", self.NAME, "signal", f"cancel: {why}")
 
@@ -375,7 +377,7 @@ class HamiltonAgent:
                 # plain text without tool calls: force the structured answer next round
                 messages.append({"role": "user", "content": "Reply now with the JSON only."})
         except Cancelled:
-            self._finish(snap, "cancelled", "call handed off", t0)
+            self._finish(snap, "cancelled", self._cancel_reason, t0)
             return
         except TimeoutError:
             self._finish(snap, "timeout", f"no answer within {self.cfg.timeout_s:.0f} s", t0)

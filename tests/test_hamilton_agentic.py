@@ -378,6 +378,7 @@ def test_busy_agent_restarts_on_fresh_facts():
     time.sleep(0.1)
     h.step(dec(Mode.NORMAL, 3.0), es(3, 0.3, EmotionState.CALM))  # mode change while busy: cancel
     assert h.agent.wait_idle(3) and h.agent.status.status == "cancelled"
+    assert "mode changed to normal" in h.agent.status.detail
     h.step(dec(Mode.NORMAL, 9.0), es(9, 0.3, EmotionState.CALM))  # free again: fresh snapshot
     assert h.agent.wait_idle(3)
     assert rec.snap_times == [2.0, 9.0]

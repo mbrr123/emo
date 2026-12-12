@@ -369,7 +369,7 @@ AGENT_STATUS_TEXT = {
     "timeout": "timed out: ranker and template in charge",
     "error": "LLM unavailable: ranker and template in charge",
     "rejected": "reply rejected by the checks: ranker and template in charge",
-    "cancelled": "stopped: the call handed off",
+    "cancelled": "stopped early (mode changed or handed off)",
     "disabled": "LLM off (start with the Qwen3 agents box ticked)",
 }
 
