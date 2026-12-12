@@ -34,7 +34,7 @@ LEGACY_BASELINE = {"baseline": {"commit_delay_ticks": 0, "distress_release_ticks
 
 
 def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, speech_clips: set[str],
-        use_w2v2: bool = True, legacy: bool = False):
+        use_w2v2: bool = True, legacy: bool = False, prior: float = 0.5):
     """``legacy`` = the pre-2026-12-12 behaviour (no baseline contamination guards, baseline inputs
     used as soon as provisional, no distress prior shift, first estimate on any speech), for
     before/after comparisons."""
@@ -48,7 +48,7 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
     from air.emote.model import TrackerConfig
 
     tracker = EmoteTracker.load(use_w2v2=use_w2v2, cfg=TrackerConfig(
-        baseline_inputs_when_ready_only=not legacy, distress_prior=None if legacy else 0.5,
+        baseline_inputs_when_ready_only=not legacy, distress_prior=None if legacy else prior,
         first_estimate_min_speech_s=0.0 if legacy else 1.5, feedback_uses_state_head=not legacy))
     cfg = load_config(**(LEGACY_BASELINE if legacy else {}))
     fe = FrontEnd("x", cfg)
@@ -110,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--legacy", action="store_true", help="old baseline + early baseline inputs, for A/B")
+    ap.add_argument("--prior", type=float, default=0.5, help="EmoteTracker distress_prior")
     a = ap.parse_args(argv)
     if a.split == "test":
         speakers = json.loads(a.report.read_text())["split"]["test_speaker_ids"]
@@ -118,7 +119,7 @@ def main(argv: list[str] | None = None) -> None:
     eg = pd.read_parquet(a.data / "crema_egemaps.parquet")
     speech = set(eg["clip"][eg.filter(like="__mean").notna().any(axis=1)])
     ticks, spans = run(a.crema, speakers, a.calls, a.blocks, a.seed + (a.split == "test"), speech,
-                        legacy=a.legacy)
+                        legacy=a.legacy, prior=a.prior)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     ticks.to_parquet(a.out)
     a.out.with_suffix(".spans.json").write_text(json.dumps(spans))

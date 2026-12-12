@@ -59,6 +59,9 @@ class Bundle:
     # Richer internal head over DETAIL_STATES (calm, stressed, angry, distressed, resigned).
     detail_model: object | None = None
     detail_temperature: float = 1.0
+    # Optional blend of the heads' distress with a pretrained-only (A/D/V logistic) score, see
+    # air.emote.train.fit_blend. Keys: w, coef, z_mu, z_sd, l_sd, platt=(slope, intercept).
+    blend: dict | None = None
 
     # ------------------------------------------------------------------ inputs
     @property
@@ -102,6 +105,12 @@ class Bundle:
         p /= p.sum(axis=1, keepdims=True)
         raw = self.distress_model.predict_proba(X)[:, 1]
         distress = np.clip(self.distress_calibrator.predict(raw), 0.0, 1.0)
+        bl = getattr(self, "blend", None)
+        if bl and adv is not None:
+            pc = np.clip(distress, 1e-4, 1 - 1e-4)
+            sc = (1 - bl["w"]) * np.log(pc / (1 - pc)) / bl["l_sd"] + bl["w"] * (adv @ np.asarray(bl["coef"]) - bl["z_mu"]) / bl["z_sd"]
+            blended = 1.0 / (1.0 + np.exp(-(bl["platt"][0] * sc + bl["platt"][1])))
+            distress = np.where(np.isfinite(blended), blended, distress)
         p_correct = np.clip(self.confidence_calibrator.predict(p.max(axis=1)), 0.0, 1.0)
         if self.backend == "w2v2":
             (sa, ia), (sv, iv) = self.av_linear
