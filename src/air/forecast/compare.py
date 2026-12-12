@@ -196,6 +196,10 @@ def main(argv: list[str] | None = None) -> None:
 def render(rep: dict) -> str:
     """eval/forecast_report.md from the JSON report."""
     L = ["# Forecaster as a fallback: with/without comparison", "",
+         "**Data provenance.** Stitched acted clips (CREMA-D). A stress test of the forecaster and control loop: "
+         "the block order is chosen by us, so these calls are not ground truth for real state transitions, and "
+         "nothing here is real-world validation. Decision quality is reported separately in "
+         "`decision_report.md`.", "",
          f"{rep['n_calls']} held-out stitched calls ({rep['n_ticks']} ticks) from CREMA-D test actors, never used to "
          "train EMOTE or fit the forecaster. EMOTE's recorded output is replayed through the safety controller.", "",
          f"- Observation model: {rep['params']['source_emissions']}.",

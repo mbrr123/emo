@@ -29,7 +29,11 @@ def _ci(r, k):
 
 def render(rep: dict) -> str:
     sp = rep["split"]
-    out = ["# EMOTE evaluation", ""]
+    out = ["# EMOTE evaluation", "",
+           "**Data provenance.** Every number below is on acted speech (CREMA-D, RAVDESS) and, in the streaming "
+           "section, on stitched acted clips. Acted and synthetic data are test evidence only and are not "
+           "real-world validation; stitched calls are a stress test, not ground truth for state transitions. "
+           "Domain accuracy on real collection calls is unmeasured.", ""]
     out += [
         (f"CREMA-D split by actor: {sp['train_speakers']} train, {sp['calib_speakers']} calibration, "
         f"{sp['test_speakers']} test. RAVDESS (24 actors) is never trained on. "
@@ -85,6 +89,38 @@ def render(rep: dict) -> str:
     out.append(f"| eGeMAPS LightGBM regressors (fallback) | {eg['crema_test']['ccc_arousal']:.2f} | "
                f"{eg['crema_test']['ccc_valence']:.2f} | {eg['ravdess']['ccc_arousal']:.2f} | "
                f"{eg['ravdess']['ccc_valence']:.2f} |")
+    zs = rep.get("pretrained_zero_shot")
+    if zs:
+        out += ["", "## Pretrained model benchmark (kept, domain accuracy unproven)", "",
+                ("How much comes from the pretrained wav2vec2 alone. `-valence` and `arousal` use the network's "
+                 "raw output as the distress score with no fitting; `A/D/V logistic` is a 3-weight logistic "
+                 "regression on its outputs (CREMA-D train). Compare with the trained heads above. All acted "
+                 "speech: how it transfers to real phone calls is not measured yet."), "",
+                "| Score | CREMA-D test distress AUROC | CREMA-D quiet-distress AUROC | RAVDESS distress AUROC | RAVDESS quiet-distress AUROC |",
+                "|---|---|---|---|---|"]
+        label = {"neg_valence": "Pretrained −valence (zero-shot)", "arousal": "Pretrained arousal (zero-shot)",
+                 "adv_logistic": "Pretrained A/D/V + logistic"}
+        for k, lab in label.items():
+            c_, r_ = zs["crema_test"][k], zs["ravdess"][k]
+            out.append(f"| {lab} | {c_['distress_auroc']:.3f} | {c_['quiet_distress_auroc']:.3f} | "
+                       f"{r_['distress_auroc']:.3f} | {r_['quiet_distress_auroc']:.3f} |")
+        v = rep["variants"]["w2v2+egemaps+bz+w2v2delta"]
+        c_, r_ = v["crema_test"], v["ravdess"]
+        out.append(f"| Shipped heads (wav2vec2 + eGeMAPS + baseline) | {c_['distress_auroc']:.3f} | "
+                   f"{c_['quiet_distress_auroc']:.3f} | {r_['distress_auroc']:.3f} | {r_['quiet_distress_auroc']:.3f} |")
+    if "detail_macro_f1" in prim["crema_test"]:
+        out += ["", "## Richer internal estimates (detailed states)", "",
+                ("Behind the four public states EMOTE keeps a five-way estimate (calm, stressed, angry, "
+                 "distressed, resigned) in `EmoteState.detail`. It is for display and audit; the safety "
+                 "controller never reads it. Evasive and cooperative are not estimated: the voice alone cannot "
+                 "establish them. Labels are acted proxies (see `air/emote/labels.py`)."), "",
+                "| Corpus | Macro-F1 | Balanced acc. | Recall calm | stressed | angry | distressed | resigned | Nests in coarse state |",
+                "|---|---|---|---|---|---|---|---|---|"]
+        for corpus, r in prim.items():
+            rc = r["detail_recall"]
+            out.append(f"| {corpus} | {r['detail_macro_f1']:.3f} | {r['detail_balanced_acc']:.3f} | "
+                       + " | ".join(_f(rc[k], 2) for k in ("calm", "stressed", "angry", "distressed", "resigned"))
+                       + f" | {r['detail_nests_in_state']:.1%} |")
     sc = rep.get("stitched_calls")
     if sc:
         out += ["", "## Streaming: stitched calls through the live path", "",
