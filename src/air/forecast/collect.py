@@ -34,7 +34,7 @@ LEGACY_BASELINE = {"baseline": {"commit_delay_ticks": 0, "distress_release_ticks
 
 
 def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, speech_clips: set[str],
-        use_w2v2: bool = True, legacy: bool = False, prior: float = 0.5):
+        use_w2v2: bool = True, legacy: bool = False, prior: float = 0.25):
     """``legacy`` = the pre-2026-12-12 behaviour (no baseline contamination guards, baseline inputs
     used as soon as provisional, no distress prior shift, first estimate on any speech), for
     before/after comparisons."""
@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--legacy", action="store_true", help="old baseline + early baseline inputs, for A/B")
-    ap.add_argument("--prior", type=float, default=0.5, help="EmoteTracker distress_prior")
+    ap.add_argument("--prior", type=float, default=0.25, help="EmoteTracker distress_prior")
     a = ap.parse_args(argv)
     if a.split == "test":
         speakers = json.loads(a.report.read_text())["split"]["test_speaker_ids"]
