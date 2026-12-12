@@ -94,7 +94,7 @@ def replay(ticks: pd.DataFrame, condition: str, hcfg, scfg) -> pd.DataFrame:
             ctl.observe(s, float(r.t))
             d = ctl.tick(float(r.t))
             out = ham.step(d, s, script_step(float(r.t)))
-            rows.append({"call": call, "t": float(r.t), "true": r.state_now, "mode": d.mode.value,
+            rows.append({"call": call, "speaker": getattr(r, "speaker", call), "t": float(r.t), "true": r.state_now, "mode": d.mode.value,
                          "proposed": None if out.proposed is None else out.proposed.value,
                          "executed": out.executed.value, "distress_prob": s.distress_prob,
                          "confidence": s.confidence})
@@ -146,12 +146,34 @@ def metrics(r: pd.DataFrame) -> dict:
     return out
 
 
-def run(ticks: pd.DataFrame) -> dict:
+CI_KEYS = ("pressure_on_distress", "intervention_on_calm", "calm_intro_continue_share", "calls_with_handoff",
+           "median_s_to_protect")
+
+
+def speaker_ci(r: pd.DataFrame, n: int = 200, seed: int = 0) -> dict[str, tuple[float, float]]:
+    """95% intervals from resampling whole speakers (calls of one actor are not independent)."""
+    rng = np.random.default_rng(seed)
+    spk = r.speaker.unique()
+    by = {s: r[r.speaker == s] for s in spk}
+    vals: dict[str, list[float]] = {k: [] for k in CI_KEYS}
+    for _ in range(n):
+        parts = [by[s].assign(call=by[s].call + f"#{i}") for i, s in enumerate(rng.choice(spk, len(spk)))]
+        m = metrics(pd.concat(parts, ignore_index=True))
+        for k in CI_KEYS:
+            if m.get(k) is not None:
+                vals[k].append(m[k])
+    return {k: (float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))) for k, v in vals.items() if v}
+
+
+def run(ticks: pd.DataFrame, ci: bool = True) -> dict:
     hcfg, scfg = load_hamilton(), load_safety()
-    rep: dict = {"provenance": PROVENANCE, "results": {}}
+    rep: dict = {"provenance": PROVENANCE, "results": {}, "ci95": {}}
     for cond in ("oracle", "emote"):
         for name, cfg in (("ranker_v1", ranker_v1(hcfg)), ("ranker_v2", hcfg)):
-            rep["results"][f"{cond}/{name}"] = metrics(replay(ticks, cond, cfg, scfg))
+            r = replay(ticks, cond, cfg, scfg)
+            rep["results"][f"{cond}/{name}"] = metrics(r)
+            if ci:
+                rep["ci95"][f"{cond}/{name}"] = speaker_ci(r)
     return rep
 
 
@@ -172,17 +194,26 @@ def render(rep: dict) -> str:
              "over 5 s after each change, confidence 0.9), "
              "so it measures the decision policy alone. `emote` feeds EMOTE's real recorded output on the same "
              "calls; the gap is the cost of imperfect perception. `ranker_v1` has the temporal-context and "
-             "confidence inputs switched off; `ranker_v2` is the shipped ranker.", "",
+             "confidence inputs switched off; `ranker_v2` is the shipped ranker. The `before` row, when present, is the "
+             "whole old stack: old baseline (no contamination guards), EMOTE using provisional baseline z-scores, "
+             "old ranker.", "",
              "| Perception / ranker | " + " | ".join(c[1] for c in COLS) + " |",
              "|---|" + "---|" * len(COLS)]
     fmt = lambda v, f: "n/a" if v is None else f.format(v)
     for k, m in rep["results"].items():
-        lines.append(f"| {k} | " + " | ".join(fmt(m.get(c), f) for c, _, f in COLS) + " |")
+        ci = rep.get("ci95", {}).get(k, {})
+        cell = lambda c, f: fmt(m.get(c), f) + (f" ({fmt(ci[c][0], f)}–{fmt(ci[c][1], f)})" if c in ci else "")
+        lines.append(f"| {k} | " + " | ".join(cell(c, f) for c, _, f in COLS) + " |")
+    lines += ["", "Brackets: 95% interval from resampling whole speakers (200 draws)."]
     bc = rep.get("baseline_contamination")
     if bc:
         lines += ["", f"Baseline contamination (EMOTE condition): {bc['committed_with_distress_audio']} of "
                   f"{bc['committed_ticks']} ticks committed to the caller's baseline had distress audio in their "
                   f"window ({bc['share']:.1%})."]
+        bl = rep.get("baseline_contamination_legacy")
+        if bl:
+            lines[-1] += (f" Before the guards (legacy baseline): {bl['committed_with_distress_audio']} of "
+                          f"{bl['committed_ticks']} ({bl['share']:.1%}).")
     lines += ["", "Lower is better for every column except the calm-intro continue share. The forecast is "
               "advisory (the controller ignores it), so these numbers do not depend on the forecaster; "
               "forecast quality is reported on its own in `forecast_report.md`."]
@@ -193,8 +224,20 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ticks", type=Path, default=Path("data/interim/forecast/test.parquet"))
     ap.add_argument("--out", type=Path, default=Path("eval"))
+    ap.add_argument("--legacy-ticks", type=Path, default=None,
+                    help="ticks from `collect --legacy` (old baseline + early baseline inputs): adds a before row")
     a = ap.parse_args(argv)
     rep = run(pd.read_parquet(a.ticks))
+    if a.legacy_ticks is not None and a.legacy_ticks.exists():
+        lt = pd.read_parquet(a.legacy_ticks)
+        r = replay(lt, "emote", ranker_v1(load_hamilton()), load_safety())
+        rep["results"] = {"before: emote_legacy/ranker_v1": metrics(r), **rep["results"]}
+        rep["ci95"]["before: emote_legacy/ranker_v1"] = speaker_ci(r)
+        if "baseline_committed" in lt:
+            rep["baseline_contamination_legacy"] = {
+                "committed_ticks": int(lt.baseline_committed.sum()),
+                "committed_with_distress_audio": int(lt.baseline_committed_distress.sum()),
+                "share": float(lt.baseline_committed_distress.sum() / max(1, lt.baseline_committed.sum()))}
     t = pd.read_parquet(a.ticks)
     rep["n_calls"] = int(t.call.nunique())
     if "baseline_committed" in t:
