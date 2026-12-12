@@ -1,0 +1,21 @@
+# Pinned for the Windows live demo (Python 3.12, CPU only). Installed by scripts\windows\setup.ps1.
+# scikit-learn / lightgbm / numpy must match the versions the EMOTE bundles were trained with
+# (unpickling a bundle with another scikit-learn version warns and may change results).
+numpy==2.5.5
+scipy==1.18.1
+pandas==3.1.2
+pyarrow==26.0.1
+scikit-learn==1.10.0
+lightgbm==4.7.0
+joblib==1.6.0
+onnxruntime==1.32.0
+opensmile==2.6.0
+praat-parselmouth==0.4.7
+soundfile==0.14.0
+sounddevice==0.5.6
+silero-vad==6.3
+torch==2.15.0
+pydantic==2.14.4
+pyyaml==6.0.4
+streamlit==1.68.0
+plotly==7.2.0
