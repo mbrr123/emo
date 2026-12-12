@@ -238,7 +238,7 @@ def corpus_weight(df: pd.DataFrame) -> np.ndarray:
     weight, so the larger one does not set the decision boundary alone."""
     c = df["corpus"].to_numpy()
     names, counts = np.unique(c, return_counts=True)
-    per = {n: len(c) / (len(names) * k) for n, k in zip(names, counts)}
+    per = {n: len(c) / (len(names) * k) for n, k in zip(names, counts, strict=True)}
     return np.array([per[x] for x in c])
 
 

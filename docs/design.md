@@ -20,7 +20,7 @@ Why AIR is built the way it is. Each section states the decision, the reason, an
 
 **Why.** A naturally loud, fast speaker is not agitated; a quiet speaker who suddenly speeds up may be. Population thresholds confuse the two.
 
-**Cost.** The baseline needs about 10 s of speech, and if the call starts upset, the baseline absorbs distress. The front end therefore freezes the baseline during silence, bad audio, atypical speech and whenever EMOTE's distress estimate is high, delays every commit by 3 ticks so the start of an episode cannot slip in, and EMOTE ignores provisional z-scores until the baseline is ready. 48% contamination remains (see the README's limitations).
+**Cost.** The baseline needs about 10 s of speech, and if the call starts upset, the baseline absorbs distress. The front end therefore freezes the baseline during silence, bad audio, atypical speech and whenever EMOTE's distress estimate is high, delays every commit by 3 ticks so the start of an episode cannot slip in, and EMOTE ignores provisional z-scores until the baseline is ready. Still, 48.6% of committed ticks contain distress audio (see the README's limitations).
 
 ## A deterministic safety gate between the models and the borrower
 
