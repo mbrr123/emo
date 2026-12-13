@@ -112,3 +112,4 @@ Write-Host ""
 Write-Host "Setup done. Next:" -ForegroundColor Green
 Write-Host "  mic check:   .venv\Scripts\python -m air.dashboard.miccheck   (speak for 5 s)"
 Write-Host "  live screen: double-click run_demo.bat   (or .venv\Scripts\python -m air.dashboard)"
+Write-Host "  benchmark:   double-click stagebench.bat (EMOTE + Qwen3 agents + supervisor on this machine)"

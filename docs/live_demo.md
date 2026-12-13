@@ -126,3 +126,19 @@ each state for the model to pick it up.
 | Sidebar: "Ollama not reachable" | Start Ollama from the Start menu (or run `setup_llm.bat`); the call still runs without it. |
 | Agent trace shows "timeout" every time | Use `qwen3:1.7b` (not plain `qwen3:4b`, a slow thinking build), plug in the charger, close other apps. |
 | Port 8501 busy | `.venv\Scripts\python -m air.dashboard --port 8502` |
+
+## Setting up another laptop (e.g. the stage machine)
+
+Same steps: clone, check out this branch, put the two bundles in Downloads, double-click
+`setup_windows.bat` (it also installs Ollama and pulls `qwen3:1.7b` unless `-SkipLLM`). Then
+double-click **`stagebench.bat`** (2-3 minutes). It prints the CPU / RAM / NVIDIA GPU / charger state
+and times, on that machine:
+
+- EMOTE alone (wav2vec2 on 3 s, the per-second cost of a speech tick),
+- one HAMILTON agent decision and one handoff brief on Qwen3, with EMOTE running alongside,
+- one EMOTE supervisor check on Qwen3, with EMOTE running alongside,
+
+and ends with a verdict per component, saved to `runs\stagebench_<machine>.json`. The key line is
+"EMOTE while Qwen3 runs": if its p95 is above ~850 ms, lower `num_thread` in `config/hamilton.yaml`
+or demo EMOTE with the Light model. Reference (4-core cloud VM, qwen3:1.7b): EMOTE 150 ms alone and
+~500 ms while Qwen3 runs; agent decision 32 s, brief 20 s, supervisor check 21 s.
