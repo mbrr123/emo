@@ -550,5 +550,311 @@
       ],
       "n": 1200
     }
+  },
+  "w2v2+e2v[large]": {
+    "crema_test": {
+      "distress_auroc": 0.9877445101631513,
+      "quiet_distress_auroc": 0.989471396751236,
+      "agitated_auroc": 0.98621509266922,
+      "distress_false_alarm@0.5": 0.06866952789699571,
+      "distress_recall@0.5": 0.9714625445897741,
+      "distress_ece": 0.029918159182095016,
+      "state_macro_f1": 0.8822769189085724,
+      "distress_auroc_ci95": [
+        0.9815196725218094,
+        0.9930456613097427
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9785437012674654,
+      "quiet_distress_auroc": 0.9582172701949861,
+      "agitated_auroc": 0.9941128825144709,
+      "distress_false_alarm@0.5": 0.12534818941504178,
+      "distress_recall@0.5": 0.9759036144578314,
+      "distress_ece": 0.08313721793572294,
+      "state_macro_f1": 0.8100552642794039,
+      "distress_auroc_ci95": [
+        0.9614214518240091,
+        0.9921096505731922
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.6938337131662069,
+      "quiet_distress_auroc": 0.726437867338371,
+      "agitated_auroc": 0.6782204562386915,
+      "distress_false_alarm@0.5": 0.061712846347607056,
+      "distress_recall@0.5": 0.23333333333333334,
+      "distress_ece": 0.16002228516340322,
+      "state_macro_f1": 0.4052371965524246,
+      "distress_auroc_ci95": [
+        0.6666187372555392,
+        0.7240133997398432
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.7180369505550775,
+      "quiet_distress_auroc": 0.7871692366266895,
+      "agitated_auroc": 0.6658036677454152,
+      "distress_false_alarm@0.5": 0.05825242718446602,
+      "distress_recall@0.5": 0.25316455696202533,
+      "distress_ece": 0.11625795946715098,
+      "state_macro_f1": 0.4612734487734487,
+      "distress_auroc_ci95": [
+        0.6508288410419989,
+        0.79778125147538
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.7324344443377198,
+      "quiet_distress_auroc": 0.7189592840632963,
+      "agitated_auroc": 0.7416131766985588,
+      "distress_false_alarm@0.5": 0.033426183844011144,
+      "distress_recall@0.5": 0.14655172413793102,
+      "distress_ece": 0.08718574126046257,
+      "state_macro_f1": 0.41890641936064005,
+      "distress_auroc_ci95": [
+        0.6730307896947679,
+        0.7827048387540714
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9895306527585697,
+        "ravdess": 0.9785996353100425,
+        "meld_test": 0.7111755827435927,
+        "meld_test_noncast": 0.7353652042112162,
+        "mosei_test": 0.7284722889251753
+      },
+      "0.25": {
+        "crema_test": 0.9877445101631513,
+        "ravdess": 0.9785437012674654,
+        "meld_test": 0.6938337131662069,
+        "meld_test_noncast": 0.7180369505550775,
+        "mosei_test": 0.7324344443377198
+      },
+      "0.4": {
+        "crema_test": 0.9799849964021985,
+        "ravdess": 0.9677596178586211,
+        "meld_test": 0.6789652552876734,
+        "meld_test_noncast": 0.7045184547949696,
+        "mosei_test": 0.7220968206704447
+      },
+      "0.55": {
+        "crema_test": 0.9567192132807357,
+        "ravdess": 0.9477967580628922,
+        "meld_test": 0.6683279357082884,
+        "meld_test_noncast": 0.6950964729015608,
+        "mosei_test": 0.7105825569109596
+      }
+    }
+  },
+  "w2v2+e2v_blendboth[large]": {
+    "crema_test": {
+      "distress_auroc": 0.9899236041295617,
+      "quiet_distress_auroc": 0.9899060140164068,
+      "agitated_auroc": 0.9899391828172213,
+      "distress_false_alarm@0.5": 0.05793991416309013,
+      "distress_recall@0.5": 0.9774078478002378,
+      "distress_ece": 0.02122305641817874,
+      "state_macro_f1": 0.8822769189085724,
+      "distress_auroc_ci95": [
+        0.9837391546794882,
+        0.9946346501535772
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.983292501482252,
+      "quiet_distress_auroc": 0.9684308263695449,
+      "agitated_auroc": 0.994675912206879,
+      "distress_false_alarm@0.5": 0.0807799442896936,
+      "distress_recall@0.5": 0.9759036144578314,
+      "distress_ece": 0.050885636584994676,
+      "state_macro_f1": 0.8100552642794039,
+      "distress_auroc_ci95": [
+        0.9643174669402064,
+        0.9957210972006995
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.7266742633241373,
+      "quiet_distress_auroc": 0.7407918457055367,
+      "agitated_auroc": 0.7199137309161434,
+      "distress_false_alarm@0.5": 0.05163727959697733,
+      "distress_recall@0.5": 0.2571428571428571,
+      "distress_ece": 0.13093510829348165,
+      "state_macro_f1": 0.4052371965524246,
+      "distress_auroc_ci95": [
+        0.7021973143539038,
+        0.7512005865558082
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.7524886321740198,
+      "quiet_distress_auroc": 0.7958309537407195,
+      "agitated_auroc": 0.7197411003236245,
+      "distress_false_alarm@0.5": 0.042071197411003236,
+      "distress_recall@0.5": 0.26582278481012656,
+      "distress_ece": 0.09893726172921175,
+      "state_macro_f1": 0.4612734487734487,
+      "distress_auroc_ci95": [
+        0.6903152349736912,
+        0.8191444276480755
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.7365646911920085,
+      "quiet_distress_auroc": 0.7292123510934629,
+      "agitated_auroc": 0.7415728069113076,
+      "distress_false_alarm@0.5": 0.0403899721448468,
+      "distress_recall@0.5": 0.1810344827586207,
+      "distress_ece": 0.08180223397922874,
+      "state_macro_f1": 0.41890641936064005,
+      "distress_auroc_ci95": [
+        0.6778013328402689,
+        0.7883246867694584
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9895306527585697,
+        "ravdess": 0.9785996353100425,
+        "meld_test": 0.7111755827435927,
+        "meld_test_noncast": 0.7353652042112162,
+        "mosei_test": 0.7284722889251753
+      },
+      "0.25": {
+        "crema_test": 0.9899236041295617,
+        "ravdess": 0.983292501482252,
+        "meld_test": 0.7266742633241373,
+        "meld_test_noncast": 0.7524886321740198,
+        "mosei_test": 0.7365646911920085
+      },
+      "0.4": {
+        "crema_test": 0.9898164355738366,
+        "ravdess": 0.9831526663758097,
+        "meld_test": 0.7255457598656591,
+        "meld_test_noncast": 0.7490065953873254,
+        "mosei_test": 0.7338872346556528
+      },
+      "0.55": {
+        "crema_test": 0.9894183809382863,
+        "ravdess": 0.9831023257374903,
+        "meld_test": 0.7231768022070288,
+        "meld_test_noncast": 0.7438040227766171,
+        "mosei_test": 0.7280160407261551
+      }
+    }
+  },
+  "e2v_only[large]": {
+    "crema_test": {
+      "distress_auroc": 0.9891810791363235,
+      "quiet_distress_auroc": 0.9886537730211332,
+      "agitated_auroc": 0.9896480879154718,
+      "distress_false_alarm@0.5": 0.06437768240343347,
+      "distress_recall@0.5": 0.976218787158145,
+      "distress_ece": 0.01586828252407547,
+      "state_macro_f1": 0.873103300070967,
+      "distress_auroc_ci95": [
+        0.9828106236876836,
+        0.9941378928503187
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9887600541441532,
+      "quiet_distress_auroc": 0.9780382750438461,
+      "agitated_auroc": 0.9969724806890693,
+      "distress_false_alarm@0.5": 0.06406685236768803,
+      "distress_recall@0.5": 0.9759036144578314,
+      "distress_ece": 0.03358489444308637,
+      "state_macro_f1": 0.8466345464317065,
+      "distress_auroc_ci95": [
+        0.9730988193076153,
+        0.9977937260757115
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.694774799088401,
+      "quiet_distress_auroc": 0.7092979824171483,
+      "agitated_auroc": 0.6878200352408321,
+      "distress_false_alarm@0.5": 0.05037783375314862,
+      "distress_recall@0.5": 0.23174603174603176,
+      "distress_ece": 0.09724059685920637,
+      "state_macro_f1": 0.40133434187124556,
+      "distress_auroc_ci95": [
+        0.6692429231662341,
+        0.7179984373866467
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.7094342714350088,
+      "quiet_distress_auroc": 0.7298686464877212,
+      "agitated_auroc": 0.693994965839626,
+      "distress_false_alarm@0.5": 0.05825242718446602,
+      "distress_recall@0.5": 0.27848101265822783,
+      "distress_ece": 0.07301938884482707,
+      "state_macro_f1": 0.4890579653306142,
+      "distress_auroc_ci95": [
+        0.6298945083740535,
+        0.7702282039414085
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.7213223993852657,
+      "quiet_distress_auroc": 0.709061814733598,
+      "agitated_auroc": 0.7296738121190102,
+      "distress_false_alarm@0.5": 0.055710306406685235,
+      "distress_recall@0.5": 0.22413793103448276,
+      "distress_ece": 0.06935413225881769,
+      "state_macro_f1": 0.4067279936201997,
+      "distress_auroc_ci95": [
+        0.6631643438619265,
+        0.7754893972028837
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9888531943884503,
+        "ravdess": 0.9872274613775436,
+        "meld_test": 0.6566185878213586,
+        "meld_test_noncast": 0.685387735037483,
+        "mosei_test": 0.7227091537796562
+      },
+      "0.25": {
+        "crema_test": 0.9891810791363235,
+        "ravdess": 0.9887600541441532,
+        "meld_test": 0.694774799088401,
+        "meld_test_noncast": 0.7094342714350088,
+        "mosei_test": 0.7213223993852657
+      },
+      "0.4": {
+        "crema_test": 0.9890586007869233,
+        "ravdess": 0.9888383618037611,
+        "meld_test": 0.6997925912598456,
+        "meld_test_noncast": 0.7114415632296915,
+        "mosei_test": 0.7149589376620882
+      },
+      "0.55": {
+        "crema_test": 0.9882318719284726,
+        "ravdess": 0.9886034388249376,
+        "meld_test": 0.7023234776698253,
+        "meld_test_noncast": 0.7111548072590226,
+        "mosei_test": 0.7106365863029488
+      }
+    }
   }
 }

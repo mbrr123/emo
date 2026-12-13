@@ -1,0 +1,25 @@
+{
+  "calls": 40,
+  "ticks": 3600,
+  "normal_share": 0.915,
+  "deescalate_share": 0.085,
+  "calls_handed_off": 0.0,
+  "continue_share": 0.3811111111111111,
+  "distress_median": 0.03602714630236275,
+  "distress_p90": 0.16613378432637987,
+  "share_distress_ge_0.4": 0.015,
+  "share_distress_ge_0.7": 0.0008333333333333334,
+  "tick_latency": {
+    "n": 3600.0,
+    "p50_ms": 390.70451249972393,
+    "p95_ms": 415.5204828488422,
+    "max_ms": 526.1192090001714
+  },
+  "encoder_ms_p50_p95": [
+    385.72577200102387,
+    410.1031738997335
+  ],
+  "wall_s": 1532.9717710018158,
+  "bundle": "w2v2+e2v_blendboth[large]",
+  "window": 3.0
+}

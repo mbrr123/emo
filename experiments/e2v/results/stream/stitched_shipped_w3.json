@@ -1,0 +1,32 @@
+{
+  "auroc_pure_windows": 0.8781655366706912,
+  "auroc_pure_baseline_ready": 0.9181457986244608,
+  "auroc_all_ticks": 0.7714882431188956,
+  "calls_peak_ge_0.7": 1.0,
+  "decisions_emote_v2": {
+    "ticks": 3447,
+    "calls": 40,
+    "pressure_on_distress": 0.0,
+    "restructuring_share": 0.04235567159849144,
+    "median_s_to_protect": 0.0,
+    "calm_intro_continue_share": 0.1213529614573007,
+    "calm_intro_normal_mode_share": 0.34126265344261764,
+    "false_handoff_calls": 0.025,
+    "calls_with_handoff": 0.925,
+    "median_first_handoff_s": 35.0,
+    "action_switches_per_min": 2.1911286205725524
+  },
+  "tick_latency": {
+    "n": 3447.0,
+    "p50_ms": 161.78624099848093,
+    "p95_ms": 188.11462550002034,
+    "max_ms": 229.91881699999794
+  },
+  "encoder_ms_p50_p95": [
+    NaN,
+    NaN
+  ],
+  "wall_s": 711.4768526554108,
+  "bundle": "shipped",
+  "window": 3.0
+}
