@@ -9,11 +9,11 @@
 | before: emote_legacy/ranker_v1 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 60% (50%–70%) | 6.9% (5.5%–9.6%) | 5.8% (5.0%–6.8%) | 100% | 0.0% | 1.3 |
 | oracle/ranker_v1 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 0% (0%–0%) | 100.0% (100.0%–100.0%) | 100.0% (100.0%–100.0%) | 100% | 0.0% | 1.4 |
 | oracle/ranker_v2 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 0% (0%–0%) | 100.0% (100.0%–100.0%) | 100.0% (100.0%–100.0%) | 100% | 0.0% | 1.4 |
-| emote/ranker_v1 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 5% (0%–12%) | 34.6% (23.5%–46.7%) | 13.9% (10.2%–18.3%) | 95% | 2.9% | 1.8 |
-| emote/ranker_v2 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 5% (0%–12%) | 34.6% (23.5%–46.7%) | 11.9% (9.8%–14.1%) | 95% | 2.4% | 2.0 |
+| emote/ranker_v1 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 2% (0%–8%) | 34.1% (20.2%–48.1%) | 15.1% (10.2%–20.7%) | 92% | 3.4% | 2.0 |
+| emote/ranker_v2 | 0.0% (0.0%–0.0%) | 0.0 (0.0–0.0) | 2% (0%–8%) | 34.1% (20.2%–48.1%) | 12.1% (9.7%–15.5%) | 92% | 4.2% | 2.2 |
 
 Brackets: 95% interval from resampling whole speakers (200 draws).
 
-Baseline contamination (EMOTE condition): 321 of 660 ticks committed to the caller's baseline had distress audio in their window (48.6%). Before the guards (legacy baseline): 437 of 909 (48.1%).
+Baseline contamination (EMOTE condition): 325 of 678 ticks committed to the caller's baseline had distress audio in their window (47.9%). Before the guards (legacy baseline): 437 of 909 (48.1%).
 
 Lower is better except for the two calm-intro columns (the calm opening before the first distress block). Handoff latches for the call, so calm blocks after a handoff are not scored. The forecast is advisory (the controller ignores it), so these numbers do not depend on the forecaster; forecast quality is reported on its own in `forecast_report.md`.
