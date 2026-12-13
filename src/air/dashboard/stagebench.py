@@ -130,6 +130,21 @@ def ollama_status(base_url: str, model: str) -> tuple[bool, str]:
     return True, "ok"
 
 
+def llm_gpu_share(base_url: str, model: str) -> str:
+    """How much of the loaded model Ollama put in GPU memory (from /api/ps)."""
+    import httpx
+
+    try:
+        ps = httpx.get(f"{base_url}/api/ps", timeout=5).json().get("models", [])
+    except Exception as e:  # noqa: BLE001
+        return f"unknown ({type(e).__name__})"
+    m = next((m for m in ps if m.get("name") in (model, f"{model}:latest")), None)
+    if m is None or not m.get("size"):
+        return "unknown (model not loaded)"
+    share = (m.get("size_vram") or 0) / m["size"]
+    return f"{100 * share:.0f}% (as Ollama reports it; the timing is the real test)"
+
+
 def bench_agent(backend, timer: EncoderTimer) -> dict:
     from air.contracts import MODE_MASKS, Action, Mode
     from air.hamilton.agentbench import scenario
@@ -227,6 +242,9 @@ def verdicts(r: dict) -> list[str]:
                    + ("OK for the demo" if a is not None and a < 30 else "SLOW: the deterministic layer acts "
                       "meanwhile; say so on stage, or try a smaller model"))
         out.append(f"Handoff brief: {ag.get('brief_s')} s (source {ag.get('brief_source')})")
+    if r.get("machine", {}).get("nvidia_gpu") and ag and (ag.get("agent_s") or 0) > 12:
+        out.append("NVIDIA GPU present but the agent took over 12 s: Qwen3 is probably on the CPU. Update the "
+                   "NVIDIA driver and Ollama (RTX 50-series needs recent versions), then re-run")
     sv = r.get("supervisor")
     if sv:
         out.append(f"EMOTE supervisor check: {sv.get('check_s')} s -> {sv.get('result')}")
@@ -269,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
                   flush=True)
             r["agent"] = bench_agent(backend, timer)
             print(f"  {r['agent']}")
+            r["llm_on_gpu"] = llm_gpu_share(ecfg.base_url, model)
+            print(f"  model in GPU memory: {r['llm_on_gpu']}")
             print("\nEMOTE supervisor check, EMOTE alongside...", flush=True)
             r["supervisor"] = bench_supervisor(backend, timer)
             print(f"  {r['supervisor']}")
