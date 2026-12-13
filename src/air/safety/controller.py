@@ -150,8 +150,13 @@ class SafetyController:
             if self._operator is None:
                 self._operator = str(reason) or "operator"
 
-    def observe(self, state: object, now: float) -> None:
-        """Record one EMOTE update. Never raises; bad input becomes a fault."""
+    def observe(self, state: object, now: float, agent_speaking: bool = False) -> None:
+        """Record one EMOTE update. Never raises; bad input becomes a fault.
+
+        ``agent_speaking``: the borrower's mic was muted for this update because the assistant was
+        talking (half-duplex). EMOTE's confidence decays while it hears nothing, so those seconds do not
+        count towards rule 3's sustained-low-confidence timer (a long agent line would otherwise hand
+        off a calm caller). Every other rule is unchanged."""
         try:
             with self._lock:
                 problem = validate_state(state)
@@ -172,7 +177,9 @@ class SafetyController:
                     self._low_rel_since = self._low_rel_since if self._low_rel_since is not None else now
                 else:
                     self._low_rel_since = None
-                if state.baseline_ready and state.confidence < cfg.low_confidence:
+                if agent_speaking:
+                    self._low_conf_since = None
+                elif state.baseline_ready and state.confidence < cfg.low_confidence:
                     self._low_conf_since = self._low_conf_since if self._low_conf_since is not None else now
                 else:
                     self._low_conf_since = None

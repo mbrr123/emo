@@ -3,7 +3,7 @@
 It runs on its own thread next to a ``LiveCall``. The pipeline thread hands it every tick record
 (``on_record``, never blocks); the agent decides when to talk and what to say:
 
-    LISTENING --borrower spoke, then paused >= end_silence_s--> pick a line --> SPEAKING
+    LISTENING --borrower spoke, then paused >= end_silence_s (longer in DEESCALATE)--> pick a line --> SPEAKING
     SPEAKING  --clip finished--> LISTENING (mic unmuted after the hold-off)
     any state --tick mode == handoff--> transfer line at the next pause (or after handoff_max_wait_s,
                 cutting its own line short if needed) --> HANDED_OFF (silent for the rest of the call)
@@ -200,7 +200,9 @@ class CollectorAgent:
                 self.speech_started = t - 1.0
             return
         silence = rec.get("silence_run_s") or 0.0
-        if self.speech_ticks >= self.cfg.turns.min_speech_ticks and silence >= self.cfg.turns.end_silence_s:
+        tc = self.cfg.turns
+        need = tc.end_silence_s if rec.get("mode", "normal") == "normal" else tc.end_silence_deescalate_s
+        if self.speech_ticks >= tc.min_speech_ticks and silence >= need:
             self._borrower_turn_end(rec)
         elif self.speech_ticks == 0 and t - self.listen_since >= self.cfg.turns.reprompt_after_s:
             if self.reprompts < self.cfg.turns.max_reprompts:

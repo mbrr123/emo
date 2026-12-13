@@ -97,6 +97,11 @@ Step "Self-test"
 & $Py -m air.dashboard.selftest
 if ($LASTEXITCODE -ne 0) { Fail "self-test failed; see above" }
 
+Step "Collector voice agent: Piper voice (~63 MB) and pre-rendered lines"
+& $Py -m air.voiceagent fetch
+if ($LASTEXITCODE -ne 0) { Write-Host "Piper voice download failed; the agent falls back to the Windows voice." -ForegroundColor Yellow }
+& $Py -m air.voiceagent prerender
+
 Step "Microphones"
 & $Py -m air.dashboard.miccheck --list
 

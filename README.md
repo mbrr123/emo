@@ -64,7 +64,7 @@ python -m air.emote.extract --crema data/raw/crema-d --ravdess data/raw/ravdess 
 python -m air.emote.train                       # ~1 min -> models/emote/*.joblib + eval/emote_report.json
 ```
 
-Windows demo laptop: double-click `setup_windows.bat`, then `run_demo.bat` ([docs/live_demo.md](docs/live_demo.md)).
+Windows demo laptop: double-click `setup_windows.bat`, then `run_demo.bat` ([docs/live_demo.md](docs/live_demo.md)). Collector voice agent that talks to you while you play the borrower: [docs/voice_agent.md](docs/voice_agent.md).
 
 ![EMOTE live screen: state tile, distress gauge, arousal/valence, the six acoustic indicators against the caller's baseline](docs/images/emote_live_screen.png)
 

@@ -147,7 +147,7 @@ def test_deescalate_tick_picks_gentle_line(cfg):
     h.t = 5.0
     _finish(a, h)
     a._observe(_tick(7.0, True, mode="deescalate", executed="slow_down_empathise", distress=0.5))
-    a._observe(_tick(8.0, False, silence=1.0, mode="deescalate", executed="slow_down_empathise", distress=0.5))
+    a._observe(_tick(8.0, False, silence=1.7, mode="deescalate", executed="slow_down_empathise", distress=0.5))
     assert a.said[-1]["line_kind"] == "gentle" and a.said[-1]["mode"] == "deescalate"
 
 
@@ -214,3 +214,24 @@ def test_silent_tts_timing():
     tts = TTS(TTSConfig(backend="silent"))
     x, sr = tts.render("one two three four five six")
     assert sr == 16_000 and 1.5 < len(x) / sr < 4
+
+
+def test_agent_talk_time_does_not_count_towards_low_confidence():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from safety_helpers import state
+
+    c = SafetyController(call_id=None, now=0.0)
+    # 30 s of low-confidence updates while the agent talks (mic muted): no rule-3 handoff
+    for i in range(30):
+        c.observe(state(i + 1, confidence=0.2, baseline_ready=True), float(i), agent_speaking=True)
+        d = c.tick(float(i))
+    assert d.mode.value != "handoff"
+    # the same while listening: rule 3 fires after low_confidence_for_s
+    rules = []
+    for i in range(30, 50):
+        c.observe(state(i + 1, confidence=0.2, baseline_ready=True), float(i))
+        rules.append(c.tick(float(i)).rule.value)
+    assert "3_low_confidence" in rules and rules.index("3_low_confidence") >= 14

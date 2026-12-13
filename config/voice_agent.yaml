@@ -25,7 +25,9 @@ tts:
   volume: 0.9
 
 turns:
-  end_silence_s: 0.7             # borrower pause that ends their turn (VAD silence run)
+  end_silence_s: 1.0             # borrower pause that ends their turn (VAD silence run). Shorter cuts people
+                                 # off between sentences (the mic is muted while the agent talks)
+  end_silence_deescalate_s: 1.6  # in De-escalate / Handoff wait longer: let an upset borrower finish
   min_speech_ticks: 1            # 1 s ticks with speech needed before a pause counts as a turn
   holdoff_s: 0.5                 # mic stays muted this long after the agent stops (speaker echo tail)
   first_line_delay_s: 1.0        # after the mic opens, before the greeting

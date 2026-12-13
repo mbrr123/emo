@@ -224,7 +224,7 @@ class CallPipeline:
         t0 = time.perf_counter()
         now = self.now(obs.t)
         if state is not None:
-            self.controller.observe(state, now)
+            self.controller.observe(state, now, agent_speaking=muted >= 0.5)
         decision = self.controller.tick(now)
         timing["safety_ms"] = (time.perf_counter() - t0) * 1e3
 
