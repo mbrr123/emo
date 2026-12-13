@@ -128,6 +128,7 @@ class Hamilton:
         self._last_state_label: str | None = None
         self._state_run = 0
         self._last_trigger_t = -1e9
+        self._run_started_t = -1e9
         self._last_step: str | None = None
         self._pending: str | None = None  # trigger waiting for the agent to be free
         self._last_verdict: tuple[int, bool, str] | None = None
@@ -319,7 +320,9 @@ class Hamilton:
         if trigger is not None:
             self._last_trigger_t = t
             if self.agent.busy:
-                if trigger == "mode_change":  # whatever it is working on would be stale on arrival
+                if trigger == "mode_change" and t - self._run_started_t >= acfg.min_restart_s:
+                    # whatever it is working on would be stale on arrival (the validator re-checks the mode
+                    # anyway, so a younger run is left to finish and the change is queued instead)
                     self.agent.cancel(f"mode changed to {decision.mode.value}; restarting with fresh facts", t)
                 elif self._pending is None:
                     tr.emit(t, "HAMILTON", self.agent.NAME, "signal",
@@ -331,6 +334,7 @@ class Hamilton:
             snap = self._snapshot(decision, state, ranking, executed, script_step, t, self._pending)
             if self.agent.request(snap):
                 self._pending = None
+                self._run_started_t = t
 
     def close(self, timeout: float = 1.0) -> None:
         """Give in-flight LLM work a moment to land (it is best-effort)."""

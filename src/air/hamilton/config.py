@@ -80,6 +80,8 @@ class AgentConfig(_Cfg):
     max_tokens: int = Field(220, ge=32)
     proposal_ttl_s: float = Field(90.0, gt=0)  # a proposal older than this (call time) falls back to the ranker
     min_interval_s: float = Field(10.0, ge=0)  # between state- or step-triggered runs
+    min_restart_s: float = Field(20.0, ge=0)  # a mode change cancels a run only if it has run this long;
+    # a younger run finishes and the change is queued (cancel + restart on every flicker kept the CPU busy)
     state_stable_updates: int = Field(3, ge=1)  # EMOTE state must hold this many updates to trigger a run
     offer_min_confidence: float = Field(0.5, ge=0, le=1)  # no restructuring offer on a guess
     trigger_steps: tuple[str, ...] = ("payment_discussion", "negotiation")

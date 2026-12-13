@@ -203,7 +203,8 @@ class CollectorAgent:
             return
         silence = rec.get("silence_run_s") or 0.0
         tc = self.cfg.turns
-        need = tc.end_silence_s if rec.get("mode", "normal") == "normal" else tc.end_silence_deescalate_s
+        relaxed = rec.get("mode", "normal") == "normal" and rec.get("baseline_ready", True)
+        need = tc.end_silence_s if relaxed else tc.end_silence_deescalate_s
         if self.speech_ticks >= tc.min_speech_ticks and silence >= need:
             spoke = t - silence - (self.speech_started or t)
             if spoke < tc.min_turn_speech_s:  # a cough, a click, room noise: keep listening

@@ -373,6 +373,7 @@ def test_busy_agent_restarts_on_fresh_facts():
 
     rec = Recorder()
     h = ham(rec)
+    h.cfg = h.cfg.model_copy(update={"agent": h.cfg.agent.model_copy(update={"min_restart_s": 0.0})})
     h.step(dec(Mode.NORMAL, 1.0), es(1, 0.2, EmotionState.CALM), "payment_discussion")
     h.step(dec(Mode.DEESCALATE, 2.0), es(2, 0.55))  # run 1 starts on t=2 facts
     time.sleep(0.1)
@@ -384,3 +385,13 @@ def test_busy_agent_restarts_on_fresh_facts():
     assert rec.snap_times == [2.0, 9.0]
     h.step(dec(Mode.NORMAL, 10.0), es(10, 0.3, EmotionState.CALM))
     assert h.agent.latest.requested_t == 9.0 and h.agent.latest.mode == "normal"
+
+
+def test_young_run_is_not_restarted_on_mode_flicker():
+    """A mode change within min_restart_s of the run's start queues instead of cancelling."""
+    h = ham(FakeChat([TOOLS_ROUND, final("slow_down_empathise", "none", "Take your time.")], delay=0.5))
+    h.step(dec(Mode.NORMAL, 1.0), es(1, 0.2, EmotionState.CALM), "payment_discussion")
+    h.step(dec(Mode.DEESCALATE, 2.0), es(2, 0.55))  # run starts
+    time.sleep(0.1)
+    h.step(dec(Mode.NORMAL, 3.0), es(3, 0.3, EmotionState.CALM))  # flicker 1 s later: no cancel
+    assert h.agent.wait_idle(3) and h.agent.status.status != "cancelled"
