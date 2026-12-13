@@ -276,6 +276,9 @@ def call_timeline(ticks: list[dict], window_s: float | None = None, show_forecas
     t = [r["t"] for r in rows]
     fig.add_trace(go.Scatter(x=t, y=[r.get("distress_prob") for r in rows], name="distress prob",
                              line={"color": "#c92a2a", "width": 3}), row=1, col=1)
+    if any(r.get("distress_raw") is not None for r in rows):
+        fig.add_trace(go.Scatter(x=t, y=[r.get("distress_raw") for r in rows], name="distress, instant",
+                                 mode="markers", marker={"color": "#ff8787", "size": 5}), row=1, col=1)
     fig.add_trace(go.Scatter(x=t, y=[r.get("p_distress_15s") for r in rows], name="forecast +15 s",
                              line={"color": "#e64980", "width": 1.5, "dash": "dash"}), row=1, col=1)
     fig.add_trace(go.Scatter(x=t, y=[r.get("confidence") for r in rows], name="confidence",
@@ -319,6 +322,84 @@ def call_timeline(ticks: list[dict], window_s: float | None = None, show_forecas
     fig.update_xaxes(range=[t0, x_hi], row=1, col=1)
     fig.update_xaxes(range=[t0, x_hi], title_text="call time (s)", row=2, col=1)
     return fig
+
+
+CAUSE_LABEL = {
+    "acoustic": ("Your voice vs your own baseline", "#d9480f"),
+    "model_distress": ("EMOTE model: distress score", "#c92a2a"),
+    "forecast": ("Forecast: distress expected soon", "#e64980"),
+    "low_confidence": ("EMOTE unsure for too long", "#868e96"),
+    "fault": ("Audio or pipeline fault", "#212529"),
+    "startup": ("Waiting for the first reading", "#868e96"),
+    "operator": ("Operator pressed handoff", "#212529"),
+    "none": ("No risk indicators", "#2e9e5b"),
+}
+NOW_GAUGES = (("loudness", "loudness z"), ("speech_rate", "rate z"), ("f0", "pitch z"))
+
+
+def _bar(v: float | None, lo: float, hi: float, color: str, mark: float | None = None) -> str:
+    """Tiny horizontal bar (0..1 or a z-score range) with an optional threshold tick."""
+    if v is None:
+        return "<div style='height:10px;background:#f1f3f5;border-radius:5px'></div>"
+    w = max(0.0, min(1.0, (v - lo) / (hi - lo))) * 100
+    tick = ""
+    if mark is not None:
+        m = max(0.0, min(1.0, (mark - lo) / (hi - lo))) * 100
+        tick = f"<div style='position:absolute;left:{m:.0f}%;top:-3px;width:2px;height:16px;background:#212529'></div>"
+    return (f"<div style='position:relative;height:10px;background:#f1f3f5;border-radius:5px'>"
+            f"<div style='width:{w:.0f}%;height:10px;background:{color};border-radius:5px'></div>{tick}</div>")
+
+
+def now_html(r: dict | None, agitation_z: float = 2.0, deescalate_at: float = 0.4) -> str:
+    """'Right now' readout: this second's unsmoothed EMOTE estimate next to the smoothed one the safety
+    rules read, and loudness / speech rate / pitch relative to the caller's own baseline."""
+    r = r or {}
+    raw, sm = r.get("distress_raw"), r.get("distress_prob")
+    st_raw = r.get("state_raw")
+    if raw is None:
+        head = "<i>no new estimate this second (silence, agent speaking or too little speech)</i>"
+    else:
+        head = (f"this second: <b style='color:{STATE_COLOR.get(st_raw, '#495057')}'>"
+                f"{_e(STATE_LABEL.get(st_raw, st_raw))}</b>")
+    rows = [f"<div class='kv' style='margin-bottom:4px'><b>Right now</b> · {head}</div>",
+            "<table style='width:100%;font-size:0.8rem;border-collapse:collapse;line-height:1.1'>",
+            f"<tr><td style='width:34%;white-space:nowrap'>distress now</td><td style='width:14%'><b>{_fmt(raw)}</b></td>"
+            f"<td>{_bar(raw, 0, 1, '#ff8787', deescalate_at)}</td></tr>",
+            f"<tr><td style='white-space:nowrap'>smoothed</td><td><b>{_fmt(sm)}</b></td><td>{_bar(sm, 0, 1, '#c92a2a', deescalate_at)}</td></tr>"]
+    ready = bool(r.get("baseline_ready"))
+    for key, name in NOW_GAUGES:
+        z = r.get(f"{key}__z")
+        hot = ready and z is not None and z >= agitation_z
+        col = "#d9480f" if hot else "#74c0fc"
+        rows.append(f"<tr><td style='white-space:nowrap'>{name}</td><td><b style='color:{'#d9480f' if hot else 'inherit'}'>"
+                    f"{_fmt(z, '{:+.1f}') if ready else '–'}</b></td>"
+                    f"<td>{_bar(z if ready else None, -3, 6, col, agitation_z)}</td></tr>")
+    rows.append("</table>")
+    note = (f"z = vs this caller's own baseline. Tick = de-escalate level ({deescalate_at:.1f} distress, "
+            f"+{agitation_z:.0f} z on 2 of 3 gauges). "
+            + ("" if ready else "z appears once the baseline is learned (~30-60 s of speech)."))
+    rows.append(f"<div class='kv' style='opacity:.75'>{note}</div>")
+    return "".join(rows)
+
+
+def why_html(r: dict | None) -> str:
+    """Why the safety controller is in its current mode: the cause that started it, for how long, and
+    (while holding) what keeps it from relaxing."""
+    r = r or {}
+    kind = r.get("mode_cause") or "none"
+    label, color = CAUSE_LABEL.get(kind, (kind, "#495057"))
+    mode = r.get("mode") or "normal"
+    since = r.get("mode_since_s")
+    started = r.get("mode_cause_reason") or ""
+    out = (f"<div style='border-left:5px solid {color};padding:4px 10px;margin:4px 0;background:#f8f9fa'>"
+           f"<div class='kv'><b>Why {_e(MODE_LABEL.get(mode, mode)).lower()}?</b> "
+           f"<span style='color:{color};font-weight:600'>{_e(label)}</span>"
+           + (f" · for {since:.0f} s" if isinstance(since, (int, float)) and mode != "normal" else "") + "</div>")
+    if started and mode != "normal":
+        out += f"<div class='kv'>{_e(started)}</div>"
+    if r.get("rule") == "hysteresis_hold" and r.get("reason"):
+        out += f"<div class='kv' style='opacity:.8'>{_e(r.get('reason').split(').', 1)[-1].strip())}</div>"
+    return out + "</div>"
 
 
 def legend_html() -> str:

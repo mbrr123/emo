@@ -38,6 +38,12 @@ GAUGES = [("f0", "Pitch (F0)", "Hz", "{:.0f}"), ("loudness", "Loudness", "", "{:
           ("speech_rate", "Speech rate", "syll/s", "{:.1f}"), ("jitter", "Jitter", "%", "{:.2f}"),
           ("shimmer", "Shimmer", "dB", "{:.2f}"), ("hnr", "Voice clarity (HNR)", "dB", "{:.1f}")]
 WINDOW_S = 90  # seconds shown in the timeline
+try:  # thresholds for the "right now" readout's tick marks
+    from air.safety.config import load_config as _load_safety
+    SAFETY = _load_safety()
+except Exception:  # noqa: BLE001  (display only)
+    from air.safety.config import SafetyConfig as _SC
+    SAFETY = _SC()
 
 st.set_page_config(page_title="AIR live call", layout="wide")
 st.markdown("""<style>
@@ -412,6 +418,7 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
     with a:
         st.markdown(cv.emote_card(last), unsafe_allow_html=True)
         st.plotly_chart(distress_gauge(last).update_layout(height=170).update_traces(number={"font": {"size": 30}}), width="stretch", key="fc_gauge")
+        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.distress_deescalate), unsafe_allow_html=True)
     with b:
         st.plotly_chart(cv.forecast_fig(last if show_forecast else {}), width="stretch", key="fc_fore")
         st.markdown(f"<div class='kv'>{cv.regime_text(last) if show_forecast else 'forecast hidden'}<br>"
@@ -421,6 +428,7 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
     with c:
         st.markdown(cv.gate_card(last, stalled), unsafe_allow_html=True)
         st.markdown(cv.allowed_chips(stalled or last), unsafe_allow_html=True)
+        st.markdown(cv.why_html(stalled or last), unsafe_allow_html=True)
         st.markdown(cv.triggers_text(stalled or last), unsafe_allow_html=True)
     with d:
         st.markdown(cv.hamilton_card(last), unsafe_allow_html=True)
@@ -460,6 +468,9 @@ def emote_detail(ticks: list[dict]) -> None:
                         f"HAMILTON <b>{last.get('executed')}</b></div>", unsafe_allow_html=True)
     with b:
         st.plotly_chart(distress_gauge(last), width="stretch", key="gauge")
+        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.distress_deescalate), unsafe_allow_html=True)
+        if show_ctrl:
+            st.markdown(cv.why_html(last), unsafe_allow_html=True)
     with c:
         st.plotly_chart(av_plane(ticks), width="stretch", key="av")
     st.plotly_chart(timeline(ticks, show_forecast), width="stretch", key="timeline")

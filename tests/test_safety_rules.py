@@ -226,3 +226,22 @@ def test_agitation_rule_needs_ready_baseline_and_never_hands_off():
     assert all(_agitated(sim, 5.0, ready=False).mode is Mode.NORMAL for _ in range(6))
     sim2 = Sim()
     assert all(_agitated(sim2, 6.0).mode is not Mode.HANDOFF for _ in range(30))
+
+
+def test_cause_names_what_started_the_mode_and_survives_the_hold():
+    sim = Sim()
+    for _ in range(3):
+        _agitated(sim, 3.0)
+    assert sim.ctl.cause[0] == "acoustic"
+    started = sim.ctl.cause[2]
+    for _ in range(3):  # voice back to baseline: holding, cause still the acoustic trigger
+        d = _agitated(sim, 0.0)
+    assert d.mode is Mode.DEESCALATE and d.rule is Rule.HOLD
+    assert sim.ctl.cause == ("acoustic", sim.ctl.cause[1], started) and "baseline" in d.reason
+
+
+def test_latched_handoff_keeps_its_cause():
+    sim = Sim()
+    for _ in range(4):
+        _agitated(sim, 0.0, distress=0.95)
+    assert sim.ctl.latched and sim.ctl.cause[0] == "model_distress"

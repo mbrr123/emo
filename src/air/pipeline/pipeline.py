@@ -274,6 +274,10 @@ class CallPipeline:
             timing=timing,
             keep_state_json=self.keep_state_json,
         )
+        if state is not None:
+            rec.update(getattr(self.tracker, "last_raw", None) or {})
+        kind, why, since = getattr(self.controller, "cause", ("none", "", obs.t))
+        rec.update({"mode_cause": kind, "mode_cause_reason": why, "mode_since_s": max(0.0, now - since)})
         bu = getattr(self.fe, "last_baseline_update", None)  # contamination audit, as in forecast.collect
         if self.supervisor is not None and self.supervisor.active:
             rec.update(self.supervisor.record(obs.t))

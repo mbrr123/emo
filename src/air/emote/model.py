@@ -215,6 +215,8 @@ class EmoteTracker:
         self.force_fallback_until: float | None = None
         self.confidence_cap: tuple[float, float] | None = None  # (cap, until)
         self.last_diag: dict[str, float | str | None] = {}
+        # this tick's unsmoothed estimate (before the EMA), for the live "right now" readout; {} on no estimate
+        self.last_raw: dict[str, float | str] = {}
 
     def overrides_active(self, t: float) -> dict[str, bool]:
         """Which supervisor overrides apply at call time ``t``."""
@@ -252,6 +254,9 @@ class EmoteTracker:
             self._probs = probs if self._probs is None else a * probs + (1 - a) * self._probs
             self._av = av if self._av is None else a * av + (1 - a) * self._av
             d = self._prior_shift(float(out["distress"][0]), backend)
+            top_raw = STATE_ORDER[int(np.argmax(probs))]
+            self.last_raw = {"distress_raw": d, "state_raw": top_raw.value,
+                             "p_agitated_raw": float(probs[1]), "p_subdued_raw": float(probs[2])}
             self._distress = d if self._distress is None else a * d + (1 - a) * self._distress
             if "detail_probs" in out:
                 q = out["detail_probs"][0]
@@ -269,6 +274,7 @@ class EmoteTracker:
         else:
             self._conf *= c.silence_decay_per_s ** dt
             self.last_diag = {}
+            self.last_raw = {}
 
         # supervisor's low-confidence mark: caps what is reported, never the internal estimate, so the
         # reading recovers at once when the mark expires
