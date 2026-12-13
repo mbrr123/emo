@@ -84,6 +84,10 @@ def emote_card(r: dict | None) -> str:
     provisional = bool(r) and not r.get("baseline_ready")
     if provisional:
         sub += "<br>provisional: baseline still learning"
+    flags = [txt for key, txt in (("sup_fallback", "eGeMAPS fallback (supervisor)"),
+                                  ("sup_low_conf", "marked low-confidence (supervisor)")) if r.get(key)]
+    if flags:
+        sub += "<br>" + " · ".join(flags)
     return card("EMOTE · caller state", STATE_LABEL.get(pred, pred), STATE_COLOR.get(pred, "#868e96"), sub,
                 dim=provisional)
 
@@ -317,7 +321,7 @@ def call_summary(ticks: list[dict]) -> dict:
 # ------------------------------------------------------------------------------- LLM agents
 WHO_COLOR = {"EMOTE": "#6741d9", "Safety gate": "#c92a2a", "HAMILTON": "#1c7ed6", "HAMILTON validator": "#1971c2",
              "HAMILTON agent": "#862e9c", "Briefing agent": "#a61e4d", "Qwen3": "#5f3dc4", "Assistant": "#2b8a3e",
-             "Human agent": "#e8590c"}
+             "Human agent": "#e8590c", "EMOTE supervisor": "#0b7285", "EMOTE supervisor validator": "#1098ad"}
 
 
 def trace_events(records: list[dict]) -> list[dict]:

@@ -266,3 +266,89 @@ def make_backend(kind: str, model: str, base_url: str, max_tokens: int, temperat
     if kind == "llamacpp":
         return LlamaCppBackend(model, base_url, max_tokens, temperature)
     return None
+
+
+# ------------------------------------------------------------------------------- one model, one request
+class Busy(RuntimeError):
+    """The local model is serving another agent and this request does not wait (EMOTE supervisor)."""
+
+
+class LLMGate:
+    """One LLM request at a time on the local model server, with priorities.
+
+    Two agents share one Ollama on a laptop CPU: HAMILTON's decision / briefing agents (priority 1) and
+    the EMOTE supervisor (priority 0). Running both at once doubles the CPU the LLM takes away from
+    EMOTE's 1 s ticks and makes each reply slower. So requests are serialised: a higher-priority request
+    cancels a lower-priority one in flight (its stream is closed at the next token, which stops Ollama)
+    and waits for it to end; a request that may not wait (``wait_s=0``) fails with ``Busy``.
+    """
+
+    def __init__(self) -> None:
+        self._cv = threading.Condition()
+        self._holder: tuple[int, threading.Event] | None = None
+        self.preemptions = 0
+        self.busy_refusals = 0
+
+    def acquire(self, priority: int, cancel: threading.Event, wait_s: float) -> bool:
+        deadline = time.monotonic() + max(0.0, wait_s)
+        with self._cv:
+            while self._holder is not None:
+                held_p, held_cancel = self._holder
+                if priority > held_p and not held_cancel.is_set():
+                    held_cancel.set()  # pre-empt the lower-priority request
+                    self.preemptions += 1
+                rem = deadline - time.monotonic()
+                if rem <= 0 or cancel.is_set():
+                    self.busy_refusals += 1
+                    return False
+                self._cv.wait(min(rem, 0.1))
+            self._holder = (priority, cancel)
+            return True
+
+    def release(self) -> None:
+        with self._cv:
+            self._holder = None
+            self._cv.notify_all()
+
+    @property
+    def busy(self) -> bool:
+        return self._holder is not None
+
+
+class GatedBackend:
+    """Wraps a ``ChatBackend`` so every ``chat`` goes through an ``LLMGate``.
+
+    ``wait=True`` (HAMILTON): wait up to the request's own timeout, pre-empting lower priorities.
+    ``wait=False`` (EMOTE supervisor): raise ``Busy`` at once if the model is in use.
+    """
+
+    def __init__(self, inner: Any, gate: LLMGate, priority: int, wait: bool) -> None:
+        self.inner, self.gate, self.priority, self.wait = inner, gate, priority, wait
+        self.model = getattr(inner, "model", "")
+
+    def __getattr__(self, name: str) -> Any:  # warm(), base_url, ... pass through
+        return getattr(self.inner, name)
+
+    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, schema: dict[str, Any] | None,
+             timeout_s: float, max_tokens: int, cancel: threading.Event | None = None) -> ChatReply:
+        own = cancel if cancel is not None else threading.Event()
+        t0 = time.monotonic()
+        if not self.gate.acquire(self.priority, own, timeout_s if self.wait else 0.0):
+            if own.is_set():
+                raise Cancelled
+            raise Busy("local model busy with another agent")
+        try:
+            left = max(0.5, timeout_s - (time.monotonic() - t0))
+            return self.inner.chat(messages, tools, schema, left, max_tokens, cancel=own)
+        finally:
+            self.gate.release()
+
+
+_GATES: dict[str, LLMGate] = {}
+_GATES_LOCK = threading.Lock()
+
+
+def shared_gate(base_url: str) -> LLMGate:
+    """The process-wide gate for one model server URL (all agents in this process share it)."""
+    with _GATES_LOCK:
+        return _GATES.setdefault(base_url.rstrip("/"), LLMGate())
