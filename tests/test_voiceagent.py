@@ -17,7 +17,7 @@ def cfg():
 
 
 def test_script_walks_steps_and_closes(cfg):
-    s = Script(cfg)
+    s = Script(cfg.model_copy(update={"close_call": True}))
     steps = []
     while not s.done:
         line = s.next_line("normal", "continue")
@@ -259,3 +259,20 @@ def test_short_blip_is_not_an_answer(cfg):
     a._observe(_tick(10.0, True))
     a._observe(_tick(11.0, False, silence=1.2))
     assert a.turn == 2
+
+
+def test_demo_keeps_talking_after_negotiation(cfg):
+    """close_call false (default): after negotiation the agent cycles open follow-ups, never closes."""
+    s = Script(cfg)
+    kinds_steps = [(ln.kind, ln.step) for ln in (s.next_line("normal", "continue") for _ in range(20))]
+    assert not s.done and all(st != "closing" for _, st in kinds_steps)
+    assert s.next_line("deescalate", "slow_down_empathise").kind == "gentle"
+    assert s.next_line("handoff", "human_handoff").kind == "handoff" and s.done
+
+
+def test_close_call_true_ends_with_closing(cfg):
+    s = Script(cfg.model_copy(update={"close_call": True}))
+    steps = []
+    while not s.done:
+        steps.append(s.next_line("normal", "continue").step)
+    assert steps[-1] == "closing"

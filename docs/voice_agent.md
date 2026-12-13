@@ -48,6 +48,7 @@ comes from the latest tick, which the safety controller has already gated:
 - HANDOFF (any rule, or the operator button) → transfer line at your next pause (at most 2.5 s; it
   cuts its own line short if needed), then silence for the rest of the call.
 - No answer for 9 s → "Are you still there?" (twice, then it moves on).
+- After negotiation it does not close the call (`close_call: false`): it keeps asking open follow-up questions until a handoff or you press Stop, so there is always something to react to. Set `close_call: true` to end with the closing line.
 
 The agent reports its real script step to HAMILTON (instead of the clock-based schedule), and the
 JSONL gets `agent_say` / `agent_turn` rows (the agent's own text, and the borrower's turn timing and

@@ -75,6 +75,8 @@ class Script:
         self.empathy_i = 0
         self.reprompt_i = 0
         self.done = False
+        self.follow_i = 0
+        self.in_follow_up = False
 
     # ------------------------------------------------------------------ state
     @property
@@ -90,6 +92,11 @@ class Script:
         if self.line_i >= len(lines):
             if self.step == "closing":
                 self.done = True
+                return
+            if self.step == "negotiation" and not self.cfg.close_call:
+                # demo: keep the conversation going (open follow-ups) until a handoff or the operator stops
+                self.in_follow_up = True
+                self.line_i = 0
                 return
             self.step_i += 1
             self.line_i = 0
@@ -151,6 +158,8 @@ class Script:
         for st in SCRIPT_STEPS:
             out += [(self.fmt(s), False) for s in self.cfg.script[st].normal]
             out += [(self.fmt(s), True) for s in self.cfg.script[st].gentle]
+        out += [(self.fmt(s), False) for s in self.cfg.follow_up.normal]
+        out += [(self.fmt(s), True) for s in self.cfg.follow_up.gentle]
         out += [(s, True) for s in self.cfg.empathy]
         out += [(s, False) for s in self.cfg.reprompt]
         out.append((self.fmt(self.cfg.handoff), True))

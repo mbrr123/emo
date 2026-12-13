@@ -87,6 +87,21 @@ script:
     gentle:
       - "Thank you for staying on the line with me. I'll send a short summary by SMS, and you can call us back any time. Take care."
 
+# After negotiation the agent does NOT close the call by default (close_call: false): for the live demo
+# it keeps asking open follow-up questions (cycled) until a handoff or the operator presses Stop, so the
+# borrower always has a line to react to. close_call: true goes on to the closing step and ends.
+close_call: false
+follow_up:
+  normal:
+    - "I understand. Could you tell me a bit more about what's making the payment difficult right now?"
+    - "Okay. When do you expect your situation to change, so we can plan around it?"
+    - "Is there anyone else in the household who helps with the loan payments? How does that usually work?"
+    - "I see. If we come back to the overdue amount, what would you suggest as the next step?"
+  gentle:
+    - "Take your time. What would help you most right now?"
+    - "There's no rush. Tell me what's on your mind, and we'll take it from there."
+    - "I'm listening. What's the hardest part of this for you at the moment?"
+
 # Short empathetic openers, spoken before a gentle line (rotated).
 empathy:
   - "I can hear this is a lot right now."

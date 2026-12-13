@@ -67,6 +67,8 @@ class VoiceAgentConfig(_Cfg):
     llm_line_max_chars: int = Field(240, ge=20, le=1000)
     max_offers: int = Field(2, ge=0, le=5)
     script: dict[str, StepLines]
+    close_call: bool = False
+    follow_up: StepLines
     empathy: list[str] = Field(min_length=1)
     offer: list[str] = Field(min_length=1)
     reprompt: list[str] = Field(min_length=1)
