@@ -227,9 +227,11 @@ fallback is in force; tick records carry `sup_status`, `sup_fallback`, `sup_low_
 **Effect on accuracy** (`eval/supervisor_report.md`, `python -m air.evaluation.supervisor_eval`):
 measured with every action forced on whenever its check fires (the most the LLM could do), on the 40
 stitched calls, the same calls with noise, and 24 LibriSpeech neutral calls; never the locked holdout.
-The eGeMAPS fallback cut distress AUROC on clean calls (0.896 to 0.882) and the re-anchor raised false
-alarms on neutral speech (de-escalate 36.9% to 38.5%), so both ship off. The low-confidence mark moved
-nothing. With the shipped defaults the supervisor does not change EMOTE's accuracy or any call decision.
+On the CREMA-D + MOSEI model the eGeMAPS fallback cut distress AUROC (0.918 to 0.914 clean, 0.788 to
+0.771 noisy), so it ships off. The re-anchor helped detection a little (+0.003 / +0.008) but made
+HAMILTON slow down more on neutral speech (continue 46.2% to 44.1%), so it ships off too. The
+low-confidence mark moved nothing. With the shipped defaults the supervisor does not change EMOTE's
+accuracy or any call decision.
 
 **Sharing the model with HAMILTON.** Both agents use the same Ollama, and on a laptop CPU two
 requests at once take CPU from EMOTE and slow each other down. Every request goes through one

@@ -145,7 +145,9 @@ class TrackerConfig:
     reliability_full_at: float = 0.6
     unready_baseline_factor: float = 0.85
     fallback_factor: float = 0.9  # egemaps backend is a little less trusted
-    smooth: float = 0.5  # EMA weight of the newest tick (5 s windows overlap by 4 s)
+    # EMA weight of the newest tick (5 s windows overlap by 4 s). 0.35 (was 0.5): per-second AUROC on the
+    # 40 stitched calls 0.859 -> 0.876, calm intro in normal mode 35% -> 52%, protection unchanged.
+    smooth: float = 0.35
     silence_decay_per_s: float = 0.97
     evidence_top_k: int = 3
     adv_ref_ticks: int = 60  # memory of the caller's own w2v2 A/D/V (accepted baseline ticks only)

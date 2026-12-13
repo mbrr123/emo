@@ -304,7 +304,7 @@ FMT = {"auroc": ("Distress AUROC", "{:.3f}"), "auroc_noisy_ticks": ("AUROC in no
        "committed_distress_share": ("Baseline commits with distress", "{:.1%}"),
        "baseline_mem_distress_share": ("Baseline memory that is distress", "{:.1%}"),
        "normal_share": ("Normal share", "{:.1%}"), "deescalate_share": ("De-escalate share", "{:.1%}"),
-       "calls_handed_off": ("Calls handed off", "{:.0%}"), "distress_p90": ("Distress p90", "{:.2f}"),
+       "calls_handed_off": ("Calls handed off", "{:.0%}"), "continue_share": ("Continue executed", "{:.1%}"), "distress_p90": ("Distress p90", "{:.2f}"),
        "fallback_tick_share": ("Ticks on fallback", "{:.1%}"), "low_conf_tick_share": ("Ticks marked low-conf", "{:.1%}")}
 
 

@@ -16,8 +16,8 @@ history_s: 60.0
 # Defaults below follow eval/supervisor_report.md (2026-12-13, tuning sets only). An action that hurt
 # any accuracy measure ships switched off.
 use_fallback:
-  enabled: false            # OFF: on clean stitched calls it fired on 9% of ticks and cut distress AUROC
-                            # 0.896 -> 0.882; in heavy noise both models are at chance, so it gained ~0.003
+  enabled: false            # OFF: distress AUROC 0.918 -> 0.914 on clean stitched calls, 0.788 -> 0.771 on
+                            # noisy copies (CREMA-D + MOSEI model)
   reliability_below: 0.45
   snr_below_db: 8.0
   lookback_s: 5.0
@@ -25,8 +25,8 @@ use_fallback:
   hold_s: 15.0
 
 reanchor_baseline:
-  enabled: false            # OFF: AUROC +0.002 (clean) / +0.004 (noisy), baseline memory that is distress
-                            # 38.5% -> 37.9%, but on LibriSpeech neutral calls de-escalate share 36.9% -> 38.5%
+  enabled: false            # OFF: AUROC +0.003 (clean) / +0.008 (noisy), but on LibriSpeech neutral calls
+                            # HAMILTON's continue share fell 46.2% -> 44.1% (more needless slow-downs)
   lookback_s: 30.0
   suspect_at: 0.35
   min_suspect_ticks: 3
