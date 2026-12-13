@@ -255,7 +255,9 @@ class LiveCall:
     def __init__(self, call_id: str = "live", out_dir: str | Path | None = "runs", device: int | str | None = None,
                  holdoff_s: float = 0.3, control_port: int | None = None,
                  on_record: Callable[[dict], None] | None = None, max_seconds: float | None = None,
-                 **pipeline_kw) -> None:
+                 source_factory: Callable[[RingBuffer], object] | None = None, **pipeline_kw) -> None:
+        """``source_factory(ring)`` replaces the microphone with another source that has ``start()`` and
+        ``stop()`` and writes 16 kHz audio into the ring in real time (simulated borrower, tests)."""
         from air.audio.config import load_config
         from air.audio.ring import RingBuffer
         from air.audio.sources import MicSource
@@ -264,7 +266,8 @@ class LiveCall:
         self.cfg = load_config()
         self.call_id = call_id
         self.ring = RingBuffer(int(self.cfg.ring_buffer_s * self.cfg.sample_rate))
-        self.mic = MicSource(self.ring, self.cfg.sample_rate, device)
+        self.mic = (source_factory(self.ring) if source_factory is not None
+                    else MicSource(self.ring, self.cfg.sample_rate, device))
         gate = HalfDuplexGate(self.cfg.sample_rate, holdoff_s=holdoff_s, position=lambda: self.ring.written)
         self.pipeline = CallPipeline.create(call_id, realtime=True, gate=gate, **pipeline_kw)
         out = Path(out_dir) if out_dir is not None else None
@@ -281,8 +284,17 @@ class LiveCall:
         self._threads: list[threading.Thread] = []
 
     # hooks for the speaking assistant
+    def call_time(self) -> float:
+        """Current capture position in call seconds (the clock the tick records use)."""
+        return self.ring.written / self.cfg.sample_rate
+
     def agent_start(self) -> None:
         self.pipeline.gate.agent_start()
+
+    def request_handoff(self, who: str = "operator (manual backup)") -> None:
+        """Force HANDOFF from outside (dashboard backup button / UDP ``handoff``); logged as such."""
+        log.warning("handoff requested by %s", who)
+        self.pipeline.controller.request_handoff(who)
 
     def agent_end(self) -> None:
         self.pipeline.gate.agent_end()
@@ -332,6 +344,8 @@ class LiveCall:
                     self.agent_end()
                 elif msg == "stop":
                     self._stop.set()
+                elif msg == "handoff":
+                    self.request_handoff()
         finally:
             sock.close()
 
@@ -367,13 +381,36 @@ class LiveCall:
 
 
 def run_mic(call_id: str = "live", out_dir: str | Path | None = "runs", seconds: float | None = None,
-            **kw) -> dict:
-    """Run a live microphone call until Ctrl+C or ``seconds``; returns the call summary."""
+            voice_agent=None, **kw) -> dict:  # noqa: ANN001 - air.voiceagent.CollectorAgent, imported lazily
+    """Run a live microphone call until Ctrl+C or ``seconds``; returns the call summary.
+
+    With ``voice_agent`` (an ``air.voiceagent.CollectorAgent``), the agent speaks the collection script
+    over the call: it reports its script step to HAMILTON, mutes the mic while it talks and logs its
+    lines into the same JSONL.
+    """
     t0 = time.perf_counter()
+    if voice_agent is not None:
+        kw.setdefault("script_step", voice_agent.script_step)
+        user_cb = kw.pop("on_record", None)
+
+        def on_record(r: dict) -> None:
+            voice_agent.on_record(r)
+            if user_cb is not None:
+                user_cb(r)
+
+        kw["on_record"] = on_record
     live = LiveCall(call_id, out_dir, max_seconds=seconds, **kw)
+    if voice_agent is not None:
+        voice_agent.call_id = call_id
+        voice_agent.attach(live.agent_start, live.agent_end, live.call_time, live.sink.write)
     with live:
+        if voice_agent is not None:
+            voice_agent.start()
         try:
             live.wait()
         except KeyboardInterrupt:
             pass
+        finally:
+            if voice_agent is not None:
+                voice_agent.stop()
     return summarize([r for r in live.sink.records if r.get("kind") == "tick"], time.perf_counter() - t0, call_id)

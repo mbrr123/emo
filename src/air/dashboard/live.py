@@ -48,6 +48,7 @@ st.markdown("""<style>
 .kv {font-size: 0.95rem; color: #495057;}
 </style>""", unsafe_allow_html=True)
 st.markdown(cv.CSS, unsafe_allow_html=True)
+st.markdown(cv.VOICE_CSS, unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------------------- controls
@@ -129,6 +130,18 @@ with st.sidebar:
                                index=len(files) - 1 if up is not None else 0)
         else:
             st.info("Put WAV files in demo_audio/ or upload one.")
+    voice = False
+    sim_wav = None
+    if source == "Microphone":
+        voice = st.checkbox("Collector voice agent (talks to you)", value=True,
+                            help="The agent speaks the collection script through the speakers and waits for you to "
+                                 "answer (voice activity only, no words are recognised). It slows down and "
+                                 "empathises in De-escalate and says it is transferring you on Handoff. "
+                                 "Untick for the listen-only demo.")
+    elif source == "Replay a recording" and wav is not None and Path(wav).with_suffix(".labels.csv").exists():
+        if st.checkbox("Rehearse the voice agent with this recording as the borrower", value=False,
+                       help="Each agent line is answered by the next labelled turn of the recording."):
+            sim_wav = wav
     fast = st.checkbox("Light model (eGeMAPS only)", value=False,
                        help="Skips wav2vec2. Use if the laptop cannot keep up (tick time above ~800 ms).")
     use_llm = st.checkbox("Qwen3 agents (local LLM)", value=True,
@@ -164,11 +177,19 @@ with st.sidebar:
             call_id = datetime.now().strftime("live-%Y%m%d-%H%M%S")
             st.session_state.run = LiveRun.start(call_id, RUNS, cwd=REPO, mic=source == "Microphone",
                                                  device=device, wav=wav, egemaps_only=fast, llm=use_llm,
-                                                 llm_model=llm_model)
+                                                 llm_model=llm_model, voice_agent=voice, sim_borrower=sim_wav)
             st.rerun()
     if c2.button("Stop", disabled=not (run and run.alive), width="stretch"):
         run.stop()
         st.rerun()
+
+    if run is not None and run.alive and getattr(run, "control_port", None):
+        with st.expander("Operator backup"):
+            st.caption("Forces the handoff if the live demo needs it. Logged as an operator handoff, not as "
+                       "detected distress.")
+            if st.button("Force handoff now", width="stretch"):
+                run.send("handoff")
+                st.toast("Handoff requested")
 
     t_cut = None
     if isinstance(run, RecordedRun) and run.ticks():
@@ -380,6 +401,13 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
     # a watchdog record newer than the last tick means the pipeline stalled and the controller acted alone
     wd = [r for r in records if r.get("kind") == "watchdog"]
     stalled = wd[-1] if wd and (wd[-1].get("wall_time") or 0) > (last.get("wall_time") or 0) else None
+    if cv.voice_rows(records):
+        v1, v2 = st.columns([1, 2.2])
+        with v1:
+            st.markdown(cv.voice_status_html(records, last.get("script_step")), unsafe_allow_html=True)
+            st.markdown(cv.brief_html(last), unsafe_allow_html=True)
+        with v2:
+            st.markdown(cv.conversation_html(records), unsafe_allow_html=True)
     a, b, c, d = st.columns([1, 1, 1.05, 1.25])
     with a:
         st.markdown(cv.emote_card(last), unsafe_allow_html=True)
@@ -403,7 +431,8 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
         st.markdown("**Agent trace** · EMOTE → HAMILTON → safety gate → Qwen3 agents → tools", unsafe_allow_html=True)
         st.markdown(cv.trace_html(cv.trace_events(records)), unsafe_allow_html=True)
     with f:
-        st.markdown(cv.brief_html(last), unsafe_allow_html=True)
+        if not cv.voice_rows(records):  # with the voice agent the brief sits under its status card
+            st.markdown(cv.brief_html(last), unsafe_allow_html=True)
         st.markdown(cv.agent_html(last), unsafe_allow_html=True)
     st.markdown(cv.legend_html(), unsafe_allow_html=True)
     st.plotly_chart(cv.call_timeline(ticks, None if whole_call else WINDOW_S, show_forecast,

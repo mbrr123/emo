@@ -28,15 +28,22 @@ def free_udp_port() -> int:
 
 def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device: int | str | None = None,
                  wav: str | Path | None = None, egemaps_only: bool = False, control_port: int | None = None,
-                 python: str | None = None, llm: bool = False, llm_model: str | None = None) -> list[str]:
+                 python: str | None = None, llm: bool = False, llm_model: str | None = None,
+                 voice_agent: bool = False, sim_borrower: str | Path | None = None) -> list[str]:
     """Command line for the ``air.pipeline`` child process the screen starts."""
     cmd = [python or sys.executable, "-m", "air.pipeline"]
-    if mic:
+    if sim_borrower is not None:  # voice agent rehearsal: a recorded borrower answers instead of the mic
+        cmd += ["--voice-agent", "--sim-borrower", str(sim_borrower)]
+        if control_port:
+            cmd += ["--control-port", str(control_port)]
+    elif mic:
         cmd += ["--mic"]
         if device is not None and device != "":
             cmd += ["--device", str(device)]
         if control_port:
             cmd += ["--control-port", str(control_port)]
+        if voice_agent:
+            cmd += ["--voice-agent"]
     else:
         if wav is None:
             raise ValueError("replay needs a wav")
@@ -76,7 +83,7 @@ class LiveRun:
     def start(cls, call_id: str, out_dir: str | Path, cwd: str | Path | None = None, **kw) -> LiveRun:
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
-        port = free_udp_port() if kw.get("mic", True) else None
+        port = free_udp_port() if kw.get("mic", True) or kw.get("sim_borrower") else None
         run = cls(call_id, out, pipeline_cmd(call_id=call_id, out_dir=out, control_port=port, **kw), port)
         if run.jsonl.exists():
             run.jsonl.unlink()
@@ -132,6 +139,17 @@ class LiveRun:
             return "\n".join(self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:
             return ""
+
+    def send(self, msg: str) -> bool:
+        """UDP control message to the running pipeline (start / end / stop / handoff)."""
+        if not (self.alive and self.control_port):
+            return False
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.sendto(msg.encode("ascii"), ("127.0.0.1", self.control_port))
+            return True
+        except OSError:
+            return False
 
     def stop(self, timeout: float = 8.0) -> None:
         if not self.alive:

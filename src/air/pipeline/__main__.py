@@ -9,6 +9,21 @@ import logging
 from air.pipeline.run import find_audio, run_batch, run_file, run_mic
 
 
+def make_agent(a: argparse.Namespace):  # noqa: ANN201 - air.voiceagent.CollectorAgent
+    """The collector voice agent, with every fixed line rendered before the mic opens."""
+    from air.voiceagent import TTS, CollectorAgent, NullPlayer, load_config
+
+    cfg = load_config()
+    if a.speaker is not None:
+        dev = int(a.speaker) if a.speaker.isdigit() else a.speaker
+        cfg = cfg.model_copy(update={"tts": cfg.tts.model_copy(update={"output_device": dev})})
+    tts = TTS(cfg.tts, backend=a.tts)
+    agent = CollectorAgent(cfg, tts, player=NullPlayer() if a.sim_borrower and tts.backend == "silent" else None)
+    took = agent.prerender()
+    print(f"voice agent: TTS {tts.describe()}, {len(agent.script.all_clips())} lines ready in {took:.1f} s", flush=True)
+    return agent
+
+
 def main(argv: list[str] | None = None) -> None:
     """CLI: run recordings, folders or the live microphone through the full pipeline."""
     ap = argparse.ArgumentParser(prog="python -m air.pipeline")
@@ -22,7 +37,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="pace file replay (1 = real time, wall-clock safety); default: as fast as possible")
     ap.add_argument("--turns", default=None, help="agent turns CSV (start,end s) for a single file")
     ap.add_argument("--labels", default=None, help="labels CSV (start,end,state) for a single file")
-    ap.add_argument("--holdoff", type=float, default=0.3, help="half-duplex hold-off after TTS ends (s)")
+    ap.add_argument("--holdoff", type=float, default=None,
+                    help="half-duplex hold-off after TTS ends (s); default 0.3, or the voice agent's turns.holdoff_s")
     ap.add_argument("--no-half-duplex", action="store_true", help="files: ignore .turns.csv (A/B the gate)")
     ap.add_argument("--control-port", type=int, default=None, help="mic: UDP port for start/end/stop")
     ap.add_argument("--egemaps-only", action="store_true", help="skip wav2vec2 (fallback backend)")
@@ -32,6 +48,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--llm-model", default=None, help="override the Ollama model in config/hamilton.yaml (e.g. qwen3:1.7b)")
     ap.add_argument("--supervisor", choices=["llm", "rules", "off"], default=None,
                     help="EMOTE supervisor policy (default: config/emote_supervisor.yaml; llm needs --llm)")
+    ap.add_argument("--voice-agent", action="store_true",
+                    help="mic: the collector voice agent speaks the script and hands off on HANDOFF (config/voice_agent.yaml)")
+    ap.add_argument("--tts", default=None, help="voice agent: override tts.backend (piper | sapi | pyttsx3 | espeak | silent)")
+    ap.add_argument("--speaker", default=None, help="voice agent: output device index or name")
+    ap.add_argument("--sim-borrower", default=None, metavar="WAV",
+                    help="voice agent rehearsal without a person: answer each agent line with the next labelled turn "
+                         "of WAV (needs WAV.labels.csv) instead of the mic")
     ap.add_argument("--quiet", action="store_true", help="no per-tick lines")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -58,6 +81,23 @@ def main(argv: list[str] | None = None) -> None:
               f"{'  [low-confidence mark]' if r.get('sup_low_conf') else ''}"
               f"  {r['total_ms']:.0f} ms", flush=True)
 
+    if a.voice_agent or a.sim_borrower:
+        if not (a.mic or a.sim_borrower):
+            ap.error("--voice-agent needs --mic (or --sim-borrower WAV)")
+        agent = make_agent(a)
+        holdoff = a.holdoff if a.holdoff is not None else agent.cfg.turns.holdoff_s
+        if a.sim_borrower:
+            from air.voiceagent.sim import SimBorrower, load_turns
+
+            turns = load_turns(a.sim_borrower)
+            kw["source_factory"] = lambda ring: SimBorrower(ring, agent, turns)
+        dev = int(a.device) if a.device and a.device.isdigit() else a.device
+        s = run_mic(a.call_id or "live", a.out, a.seconds, device=dev, holdoff_s=holdoff,
+                    control_port=a.control_port, on_record=show, voice_agent=agent, **kw)
+        print(json.dumps(s, indent=1, default=str))
+        return
+    if a.holdoff is None:
+        a.holdoff = 0.3
     if a.mic:
         dev = int(a.device) if a.device and a.device.isdigit() else a.device
         s = run_mic(a.call_id or "live", a.out, a.seconds, device=dev, holdoff_s=a.holdoff,

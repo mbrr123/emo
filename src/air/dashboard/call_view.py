@@ -419,3 +419,106 @@ def brief_html(r: dict | None) -> str:
         str(r.get("brief_status")), f"template ({r.get('brief_status')})")
     lines = "".join(f"<div>{_e(ln)}</div>" for ln in str(text).splitlines())
     return f"<div class='brief'><div class='hd'>Handoff brief for the human agent · {_e(src)}</div>{lines}</div>"
+
+
+# ------------------------------------------------------------------------------- collector voice agent
+VOICE_CSS = """<style>
+.convo {height: 230px; overflow-y: auto; border: 1px solid #e9ecef; border-radius: 10px; padding: 6px 10px;
+        background: #fcfcfd; display: flex; flex-direction: column-reverse; font-size: 0.93rem;}
+.convo .say {margin: 4px 0; padding: 4px 8px; border-radius: 10px; background: #e7f5ff; max-width: 92%;}
+.convo .say.gentle, .convo .say.llm {background: #fff4e6;}
+.convo .say.offer {background: #e3fafc;}
+.convo .say.handoff {background: #ffe3e3; font-weight: 600;}
+.convo .bor {margin: 3px 0 3px auto; padding: 2px 8px; border-radius: 10px; background: #f1f3f5; color: #495057;
+             font-size: 0.82rem; text-align: right;}
+.convo .t {color: #868e96; font-size: 0.75rem; margin-right: 4px; font-variant-numeric: tabular-nums;}
+.convo .tag {font-size: 0.72rem; color: #495057; border: 1px solid #ced4da; border-radius: 6px; padding: 0 4px;
+             margin-left: 4px;}
+.xfer {border-radius: 14px; padding: 14px 18px; color: white; background: #c92a2a; margin-bottom: 6px;
+       animation: pulse 1.2s ease-in-out 3;}
+.xfer h2 {margin: 0; color: white; font-size: 1.7rem; padding: 0;}
+@keyframes pulse {0% {opacity: 1;} 50% {opacity: .55;} 100% {opacity: 1;}}
+</style>"""
+
+LINE_KIND_LABEL = {"script": "script", "gentle": "empathise", "llm": "Qwen3 line", "offer": "hardship request noted",
+                   "handoff": "handoff", "reprompt": "re-prompt"}
+VOICE_STATUS = {"speaking": ("Agent speaking · mic muted", "#1c7ed6"),
+                "listening": ("Listening to the borrower", "#2e9e5b"),
+                "handed_off": ("Transferred to a human colleague", "#c92a2a"),
+                "ended": ("Call closed by the agent", "#495057"),
+                "error": ("Voice agent stopped (error)", "#868e96")}
+
+
+def voice_rows(records: list[dict]) -> list[dict]:
+    """The voice agent's lines and borrower-turn events, in call order."""
+    return [r for r in records if r.get("kind") in ("agent_say", "agent_turn")]
+
+
+def voice_status(records: list[dict]) -> str | None:
+    """speaking | listening | handed_off | ended | error, or None if no voice agent ran."""
+    rows = voice_rows(records)
+    if not rows:
+        return None
+    status = "listening"
+    for r in rows:
+        if r.get("kind") == "agent_say":
+            status = "speaking"
+        elif r.get("event") in ("handed_off", "ended", "error"):
+            status = r["event"]
+    if status == "speaking":
+        last = next(r for r in reversed(rows) if r.get("kind") == "agent_say")
+        if (last.get("wall_time") or 0) + float(last.get("dur_s") or 0) + 0.3 < _now():
+            status = "listening"
+        later = [r for r in rows if r.get("kind") == "agent_turn" and r.get("event") == "agent_line_cut"
+                 and (r.get("wall_time") or 0) >= (last.get("wall_time") or 0)]
+        if later:
+            status = "listening"
+    return status
+
+
+def _now() -> float:
+    import time
+
+    return time.time()
+
+
+def voice_status_html(records: list[dict], step: str | None = None) -> str:
+    """Big status card for the voice agent (red transfer banner once it has handed off)."""
+    st = voice_status(records)
+    if st is None:
+        return ""
+    if st == "handed_off":
+        say = next((r for r in reversed(records) if r.get("kind") == "agent_say" and r.get("line_kind") == "handoff"),
+                   {})
+        return (f"<div class='xfer'><p class='lbl' style='margin:0'>COLLECTOR VOICE AGENT</p>"
+                f"<h2>Transferred to a human colleague</h2>"
+                f"<p class='sub' style='margin:4px 0 0 0'>at {float(say.get('t') or 0):.0f} s · the agent has stopped "
+                "talking · brief below</p></div>")
+    title, color = VOICE_STATUS.get(st, (st, "#495057"))
+    sub = f"script step <b>{_e((step or '').replace('_', ' '))}</b>" if step else ""
+    return card("Collector voice agent", title, color, sub)
+
+
+def conversation_html(records: list[dict], n: int = 30) -> str:
+    """The agent's own lines and the borrower's turns (timing and voice state only: no words are heard)."""
+    out = []
+    for r in voice_rows(records)[-n:]:
+        t = f"<span class='t'>{float(r.get('t') or 0):5.0f} s</span>"
+        if r.get("kind") == "agent_say":
+            k = r.get("line_kind") or "script"
+            tag = LINE_KIND_LABEL.get(k, k)
+            mode = r.get("mode")
+            out.append(f"<div class='say {_e(k)}'>{t}<b>Agent:</b> {_e(r.get('line'))}"
+                       f"<span class='tag'>{_e(tag)}</span>"
+                       + (f"<span class='tag' style='color:{MODE_COLOR.get(mode, '#495057')}'>{_e(MODE_LABEL.get(mode, mode))}</span>"
+                          if mode else "") + "</div>")
+        elif r.get("event") == "borrower_turn_end":
+            pred = r.get("pred") or "uncertain"
+            out.append(f"<div class='bor'>{t}Borrower spoke {float(r.get('speech_s') or 0):.1f} s · "
+                       f"<span style='color:{STATE_COLOR.get(pred, '#495057')}'>{_e(STATE_LABEL.get(pred, pred))}</span>"
+                       f" · distress {_fmt(r.get('distress_prob'))}</div>")
+        elif r.get("event") == "agent_line_cut":
+            out.append(f"<div class='bor'>{t}agent stopped its line for the handoff</div>")
+    if not out:
+        return "<div class='convo'><div class='kv'>Waiting for the agent's first line...</div></div>"
+    return "<div class='convo'>" + "".join(reversed(out)) + "</div>"

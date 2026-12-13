@@ -113,6 +113,7 @@ class SafetyController:
             self._last_state: EmoteState | None = None
             self._last_rx: float | None = None
             self._fault: str | None = None
+            self._operator: str | None = None
             self._distress_hist: deque[bool] = deque(maxlen=self.cfg.distress_n)
             self._low_rel_since: float | None = None
             self._low_conf_since: float | None = None
@@ -141,6 +142,13 @@ class SafetyController:
         with self._lock:
             if self._fault is None:
                 self._fault = str(reason) or "unspecified fault"
+
+    def request_handoff(self, reason: str = "operator") -> None:
+        """A person (the demo operator / a supervisor listening in) asks for a handoff. Like a fault it
+        can only make the call stricter; it is logged under rule 1 with its own reason."""
+        with self._lock:
+            if self._operator is None:
+                self._operator = str(reason) or "operator"
 
     def observe(self, state: object, now: float) -> None:
         """Record one EMOTE update. Never raises; bad input becomes a fault."""
@@ -190,7 +198,10 @@ class SafetyController:
         cfg = self.cfg
         s = self._last_state
 
-        # Rule 1: fail-safe
+        # Rule 1: fail-safe (and a person asking for a handoff)
+        if self._operator is not None:
+            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"Handoff requested by {self._operator}",
+                            {"operator": 1.0})
         if self._fault is not None:
             return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"Critical failure: {self._fault}")
         if s is None or self._last_rx is None:
