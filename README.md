@@ -70,16 +70,17 @@ Every number links to the report that holds it; each report names the script tha
 
 | What is measured | Result | Data | Report (script) |
 |---|---|---|---|
-| Distress detection, AUROC | **0.908** (95% CI 0.89–0.92) | CREMA-D, 18 actors never trained on | [emote_report.md](eval/emote_report.md) (`air.emote.train`) |
-| Quiet distress (sad, low-intensity fear), AUROC | **0.916** (0.89–0.94) | same | same |
-| Cross-corpus distress AUROC | 0.718 (0.67–0.77) | RAVDESS, never trained on | same |
-| Real (non-acted) TV dialogue, distress AUROC | 0.744 (0.72–0.77); guest speakers only 0.721 (0.65–0.81) | MELD test (train split is used in training; main cast appears in every split) | [emote_report.md](eval/emote_report.md) |
-| Phone channel (8 kHz, 300–3400 Hz, mu-law) | AUROC 0.908 → 0.882 | CREMA-D test | [emote_benchmark_telephone.md](eval/emote_benchmark_telephone.md) (`air.emote.benchmark --channel telephone`) |
-| Calibration of distress probability, ECE | 0.059 | CREMA-D test | [emote_report.md](eval/emote_report.md) |
+| Distress detection, AUROC | **0.911** (95% CI 0.89–0.93) | CREMA-D, 18 actors never trained on | [emote_report.md](eval/emote_report.md) (`air.emote.train`) |
+| Quiet distress (sad, low-intensity fear), AUROC | **0.934** (0.91–0.95) | same | same |
+| Cross-corpus distress AUROC | 0.723 (0.67–0.77) | RAVDESS, never trained on | same |
+| Natural speech, unseen corpus: distress AUROC | 0.668 (0.64–0.70); guest speakers only 0.691 (0.62–0.79) | MELD test (TV dialogue, never trained on) | [emote_report.md](eval/emote_report.md) |
+| Natural speech, held-out videos: distress AUROC | 0.699 (0.64–0.75) | CMU-MOSEI test videos (train videos are used in training) | same |
+| Phone channel (8 kHz, 300–3400 Hz, mu-law) | AUROC 0.911 → 0.894 | CREMA-D test | [emote_benchmark_telephone.md](eval/emote_benchmark_telephone.md) (`air.emote.benchmark --channel telephone`) |
+| Calibration of distress probability, ECE | 0.039 | CREMA-D test | [emote_report.md](eval/emote_report.md) |
 | Agent kept pushing while caller was distressed | **0.0%** of distressed ticks | 40 stitched calls, CREMA-D test actors | [decision_report.md](eval/decision_report.md) (`air.evaluation.decisions`) |
-| Calls handed off before any distress | **5%**, 2 of 40 (was 60% before the 12 Dec fixes) | same | same |
-| Calm opening kept in normal mode | 34.6% (23.5–46.7%) of calm-opening ticks | same | same |
-| Neutral read speech: share of ticks in normal mode | 59.2%; 8% of calls handed off | LibriSpeech, held-out half of speakers | [calm_calls_report.md](eval/calm_calls_report.md) (`air.evaluation.calm_calls`) |
+| Calls handed off before any distress | **2%**, 1 of 40 (was 60% before the 12 Dec fixes) | same | same |
+| Calm opening kept in normal mode | 34.1% (20.2–48.1%) of calm-opening ticks | same | same |
+| Neutral read speech: share of ticks in normal mode | 89.4%; no calls handed off | LibriSpeech, held-out half of speakers | [calm_calls_report.md](eval/calm_calls_report.md) (`air.evaluation.calm_calls`) |
 | Forecaster changes a safety decision | 0 of 3,447 ticks (on, off, or crashing every tick) | 40 stitched calls | [forecast_report.md](eval/forecast_report.md) (`air.forecast.compare`) |
 | Forecast quality, AUROC at 15 s | 0.640 (persistence baseline 0.705) | same | same |
 
@@ -87,7 +88,7 @@ Brackets are 95% intervals from resampling whole speakers. Detection, forecastin
 
 ### Evaluation protocol
 
-- **Speaker-independent splits wherever the corpus allows.** CREMA-D is split by actor (18 test actors); RAVDESS is never trained on. MELD's train split is used in training, but its six main cast members appear in every split, so we also report MELD test on guest speakers only. No clip-level leakage.
+- **Speaker-independent splits wherever the corpus allows.** CREMA-D is split by actor (18 test actors) and CMU-MOSEI by video (one speaker per video); RAVDESS and MELD are never trained on. MELD's main cast appears in every MELD split, so we also report MELD on guest speakers only. No clip-level leakage.
 - **A locked final-test set.** On 12 Dec, after the 18 CREMA-D test actors had been used to tune decisions, we reserved a fresh set in [`config/demo_holdout.yaml`](config/demo_holdout.yaml): 8 CREMA-D actors removed from training, RAVDESS actors 19–24, MELD dev, LibriSpeech test-clean, and 5 stitched demo calls built only from the locked actors. [`src/air/holdout.py`](src/air/holdout.py) drops these speakers from every fitting script and raises if one slips in; [`tests/test_holdout.py`](tests/test_holdout.py) checks it. The set is scored once, at code freeze; it has **not** been scored yet, so no number above comes from it.
 - **Training/serving match.** Training features come from running every clip through the same live `FrontEnd` the demo uses, so the heads see exactly what they see at serving time.
 
@@ -128,10 +129,10 @@ Component reference (front end, EMOTE, forecaster, HAMILTON, runner, dashboard):
 
 We would rather you read these here than find them yourself.
 
-- **No real collection calls.** Every result is on acted speech (CREMA-D, RAVDESS), read speech (LibriSpeech), TV dialogue (MELD) or stitched calls made from acted clips. Accuracy on real borrowers over real phone lines is unmeasured. The drop from 0.908 on CREMA-D to 0.718 on RAVDESS and 0.744 on MELD (even after training on MELD, with only 36% of MELD's distress clips caught at the 0.5 threshold) shows the domain gap is real.
+- **No real collection calls.** Every result is on acted speech (CREMA-D, RAVDESS), read speech (LibriSpeech), TV dialogue (MELD), YouTube monologues (CMU-MOSEI) or stitched calls made from acted clips. Accuracy on real borrowers over real phone lines is unmeasured. The drop from 0.911 on acted CREMA-D to 0.668 on MELD and 0.699 on held-out MOSEI videos shows the domain gap is real. At the 0.5 threshold EMOTE catches only 27% of MELD's and 10% of MOSEI's distress clips: natural distress is quieter than acted distress, and the sustained-distress handoff rule will rarely fire on it.
 - **"Distress" is a proxy.** The label is acted anger, fear and sadness. Real financial distress may sound different, and anger is not the same as distress; the internal five-way estimate keeps them apart, but the safety rule does not yet.
-- **Calm openings still trigger de-escalation.** Only about a third of calm-opening ticks stay in normal mode on the stitched calls, and 8% of neutral LibriSpeech calls were handed off; 2 of 40 stitched calls were handed off before any distress. The error is in the safe direction (slowing down, not pushing), but it costs collection effectiveness.
-- **Baseline contamination.** 48% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
+- **Calm openings still trigger de-escalation.** Only about a third of calm-opening ticks stay in normal mode on the stitched calls, and 1 of 40 stitched calls was handed off before any distress. On neutral LibriSpeech speech no call was handed off, but 11% of ticks were still in de-escalation. The error is in the safe direction (slowing down, not pushing), but it costs collection effectiveness.
+- **Baseline contamination.** 47.9% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
 - **The forecaster is weaker than a persistence baseline** (AUROC 0.64 vs 0.71 at 15 s). That is why it is advisory: it is shown and logged, and no safety rule reads it. Its transition rates are a stated prior, because no dataset records how a borrower's state changes second by second.
 - **Stitched calls are not ground truth for dynamics.** We chose the block order, so they test the loop, not how real callers move between states.
 - **Licences.** openSMILE and the audEERING wav2vec2 model are research / non-commercial only. Fine for a hackathon; replace before any production use.

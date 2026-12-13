@@ -4,7 +4,7 @@ How every reported number is produced, on which data, and what it does and does 
 
 ## Principles
 
-1. **Speaker-independent where possible.** CREMA-D, RAVDESS and LibriSpeech are split by speaker, and no speaker contributes to both fitting and scoring of the same number. MELD cannot be: its six main cast members speak in every split, so MELD results are also reported on guest speakers only.
+1. **Speaker-independent where possible.** CREMA-D, RAVDESS and LibriSpeech are split by speaker, CMU-MOSEI by video (one speaker per video),, and no speaker contributes to both fitting and scoring of the same number. MELD cannot be: its six main cast members speak in every split, so MELD results are also reported on guest speakers only.
 2. **Separate questions, separate reports.** Detection (is the caller distressed now?), forecasting (will they be soon?) and decision quality (did the agent do the right thing?) are measured on their own, so a good number in one cannot hide a bad one in another.
 3. **Oracle vs real perception.** The decision report replays each call twice: once with the true state fed to the controller and HAMILTON (the policy alone), once with EMOTE's real output. The gap is the cost of imperfect perception.
 4. **Provenance on every report.** Each report opens with the data it used and states that acted or stitched data is not real-world validation.
@@ -16,7 +16,8 @@ How every reported number is produced, on which data, and what it does and does 
 |---|---|---|
 | CREMA-D | 91 actors, 6 acted emotions, 2 intensities | Training and calibration (split by actor), test (18 actors), locked set (8 actors) |
 | RAVDESS | 24 actors, acted speech | Cross-corpus test only; actors 19–24 locked |
-| MELD | Real TV dialogue (Friends); labels only, the transcript column is never read | Train split in training (15% of its dialogues for calibration); test split for development, also reported on guest speakers only; dev split locked |
+| MELD | Real TV dialogue (Friends); labels only, the transcript column is never read | Never trained on: test split as an unseen natural-speech check, also on guest speakers only; dev split locked |
+| CMU-MOSEI | YouTube monologues, one speaker per video; annotator-rated emotion intensities; transcripts never read | Training (~65% of videos), calibration (~15%), development test (~20%) |
 | LibriSpeech | Read audiobook speech, neutral | False alarms on calm speech; dev-clean for choosing the distress prior, test-clean locked |
 | Stitched calls | Acted clips from one CREMA-D speaker joined into a call (8 state blocks of about 9 s, separated by room-noise pauses) | Stress test of the live loop and the decisions |
 
@@ -49,6 +50,6 @@ Any recording can also be scored end to end: put a `<name>.labels.csv` (`start,e
 
 ## What the numbers do not show
 
-- How EMOTE performs on real borrowers over real phone lines. The best proxy we have, MELD's non-acted TV dialogue, gives a distress AUROC of 0.74 (0.72 on guest speakers) against 0.91 on acted CREMA-D, even with MELD's train split in training.
+- How EMOTE performs on real borrowers over real phone lines. The best proxies we have, natural speech from MELD (never trained on) and held-out CMU-MOSEI videos, give distress AUROCs of 0.67 and 0.70 against 0.91 on acted CREMA-D.
 - How real callers move between states. Stitched calls change state where we put the joins.
 - Whether the de-escalation actions actually calm a borrower. That needs live calls and outcome data.

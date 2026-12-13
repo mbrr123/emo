@@ -20,7 +20,7 @@ Why AIR is built the way it is. Each section states the decision, the reason, an
 
 **Why.** A naturally loud, fast speaker is not agitated; a quiet speaker who suddenly speeds up may be. Population thresholds confuse the two.
 
-**Cost.** The baseline needs about 10 s of speech, and if the call starts upset, the baseline absorbs distress. The front end therefore freezes the baseline during silence, bad audio, atypical speech and whenever EMOTE's distress estimate is high, delays every commit by 3 ticks so the start of an episode cannot slip in, and EMOTE ignores provisional z-scores until the baseline is ready. Still, 48.6% of committed ticks contain distress audio (see the README's limitations).
+**Cost.** The baseline needs about 10 s of speech, and if the call starts upset, the baseline absorbs distress. The front end therefore freezes the baseline during silence, bad audio, atypical speech and whenever EMOTE's distress estimate is high, delays every commit by 3 ticks so the start of an episode cannot slip in, and EMOTE ignores provisional z-scores until the baseline is ready. Still, 47.9% of committed ticks contain distress audio (see the README's limitations).
 
 ## A deterministic safety gate between the models and the borrower
 
@@ -72,4 +72,4 @@ Every threshold and weight is in `config/*.yaml`, validated by pydantic models t
 - The pipeline writes per-tick features and decisions (JSONL and Parquet), never raw audio. The only code that writes WAV files builds stitched test calls from public acted corpora, or records a mic check when the operator asks for one.
 - The explanation LLM runs locally; prompts carry no identifiers.
 - The dashboard binds to localhost only.
-- Third-party components: openSMILE (audEERING, research / non-commercial licence), wav2vec2-large-robust-12-ft-emotion-msp-dim (audEERING, CC BY-NC-SA 4.0), Silero VAD (MIT), Qwen3 (Apache 2.0). Corpora: CREMA-D (ODbL), RAVDESS (CC BY-NC-SA 4.0), MELD (GPL-3.0), LibriSpeech (CC BY 4.0). The non-commercial components are fine for a hackathon and must be replaced before production use.
+- Third-party components: openSMILE (audEERING, research / non-commercial licence), wav2vec2-large-robust-12-ft-emotion-msp-dim (audEERING, CC BY-NC-SA 4.0), Silero VAD (MIT), Qwen3 (Apache 2.0). Corpora: CREMA-D (ODbL), RAVDESS (CC BY-NC-SA 4.0), MELD (GPL-3.0), CMU-MOSEI (research use), LibriSpeech (CC BY 4.0). The non-commercial components are fine for a hackathon and must be replaced before production use.

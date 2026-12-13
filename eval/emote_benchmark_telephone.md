@@ -4,9 +4,9 @@
 
 | Backend / corpus | Distress AUROC clean → telephone | Quiet-distress AUROC clean → telephone | False alarm @0.5 clean → telephone | Recall @0.5 clean → telephone | VAD miss, quiet distress clean → telephone | ECE clean → telephone |
 |---|---|---|---|---|---|---|
-| w2v2/crema_test | 0.908 → 0.882 | 0.916 → 0.889 | 0.339 → 0.392 | 0.923 → 0.908 | 0.010 → 0.028 | 0.059 → 0.052 |
-| egemaps/crema_test | 0.820 → 0.809 | 0.830 → 0.817 | 0.363 → 0.388 | 0.830 → 0.813 | 0.010 → 0.028 | 0.038 → 0.037 |
-| w2v2/ravdess | 0.718 → 0.690 | 0.609 → 0.583 | 0.880 → 0.947 | 0.946 → 0.956 | 0.000 → 0.000 | 0.241 → 0.282 |
-| egemaps/ravdess | 0.632 → 0.575 | 0.562 → 0.567 | 0.577 → 0.648 | 0.779 → 0.823 | 0.000 → 0.000 | 0.090 → 0.110 |
+| w2v2/crema_test | 0.911 → 0.894 | 0.934 → 0.909 | 0.266 → 0.282 | 0.912 → 0.894 | 0.010 → 0.028 | 0.039 → 0.023 |
+| egemaps/crema_test | 0.836 → 0.815 | 0.852 → 0.830 | 0.436 → 0.431 | 0.874 → 0.849 | 0.010 → 0.028 | 0.035 → 0.024 |
+| w2v2/ravdess | 0.723 → 0.702 | 0.628 → 0.622 | 0.752 → 0.846 | 0.922 → 0.932 | 0.000 → 0.000 | 0.226 → 0.242 |
+| egemaps/ravdess | 0.658 → 0.620 | 0.578 → 0.584 | 0.329 → 0.640 | 0.566 → 0.823 | 0.000 → 0.000 | 0.132 → 0.065 |
 
-Pretrained wav2vec2 alone on the same clips (no heads): crema -valence distress AUROC 0.602; crema A/D/V logistic distress AUROC 0.599; ravdess -valence distress AUROC 0.692; ravdess A/D/V logistic distress AUROC 0.664
+Pretrained wav2vec2 alone on the same clips (no heads): crema -valence distress AUROC 0.602; crema A/D/V logistic distress AUROC 0.626; ravdess -valence distress AUROC 0.692; ravdess A/D/V logistic distress AUROC 0.763

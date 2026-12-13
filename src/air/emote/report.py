@@ -42,6 +42,12 @@ def render(rep: dict) -> str:
         "excluded from the clip-level metrics and reported as VAD misses."),
         "",
     ]
+    if rep.get("mosei_train"):
+        out += [("**CMU-MOSEI.** The heads are also trained on CMU-MOSEI (YouTube monologues: natural, varied "
+                 "microphones and rooms; one speaker per video; emotion intensities rated by annotators who also saw "
+                 "the video; transcripts never read). Videos are split ~65/15/20 into train / calibration / "
+                 "`mosei_test` (development data, speaker-independent). MELD is not trained on, so `meld_test` "
+                 "is an unseen natural-speech corpus here."), ""]
     if rep.get("meld_train"):
         out += [("**MELD.** The heads are also trained on MELD's train split (Friends TV dialogue: natural, "
                  "noisy, unscripted delivery; labels only, the transcript column is never read), with 15% of its "
