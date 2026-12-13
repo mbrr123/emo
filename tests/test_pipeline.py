@@ -7,6 +7,7 @@ everything else (front end with the energy VAD, forecaster, safety controller, H
 from __future__ import annotations
 
 import json
+import time
 
 import numpy as np
 import pandas as pd
@@ -225,3 +226,42 @@ def test_modes_and_masks_consistent_in_records():
     for s, h in hops(CALM):
         r = p.process_hop(h, s)
         assert set(r["allowed"].split(",")) == {a.value for a in MODE_MASKS[Mode(r["mode"])].allowed}
+
+
+def test_emote_cpu_guard_uses_light_backend_while_llm_busy_and_after_slow_tick():
+    class AudioStub(StubTracker):
+        primary = object()  # pretend wav2vec2 is loaded, so the pipeline passes window audio
+
+        def __init__(self):
+            super().__init__()
+            self.audio_seen: list[bool] = []
+            self.slow_next = False
+
+        def update(self, obs, audio=None):
+            self.audio_seen.append(audio is not None)
+            if self.slow_next:
+                self.slow_next = False
+                time.sleep(0.75)
+            return super().update(obs, audio)
+
+    class Gate:
+        busy = False
+
+    tr = AudioStub()
+    fe = FrontEnd("g", energy_cfg())
+    p = CallPipeline.create("g", tracker=tr, frontend=fe, realtime=True)
+    p.llm_gate, p.light_while_llm = Gate(), True
+    x = np.zeros(SR * 12, dtype=np.float32)
+    hs = hops(x)
+    recs = [p.process_hop(h, i) for i, h in hs[:2]]
+    Gate.busy = True
+    recs += [p.process_hop(h, i) for i, h in hs[2:4]]
+    Gate.busy = False
+    tr.slow_next = True
+    recs += [p.process_hop(h, i) for i, h in hs[4:12]]
+    assert tr.audio_seen[:2] == [True, True]          # normal: wav2vec2 audio passed
+    assert tr.audio_seen[2:4] == [False, False]       # LLM busy on a CPU-only box: light backend
+    assert tr.audio_seen[4] is True                   # this tick runs slow (> 700 ms) ...
+    assert not any(tr.audio_seen[5:9])                # ... so the light backend until 5 s after it
+    assert tr.audio_seen[9] is True                   # then wav2vec2 again
+    assert [r["emote_light"] for r in recs[:5]] == [0.0, 0.0, 1.0, 1.0, 0.0]

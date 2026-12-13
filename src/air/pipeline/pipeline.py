@@ -119,6 +119,14 @@ class CallPipeline:
         self.last_state: EmoteState | None = None
         self.last_record: dict | None = None
         self.faults = 0
+        # EMOTE CPU guard (live only): use the eGeMAPS backend instead of wav2vec2 while the local LLM is
+        # generating on a CPU-only machine (both on the same cores stalled EMOTE past the 2.5 s fail-safe on
+        # the i5 laptop), and for ``emote_light_hold_s`` after any EMOTE tick slower than ``emote_budget_ms``.
+        self.llm_gate = None
+        self.light_while_llm = False
+        self.emote_budget_ms = 700.0
+        self.emote_light_hold_s = 5.0
+        self._light_until = -1.0
 
     # ------------------------------------------------------------------ construction
     @classmethod
@@ -170,7 +178,17 @@ class CallPipeline:
             sup = build_supervisor(ham, tracker, fe, llm, supervisor_cfg)
         except Exception as exc:  # noqa: BLE001 - the supervisor is optional
             log.warning("EMOTE supervisor unavailable, running without it: %r", exc)
-        return cls(call_id, fe, tracker, ctl, ham, fc, gate, clock, script_step, labels, supervisor=sup)
+        p = cls(call_id, fe, tracker, ctl, ham, fc, gate, clock, script_step, labels, supervisor=sup)
+        if realtime and llm:
+            try:
+                from air.hamilton.config import load_config as load_ham
+                from air.hamilton.llm import shared_gate
+
+                p.llm_gate = shared_gate((hamilton_cfg or load_ham()).explanation.base_url)
+                p.light_while_llm = light_while_llm_default()
+            except Exception as exc:  # noqa: BLE001 - the guard is optional
+                log.warning("EMOTE CPU guard unavailable: %r", exc)
+        return p
 
     def now(self, obs_t: float) -> float:
         return obs_t if self.clock is None else self.clock()
@@ -204,13 +222,20 @@ class CallPipeline:
             self.supervisor.before_tick(obs.t)
         t0 = time.perf_counter()
         state: EmoteState | None = None
+        light = self.clock is not None and (
+            obs.t < self._light_until
+            or (self.light_while_llm and self.llm_gate is not None and self.llm_gate.busy))
         try:
-            audio = self.fe.window_audio() if getattr(self.tracker, "primary", None) is not None else None
+            audio = (self.fe.window_audio()
+                     if getattr(self.tracker, "primary", None) is not None and not light else None)
             state = self.tracker.update(obs, audio)
             self.fe.set_distress_feedback(self.tracker.baseline_feedback(state))
         except Exception as exc:  # noqa: BLE001
             self._fault(f"EMOTE: {exc!r}")
         timing["emote_ms"] = (time.perf_counter() - t0) * 1e3
+        timing["emote_light"] = float(light)
+        if self.clock is not None and not light and timing["emote_ms"] > self.emote_budget_ms:
+            self._light_until = obs.t + self.emote_light_hold_s
         if self.supervisor is not None:
             self.supervisor.after_tick(obs, state, timing["emote_ms"])
 
@@ -275,6 +300,20 @@ class CallPipeline:
         from air.pipeline.records import trace_record
 
         return trace_record(self.call_id, events, None if self.last_record is None else self.last_record.get("t"))
+
+
+def light_while_llm_default() -> bool:
+    """Use EMOTE's light backend while the LLM runs? ``AIR_LIGHT_WHILE_LLM=1/0`` forces it; otherwise yes
+    unless an NVIDIA GPU is present (then Ollama runs the model on the GPU, not EMOTE's cores)."""
+    import os
+    import shutil
+
+    v = os.environ.get("AIR_LIGHT_WHILE_LLM", "").strip().lower()
+    if v in ("1", "true", "yes", "on"):
+        return True
+    if v in ("0", "false", "no", "off"):
+        return False
+    return shutil.which("nvidia-smi") is None
 
 
 def build_supervisor(ham: Hamilton, tracker: EmoteTracker, fe: FrontEnd, llm: bool,

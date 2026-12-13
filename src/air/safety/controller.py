@@ -14,7 +14,8 @@ Rules, in priority order (thresholds in config/safety.yaml):
    ``distress_n`` EMOTE updates.
 3. Uncertainty -> HANDOFF: confidence < ``low_confidence`` for ``low_confidence_for_s`` once the
    personal baseline is ready.
-4. Rising risk -> DEESCALATE: distress_prob >= ``distress_deescalate``, or, only when
+4. Rising risk -> DEESCALATE: distress_prob >= ``distress_deescalate`` (before the baseline is ready, only
+   if confidence >= ``deescalate_min_confidence_pre_baseline``), or, only when
    ``forecast_policy`` is ``deescalate_only``, forecast P(distress in 15 s) >= ``forecast_deescalate``.
 
 The Monte Carlo forecast is a fallback, not an input to protection. Under the default
@@ -252,7 +253,10 @@ class SafetyController:
         trig = {"distress_prob": s.distress_prob}
         if p15_seen is not None:
             trig["p_distress_15s"] = p15_seen  # logged for the audit trail in every policy
-        if s.distress_prob >= cfg.distress_deescalate or (p15 is not None and p15 >= cfg.forecast_deescalate):
+        shaky = (not s.baseline_ready and s.confidence < cfg.deescalate_min_confidence_pre_baseline
+                 and s.distress_prob < cfg.distress_handoff)
+        if (s.distress_prob >= cfg.distress_deescalate and not shaky) or (
+                p15 is not None and p15 >= cfg.forecast_deescalate):
             return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK, "Distress risk rising", trig)
 
         clear = s.distress_prob < cfg.exit_distress and (p15 is None or p15 < cfg.exit_forecast)

@@ -179,3 +179,21 @@ def test_decision_record_is_flat():
     rec = sim.step(distress=0.5, p15=0.6).to_record()
     assert rec["mode"] == "deescalate" and rec["rule"] == Rule.RISING_RISK.value
     assert "trigger_p_distress_15s" in rec
+
+
+def test_unsure_reading_before_baseline_does_not_deescalate():
+    sim = Sim()
+    d = sim.step(distress=0.6, confidence=0.3, baseline_ready=False, p15=None)
+    assert d.mode is Mode.NORMAL
+    # Confident enough, or once the baseline is ready: rule 4 as before.
+    assert sim.step(distress=0.6, confidence=0.4, baseline_ready=False, p15=None).mode is Mode.DEESCALATE
+    sim2 = Sim()
+    assert sim2.step(distress=0.6, confidence=0.3, baseline_ready=True, p15=None).mode is Mode.DEESCALATE
+
+
+def test_unsure_reading_at_handoff_level_still_deescalates_and_counts_for_rule_2():
+    sim = Sim()
+    assert sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None).mode is Mode.DEESCALATE
+    sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
+    d = sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
+    assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS

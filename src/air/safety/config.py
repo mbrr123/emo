@@ -33,6 +33,10 @@ class SafetyConfig(BaseModel):
     forecast_policy: Literal["advisory", "deescalate_only"] = "advisory"
     forecast_deescalate: float = Field(0.5, ge=0, le=1)
     distress_deescalate: float = Field(0.4, ge=0, le=1)
+    # Before the personal baseline is ready, a distress reading EMOTE itself is unsure of (confidence
+    # below this) under distress_handoff does not trigger rule 4. Readings at or above distress_handoff
+    # always de-escalate, and rule 2 (handoff) never looks at confidence.
+    deescalate_min_confidence_pre_baseline: float = Field(0.35, ge=0, le=1)
 
     exit_distress: float = Field(0.3, ge=0, le=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)

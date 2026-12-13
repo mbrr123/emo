@@ -22,6 +22,7 @@ low_confidence_for_s: 15.0
 forecast_policy: advisory
 forecast_deescalate: 0.5      # forecast P(distress within 15 s) at or above this, or
 distress_deescalate: 0.4      # current distress_prob at or above this
+deescalate_min_confidence_pre_baseline: 0.35  # before the baseline is ready, ignore rule-4 readings (below distress_handoff) EMOTE is unsure of
 
 # Hysteresis: entering a stricter mode is immediate; leaving needs exit_dwell_s
 # continuously below the lower thresholds.

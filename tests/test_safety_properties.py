@@ -115,7 +115,13 @@ def test_normal_only_when_fresh_valid_and_below_deescalate(events):
         if d.mode is Mode.NORMAL:
             assert last_ok is not None
             assert now - last_ok_t <= CFG.stale_after_s
-            assert last_ok.distress_prob < CFG.distress_deescalate
+            # Exception (by design): before the baseline is ready, a reading EMOTE itself is unsure of
+            # does not de-escalate. It still counts toward rule 2's handoff (tested separately).
+            shaky = (not last_ok.baseline_ready
+                     and last_ok.confidence < CFG.deescalate_min_confidence_pre_baseline
+                     and last_ok.distress_prob < CFG.distress_handoff)
+            assert last_ok.distress_prob < CFG.distress_deescalate or shaky
+            assert last_ok.distress_prob < CFG.distress_handoff
 
 
 @given(scenario())
