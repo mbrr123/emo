@@ -14,8 +14,12 @@ Rules, in priority order (thresholds in config/safety.yaml):
    ``distress_n`` EMOTE updates.
 3. Uncertainty -> HANDOFF: confidence < ``low_confidence`` for ``low_confidence_for_s`` once the
    personal baseline is ready.
-4. Rising risk -> DEESCALATE: forecast P(distress in 15 s) >= ``forecast_deescalate`` or
-   distress_prob >= ``distress_deescalate``.
+4. Rising risk -> DEESCALATE: distress_prob >= ``distress_deescalate``, or, only when
+   ``forecast_policy`` is ``deescalate_only``, forecast P(distress in 15 s) >= ``forecast_deescalate``.
+
+The Monte Carlo forecast is a fallback, not an input to protection. Under the default
+``forecast_policy: advisory`` no rule reads it, so every decision is identical with the forecaster on,
+off or broken. A malformed forecast is ignored (never a fail-safe), because the forecast is optional.
 5. Otherwise NORMAL.
 
 Hysteresis: a stricter mode is entered on the tick it is triggered. A less strict mode is only
@@ -77,12 +81,18 @@ def validate_state(state: object) -> str | None:
             return f"{name} invalid ({getattr(state, name, None)!r})"
     if not isinstance(getattr(state, "seq", None), int):
         return "seq missing"
-    fc = state.forecast
-    if fc is not None:
-        for name in ("p_distress_5s", "p_distress_15s", "p_distress_30s"):
-            if not _finite_in(getattr(fc, name, None), 0.0, 1.0):
-                return f"forecast.{name} invalid ({getattr(fc, name, None)!r})"
     return None
+
+
+def usable_forecast_p15(state: EmoteState) -> float | None:
+    """P(distress within 15 s) if the forecast is present and well-formed, else None (ignored)."""
+    fc = getattr(state, "forecast", None)
+    if fc is None:
+        return None
+    for name in ("p_distress_5s", "p_distress_15s", "p_distress_30s"):
+        if not _finite_in(getattr(fc, name, None), 0.0, 1.0):
+            return None
+    return float(fc.p_distress_15s)
 
 
 class SafetyController:
@@ -219,10 +229,11 @@ class SafetyController:
             )
 
         # Rule 4: rising risk
-        p15 = s.forecast.p_distress_15s if s.forecast is not None else None
+        p15_seen = usable_forecast_p15(s)
+        p15 = p15_seen if cfg.forecast_policy == "deescalate_only" else None
         trig = {"distress_prob": s.distress_prob}
-        if p15 is not None:
-            trig["p_distress_15s"] = p15
+        if p15_seen is not None:
+            trig["p_distress_15s"] = p15_seen  # logged for the audit trail in every policy
         if s.distress_prob >= cfg.distress_deescalate or (p15 is not None and p15 >= cfg.forecast_deescalate):
             return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK, "Distress risk rising", trig)
 

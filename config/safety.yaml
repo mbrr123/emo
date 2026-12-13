@@ -17,6 +17,9 @@ low_confidence: 0.4
 low_confidence_for_s: 15.0
 
 # Rule 4: rising risk -> de-escalate
+# The Monte Carlo forecast is advisory by default: shown and logged, never used for the mode.
+# Set deescalate_only to let a high forecast also trigger / hold DEESCALATE (it can never relax a mode).
+forecast_policy: advisory
 forecast_deescalate: 0.5      # forecast P(distress within 15 s) at or above this, or
 distress_deescalate: 0.4      # current distress_prob at or above this
 

@@ -38,6 +38,9 @@ baseline:
   outlier_count: 2          # ... (suspected distress / atypical speech)
   max_atypical_ticks: 20    # after this many in a row, a persistent shift becomes the new normal
   external_distress_prob: 0.5  # freeze while EMOTE's last distress_prob is at or above this
+  commit_delay_ticks: 3     # accepted ticks wait this long before joining the baseline; dropped if distress follows
+  distress_release_ticks: 3 # stay frozen this many ticks after the distress feedback drops again
+  reanchor_max_distress: 0.3  # the 20-tick re-anchor only happens if EMOTE stayed below this throughout
   z_clip: 6.0
   scale_floor:              # minimum robust SD per gauge, in the gauge's baseline units
     f0: 0.5                 # semitones

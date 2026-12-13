@@ -1,0 +1,25 @@
+# Locked final-test / demo set (reserved 2026-12-12). NEVER used for training, calibration, threshold
+# or prior choice, ranker weights, or any other tuning. Scored once, at the end (day 3), with
+# `python -m air.evaluation.holdout` style scripts that read this file. Code that fits anything
+# must drop these speakers (air.holdout.drop / assert_clean).
+#
+# Why these: the 18 CREMA-D test actors were used to tune decisions on 2026-12-12, so they are no
+# longer clean. These 8 actors were removed from the training pool before the phone-band retrain.
+crema_d:
+  speakers: [crema_1002, crema_1007, crema_1018, crema_1034, crema_1036, crema_1044, crema_1056, crema_1066]
+# RAVDESS actors 19-24: seen in aggregate RAVDESS numbers before 2026-12-12, never tuned on; excluded
+# from every report from now on.
+ravdess:
+  speakers: [ravdess_19, ravdess_20, ravdess_21, ravdess_22, ravdess_23, ravdess_24]
+# MELD: the whole dev split (the main cast appears in every split, so MELD cannot be held out by
+# speaker; this is an utterance/dialogue-level holdout). Development uses the test split.
+meld:
+  splits: [dev]
+# LibriSpeech: the whole test-clean set (40 speakers, disjoint from dev-clean). dev-clean is used to
+# calibrate the distress prior.
+librispeech:
+  subsets: [test-clean]
+# Demo calls: stitched only from the CREMA-D holdout actors above (calm opening, then distress).
+demo_calls:
+  n: 5
+  seed: 2026

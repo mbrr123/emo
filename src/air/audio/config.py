@@ -51,6 +51,10 @@ class BaselineConfig:
     outlier_count: int = 2
     max_atypical_ticks: int = 20
     external_distress_prob: float = 0.5
+    # Contamination guards (see air.audio.baseline):
+    commit_delay_ticks: int = 3  # an accepted tick waits this many ticks before it joins the baseline
+    distress_release_ticks: int = 3  # stay frozen this many ticks after distress feedback drops
+    reanchor_max_distress: float = 0.3  # re-anchor only if EMOTE stayed below this the whole time
     z_clip: float = 6.0
     scale_floor: dict[str, float] = field(
         default_factory=lambda: {
