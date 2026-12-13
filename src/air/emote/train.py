@@ -101,6 +101,20 @@ def load_meld_train(path: Path, eg_cols: list[str], calib_frac: float = 0.15):
     return subset(m, ~is_cal), subset(m, is_cal)
 
 
+def load_mosei_split(path: Path, eg_cols: list[str], calib_frac: float = 0.15):
+    """CMU-MOSEI features split by video (one speaker each): train / calibration / development test."""
+    from air.emote.labels import mosei_test_video
+
+    m = mark_speech(add_bz(load_corpus(path, "mosei"), eg_cols), eg_cols)
+    vid = m.speaker.str[len("mosei_"):]
+    is_test = vid.map(mosei_test_video).to_numpy(bool)
+    rng = np.random.default_rng(SEED)
+    pool = np.array(sorted(set(vid[~is_test])))
+    cal_v = set(rng.choice(pool, int(round(calib_frac * len(pool))), replace=False))
+    is_cal = vid.isin(cal_v).to_numpy() & ~is_test
+    return subset(m, ~is_test & ~is_cal), subset(m, is_cal), subset(m, is_test)
+
+
 # ---------------------------------------------------------------------------- metrics
 def ccc(y: np.ndarray, p: np.ndarray) -> float:
     m = np.isfinite(y) & np.isfinite(p)
@@ -319,7 +333,8 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
         shell.meta_av_rescale = (fits[0], fits[1])
         shell.av_linear = ((1.0, 0.0), (1.0, 0.0))
     else:
-        sp = tr.has_speech.to_numpy()
+        sp = tr.has_speech.to_numpy() & np.isfinite(tr.arousal_target.to_numpy(float)) \
+            & np.isfinite(tr.valence_target.to_numpy(float))  # MOSEI "ambiguous" clips have no target
         shell.av_models = (_lgbm_reg().fit(Xtr[sp], tr.arousal_target.to_numpy()[sp]),
                            _lgbm_reg().fit(Xtr[sp], tr.valence_target.to_numpy()[sp]))
 
@@ -430,6 +445,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--meld", type=Path, default=None,
                     help="dir with MELD *train* features (meld_*): natural dialogue added to training; 15%% of its "
                          "dialogues go to calibration")
+    ap.add_argument("--mosei", type=Path, default=None,
+                    help="dir with CMU-MOSEI features (mosei_*): videos split into train / calibration / test")
+    ap.add_argument("--mosei-test-only", action="store_true", help="report MOSEI test without training on MOSEI")
     ap.add_argument("--extra-aug", type=Path, default=None,
                     help="dir with randomly augmented copies (air.emote.augment): training rows only")
     ap.add_argument("--meld-test", type=Path, default=Path("data/interim/emote_clean"),
@@ -473,6 +491,11 @@ def main(argv: list[str] | None = None) -> None:
     if a.meld is not None:
         mtr, mcal = load_meld_train(a.meld, eg_cols)
         tr, cal = concat(tr, mtr), concat(cal, mcal)
+    mosei_test = None
+    if a.mosei is not None:
+        motr, mocal, mosei_test = load_mosei_split(a.mosei, eg_cols)
+        if not a.mosei_test_only:
+            tr, cal = concat(tr, motr), concat(cal, mocal)
     if a.extra_aug is not None:
         train_ids = set(tr["clip"])
         for name in ("crema", "meld"):
@@ -490,10 +513,13 @@ def main(argv: list[str] | None = None) -> None:
         mt = mark_speech(add_bz(load_corpus(a.meld_test, "meld"), eg_cols), eg_cols)
         tests["meld_test"] = mt
         tests["meld_test_noncast"] = subset(mt, (~mt.speaker.isin(MELD_CAST)).to_numpy())
+    if mosei_test is not None:
+        tests["mosei_test"] = mosei_test
     report: dict = {
         "augmentation": None if a.augment is None else f"phone-band copies from {a.augment} added to train and calibration",
         "extra_augmentation": None if a.extra_aug is None else f"random-chain copies from {a.extra_aug} (training only)",
         "meld_train": None if a.meld is None else str(a.meld),
+        "mosei_train": None if (a.mosei is None or a.mosei_test_only) else str(a.mosei),
         "regularisation": a.reg, "pretrained_blend": PRETRAINED_BLEND, "corpus_balance": a.balance,
         "blend_fit_on": BLEND_CORPORA,
         "n_train_rows": int(len(tr)), "n_calib_rows": int(len(cal)),

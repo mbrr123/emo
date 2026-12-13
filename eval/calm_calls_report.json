@@ -5,25 +5,25 @@
       "check": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.7759259259259259,
-        "deescalate_share": 0.22407407407407406,
+        "normal_share": 0.9722222222222222,
+        "deescalate_share": 0.027777777777777776,
         "calls_handed_off": 0.0,
-        "continue_share": 0.1287037037037037,
-        "distress_median": 0.1114022275206143,
-        "distress_p90": 0.29995033583424,
-        "share_distress_ge_0.4": 0.030555555555555555,
-        "share_distress_ge_0.7": 0.000925925925925926
+        "continue_share": 0.5555555555555556,
+        "distress_median": 0.024855003223062083,
+        "distress_p90": 0.13311467835751908,
+        "share_distress_ge_0.4": 0.004629629629629629,
+        "share_distress_ge_0.7": 0.0
       },
       "fit": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.8425925925925926,
-        "deescalate_share": 0.1574074074074074,
+        "normal_share": 1.0,
+        "deescalate_share": 0.0,
         "calls_handed_off": 0.0,
-        "continue_share": 0.21944444444444444,
-        "distress_median": 0.08921352375006941,
-        "distress_p90": 0.2851787268617098,
-        "share_distress_ge_0.4": 0.03611111111111111,
+        "continue_share": 0.687962962962963,
+        "distress_median": 0.013559685905014073,
+        "distress_p90": 0.07854845156128898,
+        "share_distress_ge_0.4": 0.0,
         "share_distress_ge_0.7": 0.0
       }
     },
@@ -31,66 +31,66 @@
       "check": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.5916666666666667,
-        "deescalate_share": 0.3675925925925926,
-        "calls_handed_off": 0.08333333333333333,
-        "continue_share": 0.07962962962962963,
-        "distress_median": 0.18579008212460832,
-        "distress_p90": 0.43303741354724035,
-        "share_distress_ge_0.4": 0.12222222222222222,
-        "share_distress_ge_0.7": 0.002777777777777778
+        "normal_share": 0.8935185185185185,
+        "deescalate_share": 0.10648148148148148,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.46296296296296297,
+        "distress_median": 0.04452664733510288,
+        "distress_p90": 0.20601084668821895,
+        "share_distress_ge_0.4": 0.022222222222222223,
+        "share_distress_ge_0.7": 0.0
       },
       "fit": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.5777777777777777,
-        "deescalate_share": 0.37037037037037035,
-        "calls_handed_off": 0.16666666666666666,
-        "continue_share": 0.09537037037037037,
-        "distress_median": 0.15420780717002153,
-        "distress_p90": 0.4219624501393283,
-        "share_distress_ge_0.4": 0.11388888888888889,
-        "share_distress_ge_0.7": 0.007407407407407408
+        "normal_share": 0.987037037037037,
+        "deescalate_share": 0.012962962962962963,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.462037037037037,
+        "distress_median": 0.024778961950499008,
+        "distress_p90": 0.13073179630072426,
+        "share_distress_ge_0.4": 0.001851851851851852,
+        "share_distress_ge_0.7": 0.0
       }
     },
-    "0.4": {
+    "0.35": {
       "check": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.1925925925925926,
-        "deescalate_share": 0.5787037037037037,
-        "calls_handed_off": 0.3333333333333333,
-        "continue_share": 0.025925925925925925,
-        "distress_median": 0.3020774702732735,
-        "distress_p90": 0.5898515513202935,
-        "share_distress_ge_0.4": 0.30277777777777776,
-        "share_distress_ge_0.7": 0.02962962962962963
+        "normal_share": 0.8675925925925926,
+        "deescalate_share": 0.13240740740740742,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.22592592592592592,
+        "distress_median": 0.06689329824889795,
+        "distress_p90": 0.2766639855925182,
+        "share_distress_ge_0.4": 0.046296296296296294,
+        "share_distress_ge_0.7": 0.0
       },
       "fit": {
         "calls": 12,
         "ticks": 1080,
-        "normal_share": 0.38425925925925924,
-        "deescalate_share": 0.5342592592592592,
-        "calls_handed_off": 0.16666666666666666,
-        "continue_share": 0.041666666666666664,
-        "distress_median": 0.2608199093817909,
-        "distress_p90": 0.5800985575130326,
-        "share_distress_ge_0.4": 0.2722222222222222,
-        "share_distress_ge_0.7": 0.03148148148148148
+        "normal_share": 0.937037037037037,
+        "deescalate_share": 0.06296296296296296,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.3074074074074074,
+        "distress_median": 0.038642836002923966,
+        "distress_p90": 0.18336066044442015,
+        "share_distress_ge_0.4": 0.011111111111111112,
+        "share_distress_ge_0.7": 0.0
       }
     }
   },
-  "chosen_prior": 0.15,
+  "chosen_prior": 0.35,
   "chosen_check_half": {
     "calls": 12,
     "ticks": 1080,
-    "normal_share": 0.7759259259259259,
-    "deescalate_share": 0.22407407407407406,
+    "normal_share": 0.8675925925925926,
+    "deescalate_share": 0.13240740740740742,
     "calls_handed_off": 0.0,
-    "continue_share": 0.1287037037037037,
-    "distress_median": 0.1114022275206143,
-    "distress_p90": 0.29995033583424,
-    "share_distress_ge_0.4": 0.030555555555555555,
-    "share_distress_ge_0.7": 0.000925925925925926
+    "continue_share": 0.22592592592592592,
+    "distress_median": 0.06689329824889795,
+    "distress_p90": 0.2766639855925182,
+    "share_distress_ge_0.4": 0.046296296296296294,
+    "share_distress_ge_0.7": 0.0
   }
 }
