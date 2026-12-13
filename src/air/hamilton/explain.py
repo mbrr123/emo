@@ -109,7 +109,8 @@ def build_context(
         rule=decision.rule,
         reason=decision.reason,
         action=action,
-        distress=None if state is None else state.distress_prob,
+        # confidence 0 = EMOTE's placeholder before its first estimate: no reading, not "distress 0.00"
+        distress=None if state is None or state.confidence <= 0.0 else state.distress_prob,
         p_distress_15s=None if state is None or state.forecast is None else state.forecast.p_distress_15s,
         state=None if state is None else state.state.value,
         top_features=feats,
@@ -144,6 +145,8 @@ def template_explanation(ctx: ExplanationContext, cfg: ExplanationConfig, genera
         first = f"De-escalating because distress is {d} and forecast to be {p} within 15 seconds."
     elif ctx.mode is Mode.HANDOFF:
         first = f"Handing off to a human ({ctx.reason})."
+    elif ctx.distress is None:
+        first = "Normal conversation; no reading of the caller's voice yet."
     else:
         first = f"Normal conversation because distress is low ({d}) and not forecast to rise ({p} in 15 s)."
     line = cfg.fallback_lines.get(ctx.action, "")

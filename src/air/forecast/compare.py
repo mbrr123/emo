@@ -29,6 +29,7 @@ from sklearn.metrics import brier_score_loss, roc_auc_score
 from air.contracts import EmoteState, Mode
 from air.forecast import (
     STATES,
+    DualForecaster,
     EwmaForecaster,
     ForecastParams,
     GuardedForecaster,
@@ -111,7 +112,8 @@ def safety_metrics(r: pd.DataFrame, ticks: pd.DataFrame, spans: dict) -> dict:
 
 def forecast_quality(ticks: pd.DataFrame, spans: dict, calls: dict, params: ForecastParams) -> dict:
     """AUROC, Brier and ECE of each forecaster at 5, 15 and 30 s."""
-    makers = {"particle_filter": lambda: ParticleForecaster(params, seed=0),
+    makers = {"adaptive_pf": lambda: DualForecaster(params, seed=0),
+              "particle_filter": lambda: ParticleForecaster(params, seed=0),
               "persistence": PersistenceForecaster, "ewma": EwmaForecaster}
     res = {}
     for name, mk in makers.items():
@@ -172,8 +174,8 @@ def main(argv: list[str] | None = None) -> None:
     base = load_config()
     setups = {
         "off": (lambda: None, base),
-        "advisory": (lambda: GuardedForecaster(ParticleForecaster(params, seed=0)), base),
-        "deescalate": (lambda: GuardedForecaster(ParticleForecaster(params, seed=0)),
+        "advisory": (lambda: GuardedForecaster(DualForecaster(params, seed=0)), base),
+        "deescalate": (lambda: GuardedForecaster(DualForecaster(params, seed=0)),
                        base.model_copy(update={"forecast_policy": "deescalate_only"})),
         "crashing": (lambda: GuardedForecaster(_Crash()), base),
     }
@@ -220,7 +222,7 @@ def render(rep: dict) -> str:
                  f"{r['decisions_identical_to_off']:.1%} | {r['distress_blocks_never_protected']}/{r['distress_blocks']} | "
                  f"{r['median_s_to_protect']:.1f} | {r['distress_ticks_left_in_normal']:.1%} | "
                  f"{r['calm_ticks_not_normal']:.1%} | {r['handoff_share']:.1%} |")
-    L += ["", "`off` = no forecaster. `advisory` = shipped default. `deescalate` = opt-in policy where a high forecast "
+    L += ["", "`off` = no forecaster. `advisory` = shipped default (adaptive particle filter + HMM cross-check). `deescalate` = opt-in policy where a high forecast "
           "may also trigger de-escalation. `crashing` = a forecaster that raises every tick, behind the guard.", "",
           "## Forecast quality (secondary)", "",
           "Target: the true state is agitated or subdued distress at any time in the next h seconds. The stitched "

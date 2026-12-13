@@ -136,7 +136,7 @@ def test_agent_asks_llm_only_on_mode_change():
     modes = [Mode.NORMAL] * 5 + [Mode.DEESCALATE] * 5 + [Mode.HANDOFF] * 5
     outs = []
     for i, m in enumerate(modes):
-        outs.append(h.step(dec(m, t=float(i)), es(0.2 + 0.04 * i, t=float(i)), "reminder"))
+        outs.append(h.step(dec(m, t=float(i)), es(0.3, t=float(i)), "reminder"))
         h.explainer.wait_idle(2)
     assert len(llm.calls) == 3
     assert [o.mode_changed for o in outs].count(True) == 3
@@ -151,3 +151,19 @@ def test_agent_step_does_not_wait_for_llm():
     assert time.perf_counter() - t0 < 0.05
     assert out.explanation.source == "template"
     assert set(out.to_record()) >= {"executed", "proposed", "mode", "explanation"}
+
+
+def test_explanation_refreshes_when_distress_moves_without_a_mode_change():
+    """Live stage bug: a normal-mode call kept "distress is low (0.00)" from EMOTE's pre-estimate placeholder."""
+    h = Hamilton(CFG.model_copy(update={"explanation": ECFG}), backend=None)
+    placeholder = EmoteState(call_id="c", seq=0, t=0.0, arousal=0.0, valence=0.0, state=EmotionState.UNCERTAIN,
+                             distress_prob=0.0, confidence=0.0, audio_reliability=0.9)
+    out = h.step(dec(Mode.NORMAL, t=0.0), placeholder, "greeting")
+    assert "no reading" in out.explanation.text
+    for i in range(1, 12):
+        out = h.step(dec(Mode.NORMAL, t=float(i)), es(0.32, t=float(i)), "greeting")
+    assert "0.32" in out.explanation.text
+    n = h.explainer._gen
+    for i in range(12, 20):  # steady distress: no further refreshes
+        out = h.step(dec(Mode.NORMAL, t=float(i)), es(0.35, t=float(i)), "greeting")
+    assert h.explainer._gen == n

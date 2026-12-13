@@ -164,9 +164,10 @@ class CallPipeline:
         fc = None
         if forecast:
             try:
-                from air.forecast import GuardedForecaster, ParticleForecaster, load_params
+                from air.forecast import DualForecaster, GuardedForecaster, load_params
 
-                fc = GuardedForecaster(ParticleForecaster(load_params()))
+                # adaptive particle filter (headline) + exact HMM forward filter (cross-check), advisory
+                fc = GuardedForecaster(DualForecaster(load_params()))
             except Exception as exc:  # noqa: BLE001 - the forecast is optional
                 log.warning("forecaster unavailable, running without it: %r", exc)
         clock = time.monotonic if realtime else None
