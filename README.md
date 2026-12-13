@@ -178,3 +178,16 @@ per-caller offset, tick-to-tick autocorrelation) is fitted on real EMOTE output 
 calibration actors. The transition rates between states are a stated prior: no reachable dataset
 records how a borrower's state changes second by second in a call. `config/forecast.yaml` records
 the source of each.
+
+## Live EMOTE screen (`air.dashboard`)
+
+```bash
+pip install -e ".[audio,emote,dashboard]"
+python -m air.dashboard                 # http://localhost:8501: mic or real-time replay, EMOTE-only view
+python -m air.dashboard.miccheck        # 5 s mic level / noise / speech check (--list, --record 60 x.wav)
+python -m air.dashboard.selftest        # loads everything, times wav2vec2, runs 12 s through the pipeline
+```
+
+The screen starts `python -m air.pipeline --mic` (or `<wav> --speed 1`) as a child process and tails its JSONL.
+Windows laptop: double-click `setup_windows.bat`, then `run_demo.bat`. Steps, demo script and troubleshooting:
+[`docs/live_demo.md`](docs/live_demo.md).

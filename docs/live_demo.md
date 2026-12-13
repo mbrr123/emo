@@ -1,0 +1,94 @@
+# EMOTE live demo (Windows laptop, your own voice)
+
+The live screen shows what EMOTE hears in one voice, second by second: the public state (calm,
+agitated, subdued distress, uncertain), arousal and valence, the calibrated distress probability,
+confidence, the five internal estimates (calm, stressed, angry, distressed, resigned), and the six
+acoustic indicators (pitch, loudness, speech rate, jitter, shimmer, voice clarity) as distance from
+your own baseline. No words are transcribed. The safety controller and HAMILTON run underneath but are
+hidden unless you tick "Show controller".
+
+## One-time setup (about 15 minutes, ~1 GB download)
+
+1. Clone the repo and switch to the demo branch:
+   `git clone https://github.com/mbrr123/emo.git` then `git checkout claude/project-thread-8zqygy`
+   (or the branch the PR merges into).
+2. Put the two EMOTE bundles, `emote_w2v2.joblib` and `emote_egemaps.joblib`, in your **Downloads**
+   folder (they are not in git; get the latest from the project files `models/emote/`).
+3. Double-click **`setup_windows.bat`** in the repo folder. It:
+   - finds Python 3.12 64-bit (installs it with winget if missing; or install it from python.org with the
+     "py launcher" box ticked),
+   - creates `.venv` and installs pinned packages from `requirements-windows.txt` (CPU torch for the
+     Silero VAD, onnxruntime for wav2vec2, openSMILE, LightGBM, Streamlit). scikit-learn is pinned to
+     the version the bundles were trained with,
+   - downloads the wav2vec2 emotion encoder from Zenodo (~610 MB, once; re-running resumes),
+   - copies the bundles into `models\emote`,
+   - runs the self-test (loads everything, times wav2vec2, runs 12 s through the real pipeline) and lists
+     your microphones.
+
+   If Windows blocks the script, run it from PowerShell:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\setup.ps1 -Bundles C:\path\to\bundles`
+
+## Before going on stage
+
+- **Mic check**: double-click `miccheck.bat` and talk for 5 s. You want peaks between -25 and -3 dBFS,
+  no clipping, and speech in most chunks. A headset or a USB mic 20-40 cm away works best; the laptop
+  mic is fine in a quiet room.
+- Turn off Windows "Audio enhancements" / voice-clarity noise suppression for the mic if you can
+  (Settings > System > Sound > your mic > Audio enhancements: Off). They flatten pitch and loudness,
+  which are exactly what EMOTE measures. Close Teams/Zoom/Discord so they do not grab the mic.
+- Windows privacy: Settings > Privacy & security > Microphone > "Let desktop apps access your
+  microphone" must be on.
+- Plug the laptop in (battery saver slows the CPU and the model).
+- Record a backup clip of yourself doing the script below:
+  `.venv\Scripts\python -m air.dashboard.miccheck --record 120 demo_audio\my_voice.wav`
+  If the live mic fails on stage, choose "Replay a recording" and play that clip: same pipeline, same
+  screen, paced at real time.
+
+## Running it
+
+Double-click **`run_demo.bat`**. The browser opens http://localhost:8501. Pick the microphone, press
+**Start**. The first start takes 10-30 s while models load. Press **Stop** to end the call; the
+per-second records are saved in `runs\live\<call>.jsonl` and `.parquet`.
+
+If "Tick time" stays above ~800 ms the laptop cannot keep up with wav2vec2; stop, tick "Light model
+(eGeMAPS only)", and start again.
+
+## Demo script (about 2 minutes)
+
+EMOTE judges you against **your own** baseline, which it learns from the first stretch of calm speech.
+Until the banner turns green ("Baseline ready", usually after 20-35 s of talking) the state tile is
+faded and marked provisional.
+
+1. **Calm, 0:00-0:40.** Talk normally, as if on an ordinary phone call: introduce yourself, the team,
+   what you had for breakfast. Keep talking with short natural pauses; silence does not count toward the
+   baseline. Wait for the green banner. Expected: Calm, low distress, indicators near z 0.
+2. **Agitated, 0:40-1:05.** Frustrated borrower: louder, faster, higher, clipped sentences. "I already
+   paid this last week. Why do you keep calling me? This is ridiculous." Push your voice, do not shout
+   into the mic (clipping hurts). Expected within 2-4 s: Agitated (detail stressed/angry), arousal up,
+   distress probability up, loudness / pitch / speech-rate bars red (z above 2).
+3. **Settle, 1:05-1:20.** Back to calm for a few sentences. Expected: distress falls back over a few
+   seconds. The baseline stays frozen while you were upset, so it does not "learn" the agitation.
+4. **Quiet distress, 1:20-1:50.** Slow, soft, low, with sighs and pauses. "I just... I don't know how
+   I'm going to manage this month. I lost my job, and..." Expected: Subdued distress (detail distressed
+   or resigned), arousal down, valence negative, loudness and speech rate below your baseline.
+5. Stop. Point at the timeline: the colour band along the bottom is the state each second.
+
+What to say about it: voice only, no transcript; 5 s window updated every second; personal baseline,
+frozen during distress and bad audio; wav2vec2 dimensional encoder plus our own LightGBM heads on
+eGeMAPS and baseline z-scores; calibrated distress probability with confidence and an explicit
+"uncertain" state when there is too little speech or bad audio.
+
+Honest limits, if asked: trained on acted English corpora (CREMA-D, RAVDESS), so an acted demo is
+close to its training data and real calls are harder; quiet distress is harder than anger; readings
+before the baseline is ready are provisional. Rehearse once so you know how strongly you need to act
+each state for the model to pick it up.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "The pipeline stopped before its first tick" with a log | Usually the mic: pick another device (the MME entry of the same mic is the most forgiving), or close apps holding it. |
+| Everything stays "Uncertain / listening" | The mic is too quiet or the wrong device: run `miccheck.bat`. |
+| `InconsistentVersionWarning` / bundle load fails in the self-test | Bundles were trained with another scikit-learn; re-run setup after updating `requirements-windows.txt`. |
+| Tick time above ~800 ms, display lags | Tick "Light model (eGeMAPS only)", plug in the charger, close other apps. |
+| Port 8501 busy | `.venv\Scripts\python -m air.dashboard --port 8502` |
