@@ -30,6 +30,7 @@ from air.contracts import EmoteState, Mode
 from air.forecast import (
     STATES,
     EwmaForecaster,
+    ForecastParams,
     GuardedForecaster,
     ParticleForecaster,
     PersistenceForecaster,
@@ -43,14 +44,15 @@ HORIZONS = (5, 15, 30)
 
 
 class _Crash:
-    def reset(self):
+    def reset(self) -> None:
         pass
 
-    def update(self, state, t):
+    def update(self, state: EmoteState | None, t: float) -> None:
         raise RuntimeError("injected forecaster crash")
 
 
 def replay(calls: dict[str, list[EmoteState]], make_fc, safety: SafetyConfig) -> pd.DataFrame:
+    """Replay EMOTE output through the controller with a given forecaster set-up."""
     rows = []
     for call, states in calls.items():
         g = make_fc()
@@ -68,10 +70,12 @@ def replay(calls: dict[str, list[EmoteState]], make_fc, safety: SafetyConfig) ->
 
 
 def future_distress(spans: list, t: float, h: float) -> bool:
+    """True if any distress block overlaps (t, t + h)."""
     return any(s in DISTRESS and a < t + h and b > t for a, b, s in spans)
 
 
 def safety_metrics(r: pd.DataFrame, ticks: pd.DataFrame, spans: dict) -> dict:
+    """Protection metrics for one set-up (blocks never protected, time to protect, false alarms)."""
     r = r.merge(ticks[["call", "t", "state_now"]], on=["call", "t"])
     out = {}
     # seconds from the start of each distress block to the first non-NORMAL mode inside it
@@ -105,7 +109,8 @@ def safety_metrics(r: pd.DataFrame, ticks: pd.DataFrame, spans: dict) -> dict:
     return out
 
 
-def forecast_quality(ticks: pd.DataFrame, spans: dict, calls: dict, params) -> dict:
+def forecast_quality(ticks: pd.DataFrame, spans: dict, calls: dict, params: ForecastParams) -> dict:
+    """AUROC, Brier and ECE of each forecaster at 5, 15 and 30 s."""
     makers = {"particle_filter": lambda: ParticleForecaster(params, seed=0),
               "persistence": PersistenceForecaster, "ewma": EwmaForecaster}
     res = {}
@@ -133,14 +138,14 @@ def forecast_quality(ticks: pd.DataFrame, spans: dict, calls: dict, params) -> d
     return res
 
 
-def emission_check(test: pd.DataFrame, params, n_sim: int = 20000, seed: int = 0) -> dict:
+def emission_check(test: pd.DataFrame, params: ForecastParams, n_sim: int = 20000, seed: int = 0) -> dict:
     """KS and Wasserstein between held-out EMOTE output per true state and the fitted model's predictive."""
     rng = np.random.default_rng(seed)
     d = usable(test, params.min_reliability)
     Y = obs_matrix(d)
     spk = np.array(params.speaker_cov)
     out = {}
-    for i, s in enumerate(STATES):
+    for s in STATES:
         y = Y[(d.state_window == s).to_numpy()]
         cov = np.array(params.emissions[s].cov) + spk
         sim = rng.multivariate_normal(params.emissions[s].mean, cov, size=n_sim)
@@ -154,6 +159,7 @@ def emission_check(test: pd.DataFrame, params, n_sim: int = 20000, seed: int = 0
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: with/without comparison and forecast quality -> ``eval/forecast_report.md``."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", type=Path, default=Path("data/interim/forecast/test.parquet"))
     ap.add_argument("--out", type=Path, default=Path("eval/forecast_report.json"))

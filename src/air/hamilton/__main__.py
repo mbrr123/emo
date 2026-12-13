@@ -13,6 +13,7 @@ from air.hamilton import Hamilton, load_config
 
 
 def main() -> int:
+    """Smoke test: rank one agitated state and ask the configured local LLM for an explanation."""
     cfg = load_config()
     h = Hamilton(cfg)
     state = EmoteState(

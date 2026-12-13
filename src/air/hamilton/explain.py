@@ -52,6 +52,7 @@ Status = Literal["template", "pending", "llm", "timeout", "error", "rejected", "
 
 @dataclass(frozen=True)
 class ExplanationContext:
+    """Identifier-free facts about a decision that the explanation prompt is built from."""
     mode: Mode
     rule: Rule
     reason: str
@@ -79,6 +80,7 @@ class ExplanationContext:
 
 @dataclass(frozen=True)
 class Explanation:
+    """Text shown to the human agent: why the mode changed and a suggested empathetic line."""
     text: str
     suggested_line: str
     source: Source
@@ -96,6 +98,7 @@ def build_context(
     top_k: int,
     script_step: str | None = None,
 ) -> ExplanationContext:
+    """Collect the facts for an explanation from a safety decision and the current EmoteState."""
     feats: tuple[tuple[str, float], ...] = ()
     if state is not None and top_k > 0:
         items = [(k, float(v)) for k, v in state.evidence.items() if isinstance(v, (int, float))]
@@ -126,6 +129,7 @@ def _describe_features(feats: tuple[tuple[str, float], ...]) -> str:
 
 
 def template_explanation(ctx: ExplanationContext, cfg: ExplanationConfig, generation: int = 0) -> Explanation:
+    """Deterministic explanation shown at once, before (or instead of) the LLM's reply."""
     d = "unknown" if ctx.distress is None else f"{ctx.distress:.2f}"
     p = "unknown" if ctx.p_distress_15s is None else f"{ctx.p_distress_15s:.2f}"
     if ctx.rule is Rule.FAILSAFE:

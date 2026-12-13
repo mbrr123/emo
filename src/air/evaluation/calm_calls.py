@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -29,13 +28,15 @@ PROVENANCE = ("LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched
 
 
 def speaker_files(root: Path) -> dict[str, list[Path]]:
+    """LibriSpeech FLAC files grouped by speaker."""
     out: dict[str, list[Path]] = {}
     for spk in sorted(p for p in root.iterdir() if p.is_dir()):
         out[spk.name] = sorted(spk.rglob("*.flac"))
     return out
 
 
-def build_call(files: list[Path], seconds: float, rng, sr: int = 16_000) -> np.ndarray:
+def build_call(files: list[Path], seconds: float, rng: np.random.Generator, sr: int = 16_000) -> np.ndarray:
+    """Join one speaker's read speech into a call of about ``seconds`` seconds."""
     from air.emote.extract import load_audio
 
     parts, n = [], 0
@@ -50,10 +51,10 @@ def build_call(files: list[Path], seconds: float, rng, sr: int = 16_000) -> np.n
 
 
 def run_call(x: np.ndarray, call: str, tracker, fe, prior: float | None) -> list[dict]:
+    """Run one neutral call through EMOTE, the controller and HAMILTON."""
+    from air.evaluation.decisions import script_step
     from air.hamilton import Hamilton
     from air.safety import SafetyController
-
-    from air.evaluation.decisions import script_step
 
     tracker.cfg.distress_prior = prior
     fe.reset(call)
@@ -76,6 +77,7 @@ def run_call(x: np.ndarray, call: str, tracker, fe, prior: float | None) -> list
 
 
 def summary(r: pd.DataFrame) -> dict:
+    """False-alarm statistics for neutral calls."""
     calls = r.groupby("call")
     ho = calls.apply(lambda g: (g["mode"] == "handoff").any(), include_groups=False)
     return {
@@ -92,6 +94,7 @@ def summary(r: pd.DataFrame) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: false alarms on neutral speech for several distress priors."""
     from air.audio import FrontEnd, load_config
     from air.emote.model import EmoteTracker
 

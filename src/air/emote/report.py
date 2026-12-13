@@ -18,16 +18,17 @@ NAMES = {
 }
 
 
-def _f(x, nd=2):
+def _f(x: float | None, nd: int = 2) -> str:
     return "n/a" if x is None else f"{x:.{nd}f}"
 
 
-def _ci(r, k):
+def _ci(r: dict, k: str) -> str:
     lo, hi = r[k]
     return f"{r[k.replace('_ci95', '')]:.3f} ({lo:.2f}–{hi:.2f})"
 
 
 def render(rep: dict) -> str:
+    """Markdown for ``eval/emote_report.md`` from the JSON report."""
     sp = rep["split"]
     out = ["# EMOTE evaluation", "",
            "**Data provenance.** Every number below is on acted speech (CREMA-D, RAVDESS) and, in the streaming "
@@ -157,6 +158,7 @@ def render(rep: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: render the EMOTE report."""
     src = Path(argv[0] if argv else (sys.argv[1] if len(sys.argv) > 1 else "eval/emote_report.json"))
     md = src.with_suffix(".md")
     md.write_text(render(json.loads(src.read_text())))

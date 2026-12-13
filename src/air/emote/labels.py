@@ -70,6 +70,7 @@ LOW_INTENSITY_SCALE = 0.6
 
 
 def map_state(emotion: str, high: bool) -> str | None:
+    """Map an acted CREMA-D/RAVDESS emotion and intensity to a public EMOTE state (None = left out)."""
     if emotion == "anger":
         return "agitated"
     if emotion == "fear":
@@ -104,6 +105,7 @@ def map_detail(emotion: str, high: bool) -> str | None:
 
 
 def av_target(emotion: str, high: bool) -> tuple[float, float]:
+    """Circumplex arousal/valence target for an acted category, scaled down for low intensity."""
     if emotion not in CIRCUMPLEX:  # unlabelled (e.g. MOSEI "ambiguous")
         return float("nan"), float("nan")
     a, v = CIRCUMPLEX[emotion]
@@ -112,11 +114,11 @@ def av_target(emotion: str, high: bool) -> tuple[float, float]:
 
 
 def _finish(df: pd.DataFrame) -> pd.DataFrame:
-    df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high)]
-    df["detail"] = [map_detail(e, h) for e, h in zip(df.emotion, df.high)]
+    df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
+    df["detail"] = [map_detail(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
     df["distress"] = df.state.isin(["agitated", "subdued_distress"]).astype(int)
     df["quiet_distress"] = (df.state == "subdued_distress").astype(int)
-    av = [av_target(e, h) for e, h in zip(df.emotion, df.high)]
+    av = [av_target(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
     df["arousal_target"] = [a for a, _ in av]
     df["valence_target"] = [v for _, v in av]
     return df
@@ -171,6 +173,7 @@ def sample_weight(df: pd.DataFrame) -> np.ndarray:
 
 @dataclass(frozen=True)
 class SpeakerSplit:
+    """Speaker ids in each split; every split is by speaker, never by clip."""
     train: np.ndarray
     calib: np.ndarray
     test: np.ndarray

@@ -94,6 +94,7 @@ class EmotionState(str, Enum):
 
 
 class Regime(str, Enum):
+    """Coarse direction of the caller's state over recent seconds."""
     STABLE = "stable"
     ESCALATING = "escalating"
     WITHDRAWING = "withdrawing"
@@ -244,6 +245,7 @@ class EmoteState(_Model):
 
 
 class Action(str, Enum):
+    """What the speaking assistant may do next; HAMILTON proposes one, ``enforce`` decides."""
     CONTINUE = "continue"
     SLOW_DOWN = "slow_down_empathise"
     OFFER_RESTRUCTURING = "offer_restructuring"
@@ -260,6 +262,7 @@ ACTION_STRICTNESS: dict[Action, int] = {
 
 
 class Mode(str, Enum):
+    """Safety controller mode; each mode has a fixed mask of allowed actions (``MODE_MASKS``)."""
     NORMAL = "normal"
     DEESCALATE = "deescalate"
     HANDOFF = "handoff"

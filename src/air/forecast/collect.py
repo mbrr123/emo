@@ -23,7 +23,8 @@ from air.emote.eval_stream import label_at, stitch
 from air.emote.labels import load_crema
 
 
-def state_at(spans, t):
+def state_at(spans: list[tuple[float, float, str, int]], t: float) -> str | None:
+    """True state at time ``t``, if inside a block."""
     for a, b, s, _ in spans:
         if a <= t <= b:
             return s
@@ -98,6 +99,7 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: collect real EMOTE ticks on stitched calls for one split."""
     from air.emote.model import load_bundle
 
     ap = argparse.ArgumentParser()

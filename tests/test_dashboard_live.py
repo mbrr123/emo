@@ -14,7 +14,9 @@ def test_pipeline_cmd_mic_and_replay():
     assert mic[mic.index("--device") + 1] == "3" and mic[mic.index("--control-port") + 1] == "7788"
     rep = pipeline_cmd(call_id="c", out_dir="runs", mic=False, wav="a.wav", egemaps_only=True, python="py")
     assert "a.wav" in rep and rep[rep.index("--speed") + 1] == "1" and "--egemaps-only" in rep
-    assert "--mic" not in rep
+    assert "--mic" not in rep and "--llm" not in rep
+    llm = pipeline_cmd(call_id="c", out_dir="runs", mic=False, wav="a.wav", python="py", llm=True, llm_model="qwen3:1.7b")
+    assert "--llm" in llm and llm[llm.index("--llm-model") + 1] == "qwen3:1.7b"
 
 
 def test_poll_reads_only_complete_lines(tmp_path):

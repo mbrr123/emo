@@ -12,6 +12,7 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "safety.yaml"
 
 
 class SafetyConfig(BaseModel):
+    """Safety controller thresholds, validated so that the hysteresis bands are consistent."""
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     stale_after_s: float = Field(2.5, gt=0)
@@ -54,6 +55,7 @@ class SafetyConfig(BaseModel):
 
 
 def load_config(path: str | Path | None = None) -> SafetyConfig:
+    """Load ``config/safety.yaml`` (or ``path``); defaults if the file is absent."""
     p = Path(path) if path is not None else DEFAULT_PATH
     if not p.exists():
         if path is not None:

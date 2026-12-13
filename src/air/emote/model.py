@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from air.contracts import AcousticIndicators, DetailedState, EmoteDetail, EmoteState, EmotionState, Observation
-from air.emote.encoder import REPO, EncoderOutput
+from air.emote.encoder import REPO, EncoderOutput, W2v2Encoder
 from air.emote.features import bz_columns, observation_vector
 
 MODELS_DIR = REPO / "models" / "emote"
@@ -130,6 +130,7 @@ class Bundle:
 
 
 def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
+    """Load a trained head bundle (``emote_w2v2`` or ``emote_egemaps``) from ``models_dir``."""
     import joblib
 
     return joblib.load(Path(models_dir) / f"emote_{backend}.joblib")
@@ -137,6 +138,7 @@ def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
 
 @dataclass
 class TrackerConfig:
+    """EMOTE serving thresholds: abstention, minimum speech, confidence factors and silence decay."""
     abstain_below: float = 0.4  # confidence under this -> state "uncertain"
     min_voiced_ratio: float = 0.15  # less speech than this in the window = no new estimate
     speech_full_at: float = 0.4  # voiced ratio at which the speech factor reaches 1
@@ -176,7 +178,7 @@ class TrackerConfig:
 class EmoteTracker:
     """Per-call EMOTE. Not thread-safe; one per worker."""
 
-    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder=None,
+    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder: W2v2Encoder | None = None,
                  cfg: TrackerConfig | None = None):
         self.primary, self.fallback, self.encoder = primary, fallback, encoder
         self.cfg = cfg or TrackerConfig()
@@ -205,7 +207,30 @@ class EmoteTracker:
         self._last_t: float | None = None
         self._adv_ref: deque[np.ndarray] = deque(maxlen=self.cfg.adv_ref_ticks)
         self._emb_ref: deque[np.ndarray] = deque(maxlen=self.cfg.adv_ref_ticks)
+        self._ref_t: deque[float] = deque(maxlen=self.cfg.adv_ref_ticks)
         self.last_backend = "none"
+        # Bounded overrides set by the EMOTE supervisor (air.emote.supervisor), call-time expiries.
+        # They only ever: skip the wav2vec2 encoder (the eGeMAPS fallback EMOTE already uses when the
+        # encoder is missing), or cap the reported confidence. None = off.
+        self.force_fallback_until: float | None = None
+        self.confidence_cap: tuple[float, float] | None = None  # (cap, until)
+        self.last_diag: dict[str, float | str | None] = {}
+
+    def overrides_active(self, t: float) -> dict[str, bool]:
+        """Which supervisor overrides apply at call time ``t``."""
+        return {"fallback": self.force_fallback_until is not None and t < self.force_fallback_until,
+                "low_confidence": self.confidence_cap is not None and t < self.confidence_cap[1]}
+
+    def purge_refs(self, t0: float, t1: float) -> int:
+        """Drop the caller's own wav2vec2 reference ticks from [t0, t1] (supervisor re-anchor)."""
+        keep = [i for i, t in enumerate(self._ref_t) if not t0 <= t <= t1]
+        removed = len(self._ref_t) - len(keep)
+        if removed:
+            n = self.cfg.adv_ref_ticks
+            self._adv_ref = deque((self._adv_ref[i] for i in keep), maxlen=n)
+            self._emb_ref = deque((self._emb_ref[i] for i in keep), maxlen=n)
+            self._ref_t = deque((self._ref_t[i] for i in keep), maxlen=n)
+        return removed
 
     # ------------------------------------------------------------------
     def update(self, obs: Observation, audio: np.ndarray | None = None) -> EmoteState:
@@ -218,8 +243,9 @@ class EmoteTracker:
         dt = 1.0 if self._last_t is None else max(0.0, obs.t - self._last_t)
         self._last_t = obs.t
 
+        ov = self.overrides_active(obs.t)
         if enough:
-            out, backend = self._infer(obs, audio)
+            out, backend = self._infer(obs, None if ov["fallback"] else audio)
             a = c.smooth if self._probs is not None else 1.0
             probs = out["state_probs"][0]
             av = np.array([out["arousal"][0], out["valence"][0]])
@@ -242,14 +268,21 @@ class EmoteTracker:
             self.last_backend = backend
         else:
             self._conf *= c.silence_decay_per_s ** dt
+            self.last_diag = {}
+
+        # supervisor's low-confidence mark: caps what is reported, never the internal estimate, so the
+        # reading recovers at once when the mark expires
+        conf_out = self._conf
+        if ov["low_confidence"]:
+            conf_out = min(conf_out, self.confidence_cap[0])  # type: ignore[index]
 
         if self._probs is None:  # nothing heard yet this call
             state_probs = {EmotionState.UNCERTAIN: 1.0}
             arousal = valence = 0.0
             distress, state = 0.0, EmotionState.UNCERTAIN
         else:
-            conf = self._conf
-            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs)}
+            conf = conf_out
+            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs, strict=True)}
             state_probs[EmotionState.UNCERTAIN] = 1.0 - conf
             top = STATE_ORDER[int(np.argmax(self._probs))]
             state = top if conf >= c.abstain_below else EmotionState.UNCERTAIN
@@ -264,7 +297,7 @@ class EmoteTracker:
             arousal=float(np.clip(arousal, -1, 1)), valence=float(np.clip(valence, -1, 1)),
             state=state, state_probs=state_probs,
             distress_prob=float(np.clip(distress, 0, 1)),
-            confidence=float(np.clip(self._conf, 0, 1)),
+            confidence=float(np.clip(conf_out, 0, 1)),
             audio_reliability=obs.audio_reliability, baseline_ready=obs.baseline_ready,
             evidence=ev,
             indicators=AcousticIndicators.from_observation(obs),
@@ -276,7 +309,7 @@ class EmoteTracker:
             return None
         probs, top = {}, None
         if self._detail is not None:
-            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail)}
+            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail, strict=True)}
             top = DETAIL_ORDER[int(np.argmax(self._detail))]
         dom = None if self._dominance is None else float(np.clip(self._dominance, -1, 1))
         return EmoteDetail(dominance=dom, probs=probs, top=top,
@@ -334,8 +367,36 @@ class EmoteTracker:
             if obs.is_speech and not obs.baseline_frozen:
                 self._adv_ref.append(adv[0])
                 self._emb_ref.append(emb[0])
+                self._ref_t.append(obs.t)
         X = b.matrix(eg, bz, adv, emb, delta, emb_delta)
-        return b.predict(X, adv), b.backend
+        out = b.predict(X, adv)
+        self.last_diag = self._diagnostics(b, X, adv, out)
+        return out, b.backend
+
+    def _diagnostics(self, b: Bundle, X: np.ndarray, adv: np.ndarray | None, out: dict) -> dict:
+        """Cheap per-tick reliability signals for the supervisor (no extra model passes on the encoder).
+
+        ``heads_distress``: the LightGBM distress head alone (calibrated, before the pretrained blend).
+        ``w2v2_distress``: wav2vec2's own arousal / dominance / valence through the bundle's pretrained-
+        only logistic (the blend's other half). Both get the same prior shift as the reported value, so
+        their gap is comparable. ``w2v2_arousal`` / ``w2v2_valence``: wav2vec2's raw dimensions.
+        """
+        d: dict[str, float | str | None] = {"backend": b.backend, "heads_distress": None, "w2v2_distress": None,
+                                            "w2v2_arousal": None, "w2v2_valence": None}
+        try:
+            raw = b.distress_model.predict_proba(X)[:, 1]
+            heads = float(np.clip(b.distress_calibrator.predict(raw), 0.0, 1.0)[0])
+            d["heads_distress"] = self._prior_shift(heads, b.backend)
+            bl = getattr(b, "blend", None)
+            if adv is not None:
+                d["w2v2_arousal"], d["w2v2_valence"] = float(adv[0, 0]), float(adv[0, 2])
+                if bl:
+                    z = float((adv @ np.asarray(bl["coef"]) - bl["z_mu"])[0] / bl["z_sd"])
+                    pre = 1.0 / (1.0 + math.exp(-(bl["platt"][0] * z + bl["platt"][1])))
+                    d["w2v2_distress"] = self._prior_shift(pre, b.backend)
+        except Exception:  # noqa: BLE001 - diagnostics must never break a tick
+            pass
+        return d
 
     def latency_summary(self) -> dict[str, float]:
         if not self.tick_ms:

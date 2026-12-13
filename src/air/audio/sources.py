@@ -29,6 +29,7 @@ def to_mono_16k(x: np.ndarray, sr: int, target_sr: int = 16_000) -> np.ndarray:
 
 
 def load_audio(path: str | Path, target_sr: int = 16_000) -> np.ndarray:
+    """Read any soundfile-supported file and return 16 kHz mono float32."""
     import soundfile as sf
 
     x, sr = sf.read(str(path), dtype="float32", always_2d=False)
@@ -74,7 +75,7 @@ class FileSource:
             self.ring.write(self.audio[i : i + self.block])
         self.ring.close()
 
-    def start(self) -> "FileSource":
+    def start(self) -> FileSource:
         self._thread = threading.Thread(target=self.run, name="file-source", daemon=True)
         self._thread.start()
         return self
@@ -106,7 +107,7 @@ class MicSource:
             x = to_mono_16k(x, self.device_sr, self.sr)
         self.ring.write(x)
 
-    def start(self) -> "MicSource":
+    def start(self) -> MicSource:
         import sounddevice as sd
 
         try:

@@ -27,6 +27,7 @@ from air.hamilton.config import HamiltonConfig
 
 @dataclass(frozen=True)
 class Features:
+    """Inputs to the ranker for one tick, all bounded."""
     distress: float  # 0..1
     forecast_rise: float  # P(distress in 15 s) - distress, -1..1
     recency: float  # exp(-seconds since last de-escalation / tau), 0 if never
@@ -115,6 +116,7 @@ def extract_features(
 
 
 def rank(mask: ActionMask, features: Features, cfg: HamiltonConfig) -> Ranking:
+    """Score every action the mask allows; ties go to the stricter action."""
     scores: dict[Action, float] = {}
     contributions: dict[Action, dict[str, float]] = {}
     for action in mask.allowed:

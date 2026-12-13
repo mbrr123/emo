@@ -25,6 +25,10 @@ hidden unless you tick "Show controller".
    - runs the self-test (loads everything, times wav2vec2, runs 12 s through the real pipeline) and lists
      your microphones.
 
+   - then installs Ollama, pulls Qwen3 1.7B (~1.4 GB) and benchmarks HAMILTON's agents
+     (`setup_llm.bat`, which you can also run on its own; skip it with `setup_windows.bat -SkipLLM`).
+     The demo runs without the LLM: HAMILTON then uses the ranker and templates only.
+
    If Windows blocks the script, run it from PowerShell:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\setup.ps1 -Bundles C:\path\to\bundles`
 
@@ -52,6 +56,34 @@ per-second records are saved in `runs\live\<call>.jsonl` and `.parquet`.
 
 If "Tick time" stays above ~800 ms the laptop cannot keep up with wav2vec2; stop, tick "Light model
 (eGeMAPS only)", and start again.
+
+**Qwen3 agents.** "Qwen3 agents (local LLM)" is ticked by default and the sidebar says whether Ollama
+and the model are ready. The **Agent trace** panel under the four cards shows EMOTE, the safety gate,
+HAMILTON, the Qwen3 agents and their tool calls talking, live; the purple card shows the agent's latest
+proposal and whether the validator let it through; after a handoff the red card shows the brief for
+the human agent. An agent decision takes tens of seconds on a laptop CPU, while the gate and the
+ranker keep acting every second. The default model is `qwen3:1.7b`; the 4B instruct build in the
+"Qwen3 model" box reasons better but is about twice as slow. Details: [agents.md](agents.md).
+
+### Full call view (default) and EMOTE detail
+
+The **Full call** view shows four panels side by side, left to right in the order a decision flows:
+EMOTE's caller state and distress probability; the advisory distress forecast at +5/+15/+30 s with its
+uncertainty band and most likely trajectory; the safety controller's gate (mode, the rule that fired,
+why, and which actions it allows); and HAMILTON's recommended action with its explanation, suggested
+line and ranker scores (greyed when the gate blocks an action; if the ranker preferred something the
+gate blocked, the card says so). Below them, one timeline: distress, the +15 s forecast and confidence
+on top, and three lanes underneath for EMOTE state, gate mode and HAMILTON action over the whole call.
+A black line on the lanes marks a watchdog decision (the pipeline stalled and the controller acted
+without EMOTE). Switch **View** to **EMOTE detail** for the original detector screen (arousal x
+valence, detailed estimates, six indicators).
+
+On a 1366-wide laptop screen, collapse the sidebar (the `<<` at its top) once the call is running, or
+zoom the browser to 80-90 %.
+
+**Open a finished run** redraws any saved `runs\**\<call>.jsonl` with a call-time slider, without
+loading models. It is the fallback if the laptop struggles on stage: run the call beforehand (live or
+replay), then open it and scrub through.
 
 ## Demo script (about 2 minutes)
 
@@ -91,4 +123,6 @@ each state for the model to pick it up.
 | Everything stays "Uncertain / listening" | The mic is too quiet or the wrong device: run `miccheck.bat`. |
 | `InconsistentVersionWarning` / bundle load fails in the self-test | Bundles were trained with another scikit-learn; re-run setup after updating `requirements-windows.txt`. |
 | Tick time above ~800 ms, display lags | Tick "Light model (eGeMAPS only)", plug in the charger, close other apps. |
+| Sidebar: "Ollama not reachable" | Start Ollama from the Start menu (or run `setup_llm.bat`); the call still runs without it. |
+| Agent trace shows "timeout" every time | Use `qwen3:1.7b` (not plain `qwen3:4b`, a slow thinking build), plug in the charger, close other apps. |
 | Port 8501 busy | `.venv\Scripts\python -m air.dashboard --port 8502` |

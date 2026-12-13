@@ -35,6 +35,7 @@ def _has_live_bz(col: str) -> bool:
 
 
 def bz_columns(egemaps_cols: list[str]) -> list[str]:
+    """Names of the baseline z-score columns that the live front end also produces."""
     return [f"{c}__bz" for c in egemaps_cols if _has_live_bz(c)]
 
 

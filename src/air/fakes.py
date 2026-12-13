@@ -42,6 +42,7 @@ def _arc_targets(arc: Arc, frac: float) -> tuple[float, float, float]:
 def fake_observation_stream(
     call_id: str, seconds: int = 60, seed: int = 0
 ) -> Iterator[Observation]:
+    """Plausible random Observations for building downstream modules without audio."""
     rng = random.Random(seed)
     silence = 0.0
     for seq in range(seconds):
@@ -65,6 +66,7 @@ def fake_observation_stream(
 def fake_emote_stream(
     call_id: str, arc: Arc = "calm", seconds: int = 90, seed: int = 0
 ) -> Iterator[EmoteState]:
+    """EmoteStates following a scripted arc (calm, escalating, withdrawing) with noise."""
     rng = random.Random(seed)
     for seq in range(seconds):
         a, v, d = _arc_targets(arc, seq / max(seconds - 1, 1))

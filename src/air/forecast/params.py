@@ -29,6 +29,7 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "forecast.yaml"
 
 
 class Emission(BaseModel):
+    """Gaussian observation model for one latent state (within-speaker covariance)."""
     model_config = ConfigDict(frozen=True, extra="forbid")
     mean: list[float]  # OBS_DIM
     cov: list[list[float]]  # within-speaker, OBS_DIM x OBS_DIM
@@ -36,6 +37,7 @@ class Emission(BaseModel):
 
 
 class ForecastParams(BaseModel):
+    """Particle filter parameters; each field records whether it was fitted or is a prior."""
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # ---- fitted (defaults are placeholders until `python -m air.forecast.fit` runs)
@@ -79,6 +81,7 @@ class ForecastParams(BaseModel):
 
 
 def load_params(path: str | Path | None = None) -> ForecastParams:
+    """Load ``config/forecast.yaml``, or the placeholder defaults if it has not been fitted yet."""
     p = Path(path) if path is not None else DEFAULT_PATH
     if not p.exists():
         if path is not None:
@@ -88,4 +91,5 @@ def load_params(path: str | Path | None = None) -> ForecastParams:
 
 
 def save_params(params: ForecastParams, path: str | Path = DEFAULT_PATH) -> None:
+    """Write fitted parameters to YAML."""
     Path(path).write_text(yaml.safe_dump(params.model_dump(mode="json"), sort_keys=False))

@@ -29,11 +29,16 @@ _EPS = 1e-4
 
 
 def observation(state: EmoteState) -> np.ndarray:
+    """What the filter observes from EMOTE: [logit(distress_prob), arousal]."""
     p = min(max(float(state.distress_prob), _EPS), 1 - _EPS)
     return np.array([math.log(p / (1 - p)), float(state.arousal)])
 
 
 class ParticleForecaster:
+    """Sequential Monte Carlo filter over the caller's latent state; forecasts P(distress) at 5/15/30 s.
+
+    Observation model fitted on real EMOTE output; transition rates are a stated prior.
+    """
     method = "particle_filter"
 
     def __init__(self, params: ForecastParams, seed: int | None = 0):

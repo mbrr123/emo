@@ -15,6 +15,7 @@ from air.audio.runner import run_file, run_mic
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: stream Observations from a file or the microphone and print or dump them."""
     ap = argparse.ArgumentParser(prog="python -m air.audio")
     ap.add_argument("file", nargs="?", help="audio file (any rate / channels soundfile reads)")
     ap.add_argument("--mic", action="store_true", help="live microphone instead of a file")
