@@ -85,6 +85,23 @@ def validate_state(state: object) -> str | None:
     return None
 
 
+AGITATION_GAUGES = ("loudness", "speech_rate", "f0")
+
+
+def agitated_vs_baseline(state: EmoteState, cfg) -> bool:
+    """Loudness / speech rate / pitch at least ``agitation_z`` above the caller's own baseline on enough
+    gauges. Only once the baseline is ready; missing indicators count as not agitated."""
+    ind = getattr(state, "indicators", None)
+    if not state.baseline_ready or ind is None:
+        return False
+    hits = 0
+    for g in AGITATION_GAUGES:
+        z = getattr(getattr(ind, g, None), "z", None)
+        if z is not None and z >= cfg.agitation_z:
+            hits += 1
+    return hits >= cfg.agitation_min_gauges
+
+
 def usable_forecast_p15(state: EmoteState) -> float | None:
     """P(distress within 15 s) if the forecast is present and well-formed, else None (ignored)."""
     fc = getattr(state, "forecast", None)
@@ -116,6 +133,7 @@ class SafetyController:
             self._fault: str | None = None
             self._operator: str | None = None
             self._distress_hist: deque[bool] = deque(maxlen=self.cfg.distress_n)
+            self._agit_hist: deque[bool] = deque(maxlen=self.cfg.agitation_n)
             self._low_rel_since: float | None = None
             self._low_conf_since: float | None = None
             self._mode = Mode.DEESCALATE  # until the first valid update arrives
@@ -174,6 +192,7 @@ class SafetyController:
                 self._last_state = state
                 self._last_rx = now
                 self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
+                self._agit_hist.append(agitated_vs_baseline(state, cfg))
                 if state.audio_reliability < cfg.low_reliability:
                     self._low_rel_since = self._low_rel_since if self._low_rel_since is not None else now
                 else:
@@ -259,7 +278,15 @@ class SafetyController:
                 p15 is not None and p15 >= cfg.forecast_deescalate):
             return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK, "Distress risk rising", trig)
 
-        clear = s.distress_prob < cfg.exit_distress and (p15 is None or p15 < cfg.exit_forecast)
+        agit = sum(self._agit_hist)
+        if agit >= cfg.agitation_k:
+            trig["agitated_updates"] = float(agit)
+            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
+                            f"Voice well above caller's baseline in {agit} of last {len(self._agit_hist)} updates",
+                            trig)
+
+        clear = (s.distress_prob < cfg.exit_distress and (p15 is None or p15 < cfg.exit_forecast)
+                 and agit == 0)
         return _Verdict(Mode.NORMAL, Rule.NORMAL, "No risk indicators", trig, clear=clear)
 
     def _step(self, now: float) -> SafetyDecision:

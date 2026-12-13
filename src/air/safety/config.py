@@ -37,6 +37,14 @@ class SafetyConfig(BaseModel):
     # below this) under distress_handoff does not trigger rule 4. Readings at or above distress_handoff
     # always de-escalate, and rule 2 (handoff) never looks at confidence.
     deescalate_min_confidence_pre_baseline: float = Field(0.35, ge=0, le=1)
+    # Rule 4b: voice far above the caller's own baseline (agitation the model may score as calm). Once the
+    # baseline is ready, an update counts if at least ``agitation_min_gauges`` of loudness, speech rate and
+    # pitch are ``agitation_z`` or more above it; ``agitation_k`` of the last ``agitation_n`` -> DEESCALATE.
+    # It can only make the mode stricter (never a handoff on its own; set agitation_k > agitation_n to disable).
+    agitation_z: float = Field(2.0, gt=0)
+    agitation_min_gauges: int = Field(2, ge=1, le=3)
+    agitation_k: int = Field(3, ge=1)
+    agitation_n: int = Field(5, ge=1)
 
     exit_distress: float = Field(0.3, ge=0, le=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)

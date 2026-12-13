@@ -172,6 +172,8 @@ class CallPipeline:
                 log.warning("forecaster unavailable, running without it: %r", exc)
         clock = time.monotonic if realtime else None
         ctl = SafetyController(safety_cfg, call_id=call_id, now=clock() if clock else 0.0)
+        if realtime and llm and light_while_llm_default():
+            hamilton_cfg = cpu_only_llm_cfg(hamilton_cfg)
         ham = Hamilton(hamilton_cfg, use_configured_backend=llm, on_explanation=on_explanation)
         gate = gate or HalfDuplexGate(fe.sr, holdoff_s=holdoff_s)
         sup = None
@@ -315,6 +317,22 @@ def light_while_llm_default() -> bool:
     if v in ("0", "false", "no", "off"):
         return False
     return shutil.which("nvidia-smi") is None
+
+
+def cpu_only_llm_cfg(cfg: HamiltonConfig | None) -> HamiltonConfig:
+    """On a machine without an NVIDIA GPU the LLM shares EMOTE's cores: cap Ollama at a quarter of the
+    logical CPUs (2 on an 8-thread laptop), so live EMOTE ticks keep their 1 s pace."""
+    import os
+
+    from air.hamilton.config import load_config as load_ham
+
+    cfg = cfg or load_ham()
+    cap = max(1, (os.cpu_count() or 4) // 4)
+    cur = cfg.explanation.num_thread
+    if cur is not None and cur <= cap:
+        return cfg
+    log.info("CPU-only LLM: Ollama num_thread %s -> %s", cur, cap)
+    return cfg.model_copy(update={"explanation": cfg.explanation.model_copy(update={"num_thread": cap})})
 
 
 def build_supervisor(ham: Hamilton, tracker: EmoteTracker, fe: FrontEnd, llm: bool,

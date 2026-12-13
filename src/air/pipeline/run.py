@@ -242,6 +242,24 @@ def run_batch(paths: Iterable[str | Path], out_dir: str | Path = "runs", **kw) -
 
 
 # ---------------------------------------------------------------------------------------- live
+def raise_process_priority() -> None:
+    """Live calls only: ask Windows to schedule this process above normal, so a local LLM (Ollama, a
+    separate normal-priority process) cannot starve EMOTE's 1 s ticks into the stale fail-safe. No-op
+    elsewhere or if refused."""
+    import os
+
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        k = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        if not k.SetPriorityClass(k.GetCurrentProcess(), 0x00008000):  # ABOVE_NORMAL_PRIORITY_CLASS
+            log.warning("could not raise process priority")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("could not raise process priority: %r", exc)
+
+
 class LiveCall:
     """Live microphone call with a safety watchdog, half-duplex hooks and an optional UDP control port.
 
@@ -372,6 +390,7 @@ class LiveCall:
                 self.watchdog.start()
 
     def start(self) -> LiveCall:
+        raise_process_priority()
         self.pipeline.controller.reset(self.call_id, time.monotonic())
         self._arm_lock = threading.Lock()
         self._armed = False
