@@ -15,7 +15,8 @@ Groups of columns:
   ``<name>__z`` (None when the window had < 15 % speech; z only meaningful once ``baseline_ready``)
 - EMOTE: ``pred`` (public state), ``p_<state>``, ``arousal``, ``valence``, ``distress_prob``,
   ``confidence``, ``backend``, ``detail_top``, ``detail_<state>``, ``dominance``, ``evidence`` (JSON)
-- forecast (advisory): ``p_distress_5s/15s/30s``, ``forecaster_active``
+- forecast (advisory): ``p_distress_5s/15s/30s``, ``hmm_p_distress_15s`` (cross-check), ``escalation_per_min``
+  (what the adaptive filter learned about this caller), ``forecaster_active``
 - safety: ``mode``, ``rule``, ``reason``, ``latched``, ``allowed``, ``triggers`` (JSON)
 - HAMILTON: ``script_step``, ``proposed``, ``executed``, ``score_<action>``, ``feat_<name>``,
   ``explanation``, ``suggested_line``, ``explanation_source``, ``mode_changed``, ``proposal_source``
@@ -103,6 +104,8 @@ def build_record(obs: Observation, state: EmoteState | None, decision: SafetyDec
         rec["p_distress_5s"] = None if fc is None else fc.p_distress_5s
         rec["p_distress_15s"] = None if fc is None else fc.p_distress_15s
         rec["p_distress_30s"] = None if fc is None else fc.p_distress_30s
+        rec["hmm_p_distress_15s"] = None if fc is None else fc.cross_check.get("hmm_p_distress_15s")
+        rec["escalation_per_min"] = None if fc is None else fc.escalation_per_min
         if keep_state_json:
             rec["emote_state"] = state.model_dump_json()
     else:

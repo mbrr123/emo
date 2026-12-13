@@ -111,7 +111,17 @@ class Forecast(_Model):
     band_15s: tuple[float, float] | None = None
     band_30s: tuple[float, float] | None = None
     regime_probs: dict[Regime, float] = Field(default_factory=dict)
-    method: str = Field("particle_filter", description="particle_filter | persistence | ewma | logistic")
+    method: str = Field("particle_filter",
+                        description="adaptive_pf | hmm_forward | particle_filter | persistence | ewma | logistic")
+    # What the adaptive filter has learned about THIS caller (None for methods that do not learn).
+    escalation_per_min: float | None = None  # exits from calm per minute (posterior mean)
+    escalation_band_per_min: tuple[float, float] | None = None  # 10-90 % posterior
+    recovery_per_min: float | None = None  # returns to calm per minute from distress (posterior mean)
+    prior_escalation_per_min: float | None = None  # the population prior, for comparison
+    prior_recovery_per_min: float | None = None
+    s_to_distress_median: float | None = None  # median s to the first distress episode, if calm now
+    # Numbers from a second forecaster run alongside (the exact HMM forward filter), for display only.
+    cross_check: dict[str, float] = Field(default_factory=dict)
 
 
 class Indicator(_Model):
