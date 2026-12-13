@@ -253,9 +253,16 @@ def raise_process_priority() -> None:
     try:
         import ctypes
 
-        k = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        from ctypes import wintypes
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        k.GetCurrentProcess.restype = wintypes.HANDLE  # pseudo-handle -1: must not be truncated to a C int
+        k.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k.SetPriorityClass.restype = wintypes.BOOL
         if not k.SetPriorityClass(k.GetCurrentProcess(), 0x00008000):  # ABOVE_NORMAL_PRIORITY_CLASS
-            log.warning("could not raise process priority")
+            log.warning("could not raise process priority (error %s)", ctypes.get_last_error())
+        else:
+            log.info("process priority: above normal")
     except Exception as exc:  # noqa: BLE001
         log.warning("could not raise process priority: %r", exc)
 

@@ -241,7 +241,7 @@ def test_emote_cpu_guard_uses_light_backend_while_llm_busy_and_after_slow_tick()
             self.audio_seen.append(audio is not None)
             if self.slow_next:
                 self.slow_next = False
-                time.sleep(0.75)
+                time.sleep(1.15)
             return super().update(obs, audio)
 
     class Gate:
@@ -261,7 +261,7 @@ def test_emote_cpu_guard_uses_light_backend_while_llm_busy_and_after_slow_tick()
     recs += [p.process_hop(h, i) for i, h in hs[4:12]]
     assert tr.audio_seen[:2] == [True, True]          # normal: wav2vec2 audio passed
     assert tr.audio_seen[2:4] == [False, False]       # LLM busy on a CPU-only box: light backend
-    assert tr.audio_seen[4] is True                   # this tick runs slow (> 700 ms) ...
+    assert tr.audio_seen[4] is True                   # this tick runs slow (> 1100 ms) ...
     assert not any(tr.audio_seen[5:9])                # ... so the light backend until 5 s after it
     assert tr.audio_seen[9] is True                   # then wav2vec2 again
     assert [r["emote_light"] for r in recs[:5]] == [0.0, 0.0, 1.0, 1.0, 0.0]

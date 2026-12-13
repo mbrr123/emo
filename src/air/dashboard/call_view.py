@@ -375,6 +375,10 @@ def now_html(r: dict | None, agitation_z: float = 2.0, deescalate_at: float = 0.
                     f"{_fmt(z, '{:+.1f}') if ready else '–'}</b></td>"
                     f"<td>{_bar(z if ready else None, -3, 6, col, agitation_z)}</td></tr>")
     rows.append("</table>")
+    be = r.get("backend")
+    if be:
+        rows.append(f"<div class='kv'>model this second: <b>{'wav2vec2 (full)' if be == 'w2v2' else 'eGeMAPS (light)'}</b>"
+                    + (" · CPU busy, light model" if r.get("emote_light") else "") + "</div>")
     note = (f"z = vs this caller's own baseline. Tick = de-escalate level ({deescalate_at:.1f} distress, "
             f"+{agitation_z:.0f} z on 2 of 3 gauges). "
             + ("" if ready else "z appears once the baseline is learned (~30-60 s of speech)."))

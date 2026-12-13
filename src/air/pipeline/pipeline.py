@@ -124,7 +124,9 @@ class CallPipeline:
         # the i5 laptop), and for ``emote_light_hold_s`` after any EMOTE tick slower than ``emote_budget_ms``.
         self.llm_gate = None
         self.light_while_llm = False
-        self.emote_budget_ms = 700.0
+        # 1100 (was 700): with Ollama capped to a quarter of the cores, wav2vec2 ticks on the i5 run ~0.5-0.9 s;
+        # 700 sent rehearsal 3 to the light model on 138 of 139 ticks. Rule 1 trips at 2.5 s, so 1.1 s is safe.
+        self.emote_budget_ms = 1100.0
         self.emote_light_hold_s = 5.0
         self._light_until = -1.0
 
@@ -172,7 +174,7 @@ class CallPipeline:
                 log.warning("forecaster unavailable, running without it: %r", exc)
         clock = time.monotonic if realtime else None
         ctl = SafetyController(safety_cfg, call_id=call_id, now=clock() if clock else 0.0)
-        if realtime and llm and light_while_llm_default():
+        if realtime and llm and cpu_only_machine():
             hamilton_cfg = cpu_only_llm_cfg(hamilton_cfg)
         ham = Hamilton(hamilton_cfg, use_configured_backend=llm, on_explanation=on_explanation)
         gate = gate or HalfDuplexGate(fe.sr, holdoff_s=holdoff_s)
@@ -309,18 +311,22 @@ class CallPipeline:
         return trace_record(self.call_id, events, None if self.last_record is None else self.last_record.get("t"))
 
 
-def light_while_llm_default() -> bool:
-    """Use EMOTE's light backend while the LLM runs? ``AIR_LIGHT_WHILE_LLM=1/0`` forces it; otherwise yes
-    unless an NVIDIA GPU is present (then Ollama runs the model on the GPU, not EMOTE's cores)."""
-    import os
+def cpu_only_machine() -> bool:
+    """No NVIDIA GPU: Ollama runs Qwen on the same cores as EMOTE."""
     import shutil
 
-    v = os.environ.get("AIR_LIGHT_WHILE_LLM", "").strip().lower()
-    if v in ("1", "true", "yes", "on"):
-        return True
-    if v in ("0", "false", "no", "off"):
-        return False
     return shutil.which("nvidia-smi") is None
+
+
+def light_while_llm_default() -> bool:
+    """Use EMOTE's light backend whenever the LLM is generating? Off by default (``AIR_LIGHT_WHILE_LLM=1``
+    turns it on). On the CPU-only i5 the LLM is busy most of a call, so this kept wav2vec2 off for nearly
+    every tick (rehearsals 2-3) and the light model under-read the caller. With Ollama capped to a quarter
+    of the cores, the per-tick ``emote_budget_ms`` guard alone keeps EMOTE clear of the stale fail-safe."""
+    import os
+
+    v = os.environ.get("AIR_LIGHT_WHILE_LLM", "").strip().lower()
+    return v in ("1", "true", "yes", "on")
 
 
 def cpu_only_llm_cfg(cfg: HamiltonConfig | None) -> HamiltonConfig:
