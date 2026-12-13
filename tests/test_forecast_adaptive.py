@@ -97,7 +97,7 @@ def test_rates_stay_diverse_after_many_resamples():
     f = AdaptiveParticleForecaster(P, seed=4)
     for s in synth_call(15, 150, 4):
         f.update(s, s.t)
-    lam = f.R[:, 0].sum(1)
+    lam = f.escalation_rates()
     assert np.std(lam) > 0.05 * np.mean(lam)  # rejuvenation keeps a real posterior spread
 
 

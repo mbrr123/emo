@@ -42,6 +42,7 @@ After the 18 CREMA-D test actors were used to tune decision thresholds on 12 Dec
 | [`emote_benchmark_telephone.md`](../eval/emote_benchmark_telephone.md) | `python -m air.emote.benchmark --channel telephone` | Corpora and trained bundles |
 | [`emote_benchmark_clean.md`](../eval/emote_benchmark_clean.md) | `python -m air.emote.benchmark --channel clean` | Corpora (incl. MELD) and trained bundles |
 | [`forecast_report.md`](../eval/forecast_report.md) | `python -m air.forecast.collect --split calib --out data/interim/forecast/calib.parquet` (and `--split test`), `python -m air.forecast.fit data/interim/forecast/calib.parquet`, `python -m air.forecast.compare` | Trained bundles, CREMA-D |
+| [`forecast_benchmark.md`](../eval/forecast_benchmark.md) | `python -m air.forecast.collect --split test --calls 45 --dynamics-s 180 --out data/interim/forecast/dynamics.parquet`, then `python -m air.forecast.benchmark` | Ticks from `forecast.collect --split test` (tuning calls and speed calls) |
 | [`decision_report.md`](../eval/decision_report.md) | `python -m air.evaluation.decisions --ticks data/interim/forecast/test.parquet` | Ticks from `forecast.collect --split test` |
 | [`calm_calls_report.md`](../eval/calm_calls_report.md) | `python -m air.evaluation.calm_calls` | LibriSpeech dev-clean, trained bundles |
 

@@ -66,7 +66,11 @@ class ForecastParams(BaseModel):
     # as independent given the state with the log-likelihood tempered by ``lik_temper`` (False). The
     # AR(1) form lets a slow ramp in EMOTE's output be explained as residual drift, which makes the
     # filter slow to switch state; tempering is the cheaper fix for over-counting overlapping windows.
-    adaptive_use_ar: bool = False
+    adaptive_use_ar: bool = False  # unused by the Rao-Blackwellised filter (kept for the fixed-rate PF A/B)
+    # Adaptive filter: particles over this caller's (escalation, recovery) rate multipliers.
+    adaptive_particles: int = Field(200, ge=20)
+    adaptive_log_sd: float = Field(1.0, gt=0)  # prior sd of log multiplier: 1.0 -> 68 % within 0.37x-2.7x
+    adaptive_shrink: float = Field(0.98, gt=0, lt=1)  # Liu-West shrinkage (0.95-0.99 typical)
     # Where the adaptive filter's forecast takes "distress now" from: "emote" = EMOTE's calibrated
     # distress_prob this tick (the filter then contributes what it learned about how fast THIS caller
     # escalates), or "filter" = the filter's own state posterior.

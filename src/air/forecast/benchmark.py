@@ -187,13 +187,21 @@ def adaptation(df: pd.DataFrame, meta: dict) -> dict:
     return out
 
 
+PREV_FORECAST_RISE = {"continue": -2.0, "slow_down_empathise": 1.5, "offer_restructuring": 0.5, "human_handoff": 1.0}
+
+
 def hamilton_effect(ticks: pd.DataFrame, params: ForecastParams) -> dict:
     """Executed actions and decision quality with no forecast vs each forecaster attached."""
+    from air.contracts import Action
     from air.evaluation.decisions import metrics, replay
     from air.hamilton import load_config as load_hamilton
     from air.safety import load_config as load_safety
 
     hcfg, scfg = load_hamilton(), load_safety()
+    # The ranker's forecast_rise weights before they were set to 0 (2026-12-13), so this measurement
+    # shows what reading the forecast WOULD change; with the shipped weights it changes nothing.
+    w = {a: hcfg.weights[a].model_copy(update={"forecast_rise": PREV_FORECAST_RISE[a.value]}) for a in Action}
+    hcfg = hcfg.model_copy(update={"weights": w})
     setups = {"none": None, "hmm_forward": lambda: HmmForwardForecaster(params),
               "adaptive_pf": lambda: AdaptiveParticleForecaster(params, seed=0)}
     runs = {k: replay(ticks, "emote", hcfg, scfg, make_forecaster=mk) for k, mk in setups.items()}
@@ -210,6 +218,8 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tuning", type=Path, default=Path("data/interim/forecast/test.parquet"))
     ap.add_argument("--speeds", type=Path, default=Path("data/interim/forecast/dynamics.parquet"))
+    ap.add_argument("--speeds-calib", type=Path, default=Path("data/interim/forecast/dynamics_calib.parquet"),
+                    help="speed calls from calibration actors: an independent replicate")
     ap.add_argument("--out", type=Path, default=Path("eval/forecast_benchmark.json"))
     ap.add_argument("--no-hamilton", action="store_true")
     a = ap.parse_args(argv)
@@ -217,7 +227,7 @@ def main(argv: list[str] | None = None) -> None:
     rep: dict = {"params": {"source_emissions": params.source_emissions, "source_rates": params.source_rates,
                             "rate_prior_shape": params.rate_prior_shape, "n_particles": params.n_particles},
                  "sets": {}}
-    for name, path in (("tuning", a.tuning), ("speeds", a.speeds)):
+    for name, path in (("tuning", a.tuning), ("speeds", a.speeds), ("speeds_calib_actors", a.speeds_calib)):
         if not path.exists():
             continue
         ticks, spans, meta, calls = load_calls(path)
@@ -255,6 +265,12 @@ def render(rep: dict) -> str:
          "(one rate multiplier per call, jittered); `adaptive_pf` = particles carry their own six rates, learned "
          "from their own state path (conjugate Gamma posterior, redrawn every step); `blend` = speaker-grouped "
          "5-fold logistic regression on persistence, HMM and adaptive PF (trained on the `any` target).", "",
+         "Sets: `tuning` = the 40 tuning calls (test actors, random 3-clip blocks, every caller has the same "
+         "dynamics); `speeds` = 45 calls from the same test actors with slow / medium / fast callers; "
+         "`speeds_calib_actors` = 45 speed calls from the 13 calibration actors (the observation model was fitted "
+         "on these actors' random-block calls), an independent replicate. The adaptive filter's design was "
+         "changed after its first version failed on `speeds`; its settings were then checked on "
+         "`speeds_calib_actors`, not tuned on `speeds`.", "",
          "Targets: `any` = distress at some time in the next h s (mostly decided by the current state); `onset` = "
          "the caller has been calm for the whole 5 s window and a distress episode starts within h s (the actual "
          "forecasting question; persistence has no information about it beyond EMOTE noise).", ""]
@@ -292,7 +308,10 @@ def render(rep: dict) -> str:
             L += ["", "### Does the forecast change HAMILTON's action?", "",
                   "EMOTE's recorded output replayed through the safety controller and HAMILTON, with no forecast "
                   "attached vs each forecaster attached (as in the live pipeline). The controller ignores the "
-                  "forecast (advisory); HAMILTON's ranker reads it through `forecast_rise`.", "",
+                  "forecast (advisory). HAMILTON's ranker is run with its previous `forecast_rise` weights "
+                  "(continue -2.0, slow down 1.5, restructuring 0.5, handoff 1.0) to measure what reading the "
+                  "forecast would change. Because it gave no protection gain, the shipped weights are 0 "
+                  "(`config/hamilton.yaml`): the forecast is display-only for HAMILTON.", "",
                   "| Forecast | Executed action differs from none | Proposed differs | Continue while distressed | "
                   "Median s to protect | Handoff before any distress | Calm intro: continue | Restructuring share | "
                   "Switches/min |", "|---|---|---|---|---|---|---|---|---|"]

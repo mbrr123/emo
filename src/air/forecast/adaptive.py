@@ -1,34 +1,35 @@
 """Adaptive Sequential Monte Carlo: a particle filter that learns this caller's escalation dynamics.
 
-Why this exists. The fixed-rate filter (``ParticleForecaster``) and the HMM forward filter both give
-every caller the same transition rates, so they can only say "callers in general leave calm every
-~60 s". Real callers differ: one stays calm for minutes, another flares up every few seconds. A finite
-HMM cannot represent "this caller's own rate, unknown, learned during the call" without discretising
-it; a particle filter can carry it directly.
+Why this exists. The HMM forward filter gives every caller the same transition rates, so it can only
+say "callers in general leave calm every ~60 s". Real callers differ: one stays calm for minutes,
+another flares up every few seconds. A finite HMM cannot learn "this caller's own rate, unknown,
+during the call"; a particle filter over the caller's dynamics can.
 
-What each particle carries
-- ``s``: hidden state (calm, agitated, subdued_distress);
-- ``b``: this caller's offset from the population mean of EMOTE's output (fitted spread);
-- ``e``: the last observation residual (5 s windows overlap by 4 s, AR(1) coefficient fitted);
-- ``N``, ``T``: sufficient statistics of the particle's own state path: N[i, j] = number of i -> j
-  transitions so far, T[i] = seconds spent in state i.
+Design (a Rao-Blackwellised particle filter, also called a multiple-model or SMC-over-parameters
+filter). Each particle is one hypothesis about THIS caller's dynamics: two multipliers on the
+population transition rates, one on escalation (calm -> agitated / subdued distress) and one on
+recovery (back to calm), drawn from a log-normal prior. Conditional on those rates the hidden state
+(calm, agitated, subdued_distress) is tracked EXACTLY by a per-particle HMM forward filter, so there
+is no state-path sampling noise. Each particle's weight is multiplied every second by its exact
+predictive likelihood of EMOTE's output, p(y_t | y_1:t-1, rates). When the weights degenerate the
+particles are resampled and moved with a Liu-West kernel (shrink toward the posterior mean, jitter
+with the posterior covariance), so the cloud keeps exploring rates near the ones that fit.
 
-Per-caller rates, learned online (particle learning / Storvik's filter). Each off-diagonal rate has a
-Gamma(a_ij, beta_ij) prior centred on the population prior. Given a particle's path the posterior is
-conjugate, Gamma(a_ij + N[i, j], beta_ij + T[i]), so every step each particle draws fresh rates from
-its own posterior before propagating. That is the rejuvenation step: the rates never collapse onto a
-few values the way static parameters with jitter do, and they move toward this caller's behaviour as
-evidence accumulates. Resampling keeps (s, b, e, N, T) together, so the paths that explain the call
-best carry their learned rates forward.
+Why not sample state paths and learn rates from each path (particle learning)? We tried it first: on
+EMOTE's noisy per-second output the sampled paths switch on noise, every caller "learns" the same
+inflated rate, and the learned speed did not track the true speed at all (Spearman rho ~ 0). Integrating
+the state out exactly fixes that: the posterior over a caller's rates uses the same likelihood an
+offline Baum-Welch fit of that call would, but online.
 
-Outputs per horizon h: P(in a distress state at any time in the next h s), computed exactly per
-particle from its own rates and averaged with the weights; a 10-90 % band from the posterior spread
-of this caller's escalation rate; the posterior mean escalation rate (exits from calm per minute) and
-recovery rate (returns to calm per minute) with their prior values; and the median time to the first
-distress episode if the caller is calm now.
+Outputs per horizon h: P(distress at some time in the next h s). "Now" is EMOTE's calibrated
+distress_prob (``adaptive_anchor_now: emote``) or the filter's state posterior (``filter``); the future
+part is exact per particle given its escalation rate (calm only exits to distress states), averaged
+with the weights. Also: a 10-90 % band from the posterior of this caller's escalation rate, the learned
+escalation and recovery rates next to the population prior, and the median time to the next distress
+episode if calm now.
 
-Honesty note. The observation model is fitted on real EMOTE output. The rate prior is a stated
-assumption and the adaptation has only been tested on stitched acted calls whose dynamics we chose.
+Honesty note. The observation model is fitted on real EMOTE output. The population rates are a stated
+prior and the adaptation has only been tested on stitched acted calls whose dynamics we chose.
 Nothing here is validated on real borrower calls.
 """
 
@@ -40,97 +41,94 @@ import numpy as np
 
 from air.contracts import EmoteState, Forecast, Regime
 from air.forecast.filter import observation
-from air.forecast.params import DISTRESS_STATES, OBS_DIM, STATES, ForecastParams
+from air.forecast.params import STATES, ForecastParams
 
 _K = len(STATES)
-_OFF = ~np.eye(_K, dtype=bool)
 
 
 class AdaptiveParticleForecaster:
-    """Particle filter whose particles carry their own transition rates (conjugate Gamma, rejuvenated)."""
+    """Rao-Blackwellised particle filter over this caller's dynamics (see the module docstring)."""
 
     method = "adaptive_pf"
 
     def __init__(self, params: ForecastParams, seed: int | None = 0, n_particles: int | None = None):
         self.p = params
         self.seed = seed
-        self.n = n_particles or params.n_particles
+        self.n = n_particles or params.adaptive_particles
         self.mu = params.mu()
-        self.phi = params.ar_phi if params.adaptive_use_ar else 0.0
-        self.temper = params.lik_temper
-        cov = params.cov()
-        self.innov_cov = cov * (1 - self.phi**2)
-        self.innov_inv = np.linalg.inv(self.innov_cov)
-        self.innov_logdet = np.linalg.slogdet(self.innov_cov)[1]
-        self.spk_chol = np.linalg.cholesky(np.array(params.speaker_cov) + 1e-9 * np.eye(OBS_DIM))
-        prior = np.array(params.rates, dtype=float)
-        np.fill_diagonal(prior, 0.0)
-        self.prior_rates = prior
-        k = params.rate_prior_shape
-        # Gamma(shape a, rate beta) with mean = prior rate: a = k, beta = k / prior
-        self.a0 = np.where(_OFF, k, 0.0)
-        self.b0 = np.where(_OFF, k / np.where(prior > 0, prior, 1.0), 1.0)
+        cov = params.cov() + np.array(params.speaker_cov)[None]
+        self.inv = np.linalg.inv(cov)
+        self.logdet = np.linalg.slogdet(cov)[1]
+        self.Q0 = params.generator()
+        self.esc_mask = np.zeros((_K, _K), dtype=bool)
+        self.esc_mask[0, 1:] = True  # calm -> distress: scaled by the escalation multiplier
+        self.rec_mask = np.zeros((_K, _K), dtype=bool)
+        self.rec_mask[1:, 0] = True  # distress -> calm: scaled by the recovery multiplier
+        self.prior_esc = -float(self.Q0[0, 0])
+        self.prior_rec = float(np.mean(self.Q0[1:, 0]))
         self.reset()
 
     # ------------------------------------------------------------------ lifecycle
 
     def reset(self) -> None:
         self.rng = np.random.default_rng(self.seed)
-        n, p = self.n, self.p
-        self.s = self.rng.choice(_K, size=n, p=np.array(p.initial) / np.sum(p.initial))
-        self.b = self.rng.standard_normal((n, OBS_DIM)) @ self.spk_chol.T
-        self.e = np.zeros((n, OBS_DIM))
-        self.N = np.zeros((n, _K, _K))
-        self.T = np.zeros((n, _K))
-        self.R = self._draw_rates()
-        self.logw = np.zeros(n)
+        sd = self.p.adaptive_log_sd
+        self.log_m = self.rng.normal(0.0, sd, size=(self.n, 2))  # (log escalation x, log recovery x)
+        a = np.array(self.p.initial, dtype=float)
+        self.alpha = np.tile(a / a.sum(), (self.n, 1))
+        self.logw = np.zeros(self.n)
+        self._P: dict[float, np.ndarray] = {}
         self.last_t: float | None = None
         self.last_d: float | None = None  # EMOTE's distress_prob on the last usable tick
         self.n_obs = 0
 
+    # ------------------------------------------------------------------ model pieces
+
+    def generators(self) -> np.ndarray:
+        """(n, K, K) generator of each particle: population rates scaled by its two multipliers."""
+        m = np.exp(self.log_m)
+        Q = np.broadcast_to(self.Q0, (self.n, _K, _K)).copy()
+        Q[:, self.esc_mask] *= m[:, :1]
+        Q[:, self.rec_mask] *= m[:, 1:]
+        idx = np.arange(_K)
+        Q[:, idx, idx] = 0.0
+        Q[:, idx, idx] = -Q.sum(2)
+        return Q
+
+    def _trans(self, dt: float) -> np.ndarray:
+        k = round(dt, 3)
+        if k not in self._P:
+            Q = self.generators() * k
+            # exact expm per particle via eigendecomposition (3 x 3, cheap); fall back to scipy if complex
+            try:
+                w, V = np.linalg.eig(Q)
+                P = np.real(V @ (np.exp(w)[..., None] * np.linalg.inv(V)))
+            except np.linalg.LinAlgError:
+                from scipy.linalg import expm
+
+                P = np.stack([expm(q) for q in Q])
+            P = np.clip(P, 0.0, None)
+            self._P[k] = P / P.sum(2, keepdims=True)
+        return self._P[k]
+
     # ------------------------------------------------------------------ filter steps
 
-    def _draw_rates(self) -> np.ndarray:
-        """One draw of every particle's rates from its conjugate posterior Gamma(a0 + N, b0 + T_i)."""
-        shape = self.a0[None] + self.N
-        rate = self.b0[None] + self.T[:, :, None]
-        R = self.rng.gamma(np.where(_OFF[None], shape, 1.0)) / rate
-        return np.where(_OFF[None], R, 0.0)
-
-    def _transition(self, dt: float) -> None:
-        self.R = self._draw_rates()  # rejuvenate: fresh rates from each particle's own posterior
-        out = self.R.sum(2)  # (n, K) total exit rate per state
-        idx = np.arange(self.n)
-        lam = out[idx, self.s]
-        jump = self.rng.random(self.n) < 1.0 - np.exp(-lam * dt)
-        self.T[idx, self.s] += dt
-        if jump.any():
-            j = np.flatnonzero(jump)
-            row = self.R[j, self.s[j]]
-            row = row / row.sum(1, keepdims=True)
-            new = (self.rng.random(len(j))[:, None] > np.cumsum(row, 1)).sum(1).clip(0, _K - 1)
-            self.N[j, self.s[j], new] += 1
-            self.s[j] = new
-
-    def _weigh(self, y: np.ndarray) -> None:
-        base = self.mu[self.s] + self.b
-        r = y - base - self.phi * self.e
-        inv = self.innov_inv[self.s]
-        maha = np.einsum("ni,nij,nj->n", r, inv, r)
-        self.logw += -0.5 * self.temper * (maha + self.innov_logdet[self.s])
-        self.e = y - base
-
-    def _resample_if_needed(self) -> None:
+    def _resample_move(self) -> None:
         w = self.weights()
         if 1.0 / np.sum(w**2) >= 0.5 * self.n:
             return
         pos = (self.rng.random() + np.arange(self.n)) / self.n
         idx = np.minimum(np.searchsorted(np.cumsum(w), pos), self.n - 1)
-        self.s, self.b, self.e = self.s[idx], self.b[idx], self.e[idx]
-        self.N, self.T, self.R = self.N[idx], self.T[idx], self.R[idx]
-        # small move on the static speaker offset so it does not collapse to a handful of values
-        self.b = self.b + 0.1 * self.rng.standard_normal(self.b.shape) @ self.spk_chol.T
+        # Liu-West kernel: shrink toward the weighted mean and jitter, which keeps the posterior's mean
+        # and variance while giving resampled duplicates distinct rates (the "move" step)
+        a = self.p.adaptive_shrink
+        mean = w @ self.log_m
+        var = np.cov(self.log_m.T, aweights=w) + 1e-9 * np.eye(2)
+        self.log_m = a * self.log_m[idx] + (1 - a) * mean + \
+            self.rng.standard_normal((self.n, 2)) @ np.linalg.cholesky((1 - a**2) * var).T
+        self.alpha = self.alpha[idx]
         self.logw = np.zeros(self.n)
+        self._P = {}
 
     def weights(self) -> np.ndarray:
         lw = self.logw - self.logw.max()
@@ -141,83 +139,70 @@ class AdaptiveParticleForecaster:
         dt = 1.0 if self.last_t is None else max(t - self.last_t, 0.0)
         self.last_t = t
         if dt > 0:
-            self._transition(dt)
+            self.alpha = np.einsum("ni,nij->nj", self.alpha, self._trans(dt))
         if state is not None and state.audio_reliability >= self.p.min_reliability:
             self.last_d = float(state.distress_prob)
-            self._weigh(observation(state))
-            if not np.all(np.isfinite(self.logw)):
-                raise FloatingPointError("particle weights not finite")
+            r = observation(state)[None] - self.mu
+            ll = -0.5 * self.p.lik_temper * (np.einsum("ki,kij,kj->k", r, self.inv, r) + self.logdet)
+            lik = np.exp(ll - ll.max())
+            a = self.alpha * lik[None]
+            z = a.sum(1)
+            if not np.all(np.isfinite(z)) or np.any(z <= 0):
+                raise FloatingPointError("adaptive filter step underflowed")
+            self.logw += np.log(z)  # each particle's exact predictive likelihood (Rao-Blackwellised)
+            self.alpha = a / z[:, None]
             self.n_obs += 1
-            self._resample_if_needed()
-        else:
-            self.e = self.phi * self.e
+            self._resample_move()
         return self.forecast()
 
     # ------------------------------------------------------------------ outputs
 
     def state_posterior(self) -> np.ndarray:
-        return np.bincount(self.s, weights=self.weights(), minlength=_K)
+        return self.weights() @ self.alpha
 
     def escalation_rates(self) -> np.ndarray:
-        """Each particle's posterior-mean escape rate from calm (per s), given its path statistics."""
-        shape = self.a0[0, 1:] + self.N[:, 0, 1:]
-        return (shape / (self.b0[0, 1:] + self.T[:, 0:1])).sum(1)
-
-    def recovery_rates(self) -> np.ndarray:
-        """Each particle's posterior-mean return rate to calm from its current distress state (per s)."""
-        i = np.where(self.s == 0, 1, self.s)  # calm particles: report agitated -> calm
-        idx = np.arange(self.n)
-        return (self.a0[i, 0] + self.N[idx, i, 0]) / (self.b0[i, 0] + self.T[idx, i])
+        """Each particle's escape rate from calm (per s)."""
+        return self.prior_esc * np.exp(self.log_m[:, 0])
 
     def forecast(self) -> Forecast:
         w = self.weights()
-        post = np.bincount(self.s, weights=w, minlength=_K)
-        p_dist = float(post[list(DISTRESS_STATES)].sum())
-        lam = self.escalation_rates()  # (n,) per-caller escalation rate under each particle
-        calm = self.s == 0
-        cw = w * calm
+        post = w @ self.alpha
+        lam = self.escalation_rates()
         if self.p.adaptive_anchor_now == "emote" and self.last_d is not None:
-            # "now" from EMOTE; "how fast this caller escalates" from the filter (its calm particles, or
-            # all particles if none are calm)
-            lw = cw / cw.sum() if cw.sum() > 0 else w
-            p_dist = self.last_d
-            post = np.array([1 - p_dist, *(post[1:] / max(post[1:].sum(), 1e-12) * p_dist)])
-            cw = lw * (1 - p_dist)
+            # "now" from EMOTE; "how fast this caller escalates" from the filter
+            d = self.last_d
+            calm_n = np.full(self.n, 1.0 - d)
+            dist_split = post[1:] / max(post[1:].sum(), 1e-12)
+            post = np.array([1.0 - d, *(dist_split * d)])
+        else:
+            calm_n = self.alpha[:, 0]
+        p_dist = 1.0 - float(post[0])
+        lam_lo, lam_hi = _wquantile(lam, w, (0.1, 0.9))
         out, bands = {}, {}
-        # band: posterior spread of this caller's escalation rate, from the rates each particle drew
-        # from its own Gamma posterior this step (not the posterior means, which share one path history)
-        lam_draw = self.R[:, 0].sum(1)
-        lam_lo, lam_hi = _wquantile(lam_draw, cw if cw.sum() > 0 else w, (0.1, 0.9))
         for h in self.p.horizons_s:
-            p = p_dist + float(np.sum(cw * (1.0 - np.exp(-lam * h))))
+            p = float(np.sum(w * ((1.0 - calm_n) + calm_n * (1.0 - np.exp(-lam * h)))))
             lo = p_dist + post[0] * (1 - math.exp(-lam_lo * h))
             hi = p_dist + post[0] * (1 - math.exp(-lam_hi * h))
             out[h], bands[h] = _clip(p), (_clip(lo), _clip(hi))
-        esc = float(np.sum(w * lam))
-        rec = float(np.sum(w * self.recovery_rates()))
-        prior_esc = float(self.prior_rates[0].sum())
-        prior_rec = float(np.mean(self.prior_rates[1:, 0]))
+        rec = self.prior_rec * float(w @ np.exp(self.log_m[:, 1]))
         h5, h15, h30 = self.p.horizons_s
         return Forecast(
             p_distress_5s=out[h5], p_distress_15s=out[h15], p_distress_30s=out[h30],
             band_5s=bands[h5], band_15s=bands[h15], band_30s=bands[h30],
             regime_probs={Regime.STABLE: float(post[0]), Regime.ESCALATING: float(post[1]),
                           Regime.WITHDRAWING: float(post[2])},
-            escalation_per_min=60.0 * esc, escalation_band_per_min=(60.0 * lam_lo, 60.0 * lam_hi),
-            recovery_per_min=60.0 * rec, prior_escalation_per_min=60.0 * prior_esc,
-            prior_recovery_per_min=60.0 * prior_rec,
-            s_to_distress_median=self._median_time_to_distress(lam, cw) if post[0] > 0.5 else None,
+            escalation_per_min=60.0 * float(w @ lam), escalation_band_per_min=(60.0 * lam_lo, 60.0 * lam_hi),
+            recovery_per_min=60.0 * rec, prior_escalation_per_min=60.0 * self.prior_esc,
+            prior_recovery_per_min=60.0 * self.prior_rec,
+            s_to_distress_median=self._median_time_to_distress(lam, w) if post[0] > 0.5 else None,
             method=self.method,
         )
 
-    def _median_time_to_distress(self, lam: np.ndarray, cw: np.ndarray) -> float | None:
+    def _median_time_to_distress(self, lam: np.ndarray, w: np.ndarray) -> float | None:
         """Median of the time to the first distress episode, given the caller is calm now (mixture of
         exponentials over particles), capped at 600 s."""
-        if cw.sum() <= 0:
-            return None
-        cw = cw / cw.sum()
         grid = np.concatenate([np.arange(0, 120, 0.5), np.arange(120, 601, 5.0)])
-        surv = np.exp(-np.outer(grid, lam)) @ cw
+        surv = np.exp(-np.outer(grid, lam)) @ w
         k = int(np.searchsorted(-surv, -0.5))
         return float(grid[min(k, len(grid) - 1)])
 
@@ -225,15 +210,13 @@ class AdaptiveParticleForecaster:
         """Monte Carlo future state paths (n x horizon_s) from the current posterior, for a fan chart."""
         rng = np.random.default_rng(int(self.rng.integers(1 << 31)))
         idx = rng.choice(self.n, size=n, p=self.weights())
-        s, R = self.s[idx].copy(), self.R[idx]
-        out = R.sum(2)
+        P = self._trans(1.0)[idx]
+        a = self.alpha[idx]
+        s = (rng.random(n)[:, None] > np.cumsum(a, 1)).sum(1).clip(0, _K - 1)
         paths = np.empty((n, horizon_s), dtype=int)
         for k in range(horizon_s):
-            lam = out[np.arange(n), s]
-            j = np.flatnonzero(rng.random(n) < 1 - np.exp(-lam))
-            if len(j):
-                row = R[j, s[j]] / R[j, s[j]].sum(1, keepdims=True)
-                s[j] = (rng.random(len(j))[:, None] > np.cumsum(row, 1)).sum(1).clip(0, _K - 1)
+            row = P[np.arange(n), s]
+            s = (rng.random(n)[:, None] > np.cumsum(row, 1)).sum(1).clip(0, _K - 1)
             paths[:, k] = s
         return paths
 

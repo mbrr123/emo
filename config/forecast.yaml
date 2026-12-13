@@ -50,6 +50,9 @@ rates:
 rate_gamma_shape: 2.0
 rate_prior_shape: 0.5
 adaptive_use_ar: false
+adaptive_particles: 200
+adaptive_log_sd: 1.0
+adaptive_shrink: 0.98
 adaptive_anchor_now: emote
 lik_temper: 1.0
 initial:

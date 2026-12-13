@@ -131,7 +131,7 @@ def forecast_fig(r: dict | None) -> go.Figure:
     fig.add_hline(y=0.5, line={"color": "#fa5252", "width": 1, "dash": "dot"})
     title = "Distress forecast (advisory)"
     if extra["method"] == "adaptive_pf":
-        title = "Distress forecast · adaptive Monte Carlo (advisory)" + (" · grey: HMM" if any(hmm) else "")
+        title = "Distress forecast · adaptive Monte Carlo"
     fig.update_layout(height=200, margin={"l": 35, "r": 15, "t": 30, "b": 25},
                       title={"text": title, "font": {"size": 14}},
                       xaxis={"tickvals": hs, "ticktext": ["now", "+5 s", "+15 s", "+30 s"], "range": [-2, 32]},
