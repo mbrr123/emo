@@ -4,7 +4,7 @@
 
 | Backend / corpus | Distress AUROC clean → clean | Quiet-distress AUROC clean → clean | False alarm @0.5 clean → clean | Recall @0.5 clean → clean | VAD miss, quiet distress clean → clean | ECE clean → clean |
 |---|---|---|---|---|---|---|
-| w2v2/meld | 0.744 | 0.732 | 0.090 | 0.359 | 0.019 | 0.052 |
-| egemaps/meld | 0.647 | 0.591 | 0.033 | 0.117 | 0.019 | 0.020 |
+| w2v2/meld | 0.668 | 0.701 | 0.095 | 0.265 | 0.019 | 0.165 |
+| egemaps/meld | 0.525 | 0.558 | 0.071 | 0.065 | 0.019 | 0.167 |
 
-Pretrained wav2vec2 alone on the same clips (no heads): meld -valence distress AUROC 0.669; meld A/D/V logistic distress AUROC 0.665
+Pretrained wav2vec2 alone on the same clips (no heads): meld -valence distress AUROC 0.669; meld A/D/V logistic distress AUROC 0.646
