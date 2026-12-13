@@ -30,6 +30,7 @@ src/air/emote/         EMOTE models
 src/air/forecast/      particle filter and baselines
 src/air/safety/        safety controller
 src/air/hamilton/      ranker and explanation client
+src/air/pipeline/      end-to-end runner (file, folder, mic) -> per-tick JSONL / Parquet
 src/air/dashboard/     Streamlit app (reads worker output only)
 config/                thresholds and weights (YAML)
 eval/                  one script per reported number
@@ -88,6 +89,41 @@ In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_a
 ## HAMILTON
 
 `air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation, the script step, and (since 0.2) temporal context and confidence: the distress trend (slope over the last 10 s), the share of those 10 s spent at distress ≥ 0.5, and an uncertainty term for confidence or audio reliability below 0.6. Uncertainty pushes away from both "continue" and "offer restructuring" (no financial offer on a guess). Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
+
+## End-to-end runner (`air.pipeline`)
+
+```bash
+python -m air.pipeline call.wav                     # one call, as fast as the CPU allows -> runs/call.jsonl + runs/call.parquet
+python -m air.pipeline recordings/ --out runs       # every recording in a folder -> per-call files, all_ticks.parquet, summary.csv
+python -m air.pipeline call.wav --speed 1           # paced at real time through the mic's ring buffer (demo path)
+python -m air.pipeline --mic --control-port 7788    # live microphone; the assistant sends UDP "start"/"end" around TTS
+python -m air.evaluation.decisions --ticks runs/all_ticks.parquet   # decision quality on labelled recordings
+```
+
+Each 1 s hop goes: half-duplex gate -> `FrontEnd.process_hop` -> `EmoteTracker.update(obs, window_audio)` ->
+`FrontEnd.set_distress_feedback(baseline_feedback(state))` -> `GuardedForecaster.attach` (advisory) ->
+`SafetyController.observe` + `tick` -> `Hamilton.step` -> `enforce`. A front-end or EMOTE exception is
+reported to the controller as a fault (fail-safe handoff), never raised.
+
+- **Clock.** Fast replay runs the controller on call time, so a 5-minute call scores in seconds with the
+  decisions a real-time run would make if EMOTE kept up. `--speed` and `--mic` use the wall clock, and
+  live mode also runs the `SafetyLoop` watchdog on its own thread, so a stalled pipeline still hands off.
+- **Half-duplex.** While the assistant speaks, and for 300 ms after (`--holdoff`), mic samples are replaced
+  with -80 dBFS comfort noise: the VAD hears a pause, the baseline stays frozen and EMOTE holds its last
+  estimate. Zeros would trip the dropout check and skipping hops would trip the staleness rule, both
+  fail-safe handoffs. When a turn ends, `FrontEnd.mark_agent_turn_end` is called, so `response_latency_s`
+  works (it can't be shorter than the hold-off). In code: `LiveCall.agent_start()` / `agent_end()`; for
+  files, a `<name>.turns.csv` (`start,end` seconds) next to the recording. A borrower who talks over the
+  assistant isn't heard until the hold-off ends.
+- **Labels.** A `<name>.labels.csv` (`start,end,state`, state = calm | agitated | subdued_distress) adds
+  `state_now` to every tick, and the summary reports continue-while-distressed and handoff-while-calm.
+- **Records.** One flat row per tick: audio quality, the six indicators and their z, EMOTE state, probabilities,
+  distress, confidence and detail, forecast, mode, rule, reason, allowed actions, HAMILTON's proposed and
+  executed action with scores and explanation, per-stage latency, and the full `EmoteState` JSON. Column
+  names match `air.forecast.collect`, so the decision-quality harness reads runner output as is. The
+  JSONL is flushed every line, so the dashboard can tail it during a live call. See `air/pipeline/records.py`.
+- In code: `run_file(...)`, `run_batch([...])`, `with LiveCall(on_record=...) as live: ...`; the speaking
+  assistant acts on `live.latest["executed"]`.
 
 ## Ground rules
 
