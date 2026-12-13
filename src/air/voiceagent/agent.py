@@ -180,7 +180,8 @@ class CollectorAgent:
         if self.turn == 0:
             if now >= first_due and self.last_rec is not None:
                 self._say(self.script.next_line(self.last_rec.get("mode", "normal"),
-                                                self.last_rec.get("executed")), self.last_rec)
+                                                self.last_rec.get("executed"), self.last_rec.get("distress_prob")),
+                          self.last_rec)
             return
 
     def _observe(self, rec: dict) -> None:
@@ -197,12 +198,18 @@ class CollectorAgent:
         if rec.get("is_speech"):
             self.speech_ticks += 1
             if self.speech_started is None:
-                self.speech_started = t - 1.0
+                # speech began somewhere in this 1 s hop; assume its end minus the speech heard so far
+                self.speech_started = t - min(1.0, max(0.1, 1.0 - (rec.get("silence_run_s") or 0.0)))
             return
         silence = rec.get("silence_run_s") or 0.0
         tc = self.cfg.turns
         need = tc.end_silence_s if rec.get("mode", "normal") == "normal" else tc.end_silence_deescalate_s
         if self.speech_ticks >= tc.min_speech_ticks and silence >= need:
+            spoke = t - silence - (self.speech_started or t)
+            if spoke < tc.min_turn_speech_s:  # a cough, a click, room noise: keep listening
+                self._write({"kind": "agent_turn", "t": t, "event": "ignored_blip", "speech_s": round(spoke, 2)})
+                self.speech_ticks, self.speech_started = 0, None
+                return
             self._borrower_turn_end(rec)
         elif self.speech_ticks == 0 and t - self.listen_since >= self.cfg.turns.reprompt_after_s:
             if self.reprompts < self.cfg.turns.max_reprompts:
@@ -210,7 +217,8 @@ class CollectorAgent:
                 self._say(self.script.reprompt_line(), rec)
             else:
                 self.reprompts = 0
-                self._say(self.script.next_line(rec.get("mode", "normal"), rec.get("executed")), rec)
+                self._say(self.script.next_line(rec.get("mode", "normal"), rec.get("executed"),
+                                                rec.get("distress_prob")), rec)
 
     def _borrower_turn_end(self, rec: dict) -> None:
         t = float(rec.get("t") or 0.0)
@@ -229,7 +237,7 @@ class CollectorAgent:
             text = (rec.get("suggested_line") or "").strip()
             if llm_line_ok(text, self.cfg.llm_line_max_chars) and self._llm_lines.get(text):
                 return self.script.llm_line(text)
-        return self.script.next_line(mode, action)
+        return self.script.next_line(mode, action, rec.get("distress_prob"))
 
     def _prepare_llm_line(self, rec: dict) -> None:
         """Render a new Qwen line in the background so it is ready by the end of the borrower's turn."""

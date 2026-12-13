@@ -29,6 +29,7 @@ turns:
                                  # off between sentences (the mic is muted while the agent talks)
   end_silence_deescalate_s: 1.6  # in De-escalate / Handoff wait longer: let an upset borrower finish
   min_speech_ticks: 1            # 1 s ticks with speech needed before a pause counts as a turn
+  min_turn_speech_s: 0.6         # shorter bursts (cough, click, room noise) do not count as an answer
   holdoff_s: 0.5                 # mic stays muted this long after the agent stops (speaker echo tail)
   first_line_delay_s: 1.0        # after the mic opens, before the greeting
   reprompt_after_s: 9.0          # no borrower speech for this long after the agent spoke -> reprompt

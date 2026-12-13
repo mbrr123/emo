@@ -147,7 +147,8 @@ def test_deescalate_tick_picks_gentle_line(cfg):
     h.t = 5.0
     _finish(a, h)
     a._observe(_tick(7.0, True, mode="deescalate", executed="slow_down_empathise", distress=0.5))
-    a._observe(_tick(8.0, False, silence=1.7, mode="deescalate", executed="slow_down_empathise", distress=0.5))
+    a._observe(_tick(8.0, True, mode="deescalate", executed="slow_down_empathise", distress=0.5))
+    a._observe(_tick(9.0, False, silence=1.7, mode="deescalate", executed="slow_down_empathise", distress=0.5))
     assert a.said[-1]["line_kind"] == "gentle" and a.said[-1]["mode"] == "deescalate"
 
 
@@ -235,3 +236,26 @@ def test_agent_talk_time_does_not_count_towards_low_confidence():
         c.observe(state(i + 1, confidence=0.2, baseline_ready=True), float(i))
         rules.append(c.tick(float(i)).rule.value)
     assert "3_low_confidence" in rules and rules.index("3_low_confidence") >= 14
+
+
+def test_uncertainty_slow_down_in_normal_keeps_script_line(cfg):
+    """No speech yet: HAMILTON may say slow down from uncertainty alone; a calm caller gets the greeting."""
+    s = Script(cfg)
+    assert s.next_line("normal", "slow_down_empathise", 0.0).kind == "script"
+    assert s.next_line("normal", "slow_down_empathise", 0.45).kind == "gentle"
+    assert s.next_line("normal", "offer_restructuring", 0.0).kind == "script"
+
+
+def test_short_blip_is_not_an_answer(cfg):
+    a, h = _agent(cfg)
+    a._observe(_tick(1.0, False))
+    a._step(0.0)
+    h.t = 5.0
+    _finish(a, h)
+    a._observe(_tick(7.0, True, silence=0.6))   # ~0.4 s of sound at the end of a hop
+    a._observe(_tick(8.0, False, silence=1.6))
+    assert a.turn == 1 and any(r.get("event") == "ignored_blip" for r in h.rows)
+    a._observe(_tick(9.0, True))
+    a._observe(_tick(10.0, True))
+    a._observe(_tick(11.0, False, silence=1.2))
+    assert a.turn == 2

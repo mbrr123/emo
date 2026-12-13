@@ -41,6 +41,7 @@ class TurnConfig(_Cfg):
     end_silence_s: float = Field(1.0, gt=0, le=5)
     end_silence_deescalate_s: float = Field(1.6, gt=0, le=8)
     min_speech_ticks: int = Field(1, ge=1, le=10)
+    min_turn_speech_s: float = Field(0.6, ge=0, le=10)
     holdoff_s: float = Field(0.5, ge=0, le=3)
     first_line_delay_s: float = Field(1.0, ge=0, le=30)
     reprompt_after_s: float = Field(9.0, gt=1, le=120)

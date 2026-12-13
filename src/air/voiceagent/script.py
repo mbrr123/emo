@@ -55,6 +55,8 @@ class Line:
 class Script:
     """Position in the collection script plus the lines for every situation."""
 
+    GENTLE_IN_NORMAL_AT = 0.3
+
     def __init__(self, cfg: VoiceAgentConfig, mock: dict[str, Any] | None = None) -> None:
         if mock is None:
             from air.hamilton.tools import load_mock
@@ -98,17 +100,23 @@ class Script:
             self.step_i, self.line_i = i, 0
 
     # ------------------------------------------------------------------ lines
-    def next_line(self, mode: str, action: str | None) -> Line:
-        """The next line for this borrower turn, and advance the script."""
+    def next_line(self, mode: str, action: str | None, distress: float | None = None) -> Line:
+        """The next line for this borrower turn, and advance the script.
+
+        In NORMAL mode HAMILTON can pick slow down & empathise purely from uncertainty (no speech heard
+        yet, baseline still learning). Empathy lines to a calm caller sound wrong, so in NORMAL they are
+        used only when distress is actually raised (>= ``GENTLE_IN_NORMAL_AT``)."""
         if mode == "handoff" or action == "human_handoff":
             return self.handoff_line()
         step = self.step
-        if action == "offer_restructuring" and self.offers_made < self.cfg.max_offers:
+        raised = distress is not None and distress >= self.GENTLE_IN_NORMAL_AT
+        if (action == "offer_restructuring" and self.offers_made < self.cfg.max_offers
+                and (mode != "normal" or raised)):
             text = self.fmt(self.cfg.offer[min(self.offers_made, len(self.cfg.offer) - 1)])
             self.offers_made += 1
             self._jump("negotiation")
             return Line(text, "offer", step, calm=True)
-        if mode == "deescalate" or action in ("slow_down_empathise", "offer_restructuring"):
+        if mode == "deescalate" or (action in ("slow_down_empathise", "offer_restructuring") and raised):
             gl = self.cfg.script[step].gentle
             gentle = self.fmt(gl[min(self.line_i, len(gl) - 1)])
             opener = self.cfg.empathy[self.empathy_i % len(self.cfg.empathy)]
