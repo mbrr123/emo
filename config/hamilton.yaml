@@ -18,11 +18,15 @@ trend_min_points: 3           # fewer EMOTE updates than this in the window -> t
 sustained_at: 0.6
 confident_at: 0.6             # confidence (and audio reliability) at or above this adds no uncertainty
 
+# forecast_rise is 0 for every action (2026-12-13): replaying EMOTE's output with the adaptive forecast
+# attached changed 2-4 % of executed actions and gave no protection gain (continue-while-distressed and
+# time to protect unchanged), while making calm openings more cautious. The forecast stays on the
+# dashboard and in the agent's get_forecast tool; see eval/forecast_benchmark.md.
 weights:
   continue:
     bias: 1.0
     distress: -3.0
-    forecast_rise: -2.0
+    forecast_rise: 0.0
     recency: -1.0
     uncertainty: -1.5
     trend: -2.0
@@ -31,7 +35,7 @@ weights:
   slow_down_empathise:
     bias: 0.2
     distress: 2.0
-    forecast_rise: 1.5
+    forecast_rise: 0.0
     recency: 0.8
     uncertainty: 1.0
     trend: 1.5
@@ -40,7 +44,7 @@ weights:
   offer_restructuring:
     bias: 0.0
     distress: 1.0
-    forecast_rise: 0.5
+    forecast_rise: 0.0
     recency: 0.3
     uncertainty: -0.8   # no financial offer on a guess
     trend: 0.0
@@ -49,7 +53,7 @@ weights:
   human_handoff:
     bias: -1.0
     distress: 2.5
-    forecast_rise: 1.0
+    forecast_rise: 0.0
     recency: 0.0
     uncertainty: 1.0
     trend: 0.5

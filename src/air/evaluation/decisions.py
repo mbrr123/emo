@@ -81,19 +81,31 @@ def ranker_v1(cfg: HamiltonConfig) -> HamiltonConfig:
     return cfg.model_copy(update={"weights": w})
 
 
-def replay(ticks: pd.DataFrame, condition: str, hcfg: HamiltonConfig, scfg: SafetyConfig) -> pd.DataFrame:
-    """Replay recorded ticks through the controller and HAMILTON under one condition."""
+def replay(ticks: pd.DataFrame, condition: str, hcfg: HamiltonConfig, scfg: SafetyConfig,
+           make_forecaster=None) -> pd.DataFrame:
+    """Replay recorded ticks through the controller and HAMILTON under one condition.
+
+    ``make_forecaster``: optional factory for a forecaster (wrapped in ``GuardedForecaster``) whose
+    forecast is attached to each state before the controller and HAMILTON see it, as in the live
+    pipeline. Without it the states carry no forecast and HAMILTON's forecast_rise input is 0."""
+    from air.forecast import GuardedForecaster
+
     rows = []
     for call, g in ticks.groupby("call", sort=False):
         g = g.sort_values("t")
         od = oracle_distress(g.t.to_numpy(float), g.state_now.tolist())
         ctl = SafetyController(scfg, call_id=call, now=0.0)
         ham = Hamilton(hcfg, use_configured_backend=False)
+        fc = None if make_forecaster is None else GuardedForecaster(make_forecaster(), budget_ms=1e9)
+        if fc is not None:
+            fc.reset()
         for seq, r in enumerate(g.itertuples()):
             if condition == "oracle":
                 s = oracle_state(call, seq, float(r.t), r.state_now, float(od[seq]))
             else:
                 s = EmoteState.model_validate_json(r.emote_state).model_copy(update={"call_id": call})
+            if fc is not None:
+                s = fc.attach(s)
             ctl.observe(s, float(r.t))
             d = ctl.tick(float(r.t))
             out = ham.step(d, s, script_step(float(r.t)))

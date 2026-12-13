@@ -31,14 +31,54 @@ def state_at(spans: list[tuple[float, float, str, int]], t: float) -> str | None
     return None
 
 
+# Callers with different escalation speeds, for testing whether the adaptive filter learns them.
+# Mean seconds spent calm before a distress episode, and mean length of an episode. Durations are
+# drawn from an exponential and rounded to whole clips (~2.9 s each with the gap). These are OUR
+# choices, so the resulting calls test adaptation, never real borrower dynamics.
+SPEEDS = {"slow": {"calm_s": 75.0, "distress_s": 12.0},
+          "medium": {"calm_s": 25.0, "distress_s": 12.0},
+          "fast": {"calm_s": 8.0, "distress_s": 12.0}}
+
+
+def dynamics_blocks(d: pd.DataFrame, rng: np.random.Generator, speed: str, call_s: float,
+                    clip_s: float = 2.9) -> list[pd.DataFrame]:
+    """Blocks after the neutral intro for one caller of the given speed: calm and distress episodes with
+    exponential durations, starting calm, until ``call_s`` seconds. Clips are reused once a pool runs out."""
+    sp = SPEEDS[speed]
+    rs = lambda: int(rng.integers(1 << 31))
+    used: set = set()
+
+    def take(state: str, k: int) -> pd.DataFrame:
+        pool = d[(d.state == state) & d.has_speech]
+        fresh = pool[~pool.index.isin(used)]
+        b = fresh.sample(min(k, len(fresh)), random_state=rs()) if len(fresh) else fresh
+        if len(b) < k:
+            b = pd.concat([b, pool.sample(k - len(b), replace=True, random_state=rs())])
+        used.update(b.index)
+        return b
+
+    blocks, t, state = [], 0.0, "calm"
+    while t < call_s:
+        mean = sp["calm_s"] if state == "calm" else sp["distress_s"]
+        k = max(1, int(round(rng.exponential(mean) / clip_s)))
+        blocks.append(take(state, k))
+        t += k * clip_s
+        state = str(rng.choice(["agitated", "subdued_distress"])) if state == "calm" else "calm"
+    return blocks
+
+
 LEGACY_BASELINE = {"baseline": {"commit_delay_ticks": 0, "distress_release_ticks": 0, "reanchor_max_distress": 1.1}}
 
 
 def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, speech_clips: set[str],
-        use_w2v2: bool = True, legacy: bool = False, prior: float = 0.25):
+        use_w2v2: bool = True, legacy: bool = False, prior: float = 0.25, dynamics_s: float | None = None):
     """``legacy`` = the pre-2026-12-12 behaviour (no baseline contamination guards, baseline inputs
     used as soon as provisional, no distress prior shift, first estimate on any speech), for
-    before/after comparisons."""
+    before/after comparisons.
+
+    ``dynamics_s``: instead of random 3-clip blocks, give each call a caller speed (slow / medium /
+    fast, in turn) and generate calm and distress episodes of that speed for about this many seconds.
+    The speed and its mean durations per call are returned in ``call_meta``."""
     from air.audio import FrontEnd, load_config
     from air.emote.model import EmoteTracker
 
@@ -54,14 +94,19 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
     cfg = load_config(**(LEGACY_BASELINE if legacy else {}))
     fe = FrontEnd("x", cfg)
     hop = int(cfg.hop_s * cfg.sample_rate)
-    rows, call_spans = [], {}
+    rows, call_spans, call_meta = [], {}, {}
+    speeds = list(SPEEDS)
     for c in range(n_calls):
         spk = rng.choice(sorted(df.speaker.unique()))
         d = df[df.speaker == spk]
         rs = lambda: int(rng.integers(1 << 31))
         neu = d[(d.emotion == "neutral") & d.has_speech].sample(4, random_state=rs())
         blocks, used = [neu], set(neu.index)
-        for _ in range(n_blocks):
+        if dynamics_s is not None:
+            speed = speeds[c % len(speeds)]
+            blocks += dynamics_blocks(d[~d.index.isin(used)], rng, speed, dynamics_s)
+            call_meta[f"{spk}-{c}"] = {"speed": speed, **SPEEDS[speed]}
+        for _ in range(0 if dynamics_s is not None else n_blocks):
             state = rng.choice(["calm", "agitated", "subdued_distress"])
             pool = d[(d.state == state) & d.has_speech & ~d.index.isin(used)]
             if len(pool) < 3:
@@ -95,7 +140,20 @@ def run(crema_root: Path, speakers, n_calls: int, n_blocks: int, seed: int, spee
                 "emote_state": st.model_dump_json(),
                 "baseline_committed": len(committed), "baseline_committed_distress": contaminated,
             })
-    return pd.DataFrame(rows), call_spans
+    return pd.DataFrame(rows), call_spans, call_meta
+
+
+def speech_clips(egemaps_parquet: Path, crema_root: Path, speakers) -> set[str]:
+    """Clips in which the front end found speech: from EMOTE's extracted features when present, else by
+    running the same front end over these speakers' clips (same criterion: any eGeMAPS mean defined)."""
+    if egemaps_parquet.exists():
+        eg = pd.read_parquet(egemaps_parquet)
+    else:
+        from air.emote.extract import egemaps_rows
+
+        df = load_crema(crema_root)
+        eg = egemaps_rows(df[df.speaker.isin(list(speakers))], log_every=0)
+    return set(eg["clip"][eg.filter(like="__mean").notna().any(axis=1)])
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -113,18 +171,25 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--legacy", action="store_true", help="old baseline + early baseline inputs, for A/B")
     ap.add_argument("--prior", type=float, default=0.25, help="EmoteTracker distress_prior")
+    ap.add_argument("--dynamics-s", type=float, default=None,
+                    help="caller-speed calls (slow/medium/fast episodes) of about this many seconds")
     a = ap.parse_args(argv)
+    from air import holdout
+
     if a.split == "test":
         speakers = json.loads(a.report.read_text())["split"]["test_speaker_ids"]
     else:
         speakers = load_bundle("egemaps").meta["calib_speakers"]
-    eg = pd.read_parquet(a.data / "crema_egemaps.parquet")
-    speech = set(eg["clip"][eg.filter(like="__mean").notna().any(axis=1)])
-    ticks, spans = run(a.crema, speakers, a.calls, a.blocks, a.seed + (a.split == "test"), speech,
-                        legacy=a.legacy, prior=a.prior)
+    speakers = [s for s in speakers if not holdout.is_held_out(s)]  # never touch the locked final test
+    speech = speech_clips(a.data / "crema_egemaps.parquet", a.crema, speakers)
+    seed = a.seed + (a.split == "test") + (0 if a.dynamics_s is None else 100)
+    ticks, spans, meta = run(a.crema, speakers, a.calls, a.blocks, seed, speech,
+                             legacy=a.legacy, prior=a.prior, dynamics_s=a.dynamics_s)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     ticks.to_parquet(a.out)
     a.out.with_suffix(".spans.json").write_text(json.dumps(spans))
+    if meta:
+        a.out.with_suffix(".meta.json").write_text(json.dumps(meta))
     print(f"{a.split}: {len(ticks)} ticks, {ticks.call.nunique()} calls, {ticks.speaker.nunique()} speakers")
 
 

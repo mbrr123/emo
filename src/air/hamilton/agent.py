@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -30,6 +31,10 @@ from air.hamilton.explain import FEATURE_LABELS, Explainer, Explanation, build_c
 from air.hamilton.llm import ChatBackend, LLMBackend, make_backend
 from air.hamilton.ranker import Ranking, extract_features, rank
 from air.hamilton.tools import AgentSnapshot, HistoryPoint
+
+# refresh the explanation when distress has moved this much since it was written, at most every N s
+EXPLAIN_REFRESH_DISTRESS = 0.15
+EXPLAIN_REFRESH_MIN_S = 5.0
 
 log = logging.getLogger(__name__)
 
@@ -143,6 +148,8 @@ class Hamilton:
 
             threading.Thread(target=_warm, name="hamilton-warm", daemon=True).start()
         self._last_mode: Mode | None = None
+        self._explained_d: float | None = None  # distress quoted by the current explanation
+        self._explained_t = -math.inf
         self._last_deescalation_t: float | None = None
         self._last_executed: Action | None = None
         self._history: deque[tuple[float, float]] = deque(maxlen=120)  # (EMOTE t, distress_prob)
@@ -211,10 +218,20 @@ class Hamilton:
         if decision.mode is Mode.DEESCALATE and mode_changed or started_slow:
             self._last_deescalation_t = t
         explanation = self.explainer.latest
-        if mode_changed:
+        # Re-explain on a mode change, an action change, or when the numbers the explanation quotes have
+        # moved. Mode changes alone left a normal-mode call showing its first tick's text ("distress is
+        # low (0.00)", from EMOTE's pre-estimate placeholder) long after distress had risen.
+        d_now = None if state is None else state.distress_prob
+        moved = (d_now is not None and (self._explained_d is None
+                 or abs(d_now - self._explained_d) >= EXPLAIN_REFRESH_DISTRESS)
+                 and t - self._explained_t >= EXPLAIN_REFRESH_MIN_S)
+        placeholder = state is not None and state.confidence <= 0.0  # EMOTE has no estimate yet
+        if mode_changed or executed is not self._last_executed or (moved and not placeholder):
             try:
                 ctx = build_context(decision, executed, state, self.cfg.explanation.top_k_features, script_step)
                 explanation = self.explainer.request(ctx)
+                self._explained_d = None if placeholder else d_now
+                self._explained_t = t
             except Exception:  # explanations are best-effort
                 log.exception("explanation request failed")
         try:
