@@ -70,17 +70,20 @@ def iter_hops(x: np.ndarray, hop: int) -> Iterator[tuple[int, np.ndarray]]:
         yield i, x[i : i + hop]
 
 
-def iter_ring_hops(ring: RingBuffer, hop: int, stall_timeout_s: float = 3.0) -> Iterator[tuple[int, np.ndarray]]:
+def iter_ring_hops(ring: RingBuffer, hop: int, stall_timeout_s: float = 3.0,
+                   first_timeout_s: float | None = None) -> Iterator[tuple[int, np.ndarray]]:
     """Hops from a ring buffer as it fills (paced file replay or mic), with their sample positions.
 
-    Ends when the source closes or stalls. If the pipeline falls a whole ring behind, it skips to the
+    Ends when the source closes or stalls (``first_timeout_s`` for the first hop, so a slow device open
+    is not a stall). If the pipeline falls a whole ring behind, it skips to the
     newest audio; the front end's clock counts processed samples, so the skipped stretch is not seen.
     """
     from air.audio.ring import Overrun
 
     pos = 0
     while True:
-        if not ring.wait_for(pos + hop, timeout=stall_timeout_s):
+        wait = first_timeout_s if pos == 0 and first_timeout_s is not None else stall_timeout_s
+        if not ring.wait_for(pos + hop, timeout=wait):
             return
         try:
             samples = ring.read(pos, pos + hop)
@@ -307,12 +310,19 @@ class LiveCall:
 
     def _loop(self) -> None:
         hop = int(self.cfg.hop_s * self.cfg.sample_rate)
+        first = True
         try:
-            for start, samples in iter_ring_hops(self.ring, hop):
+            for start, samples in iter_ring_hops(self.ring, hop, first_timeout_s=self.WATCHDOG_ARM_AFTER_S + 5.0):
                 if self._stop.is_set():
                     break
+                if first and not self._armed:
+                    # the call clock (startup grace, staleness) starts when audio actually flows
+                    self.pipeline.controller.reset(self.call_id, time.monotonic())
                 rec = self.pipeline.process_hop(samples, start)
                 self._last_rec_wall = time.monotonic()
+                if first:
+                    first = False
+                    self._arm_watchdog()
                 if rec is None:
                     continue
                 self._last_mode = rec["mode"]
@@ -349,10 +359,26 @@ class LiveCall:
         finally:
             sock.close()
 
+    # The watchdog starts with the first tick, or after this long if no tick ever comes (then the
+    # controller's startup grace has long passed and it hands off: the fail-safe still holds). Starting
+    # it with the mic made a slow cold start (Windows audio device open, TTS greeting, first hop) read as
+    # "No EMOTE update since call start" and latch a handoff before the call began.
+    WATCHDOG_ARM_AFTER_S = 10.0
+
+    def _arm_watchdog(self) -> None:
+        with self._arm_lock:
+            if not self._armed and not self._stop.is_set():
+                self._armed = True
+                self.watchdog.start()
+
     def start(self) -> LiveCall:
         self.pipeline.controller.reset(self.call_id, time.monotonic())
+        self._arm_lock = threading.Lock()
+        self._armed = False
         self.mic.start()
-        self.watchdog.start()
+        self._arm_timer = threading.Timer(self.WATCHDOG_ARM_AFTER_S, self._arm_watchdog)
+        self._arm_timer.daemon = True
+        self._arm_timer.start()
         self._threads = [threading.Thread(target=self._loop, name="air-pipeline", daemon=True)]
         if self.control_port:
             self._threads.append(threading.Thread(target=self._control, name="air-control", daemon=True))
@@ -366,6 +392,8 @@ class LiveCall:
 
     def stop(self) -> None:
         self._stop.set()
+        if getattr(self, "_arm_timer", None) is not None:
+            self._arm_timer.cancel()
         self.mic.stop()  # closes the ring, which ends the loop
         for th in self._threads:
             th.join(timeout=3)
