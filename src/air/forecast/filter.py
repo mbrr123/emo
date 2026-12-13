@@ -34,6 +34,17 @@ def observation(state: EmoteState) -> np.ndarray:
     return np.array([math.log(p / (1 - p)), float(state.arousal)])
 
 
+def usable(state: EmoteState | None, min_reliability: float) -> bool:
+    """True if this tick is a real EMOTE reading the filters should weigh.
+
+    Before its first estimate (too little speech so far) EMOTE emits a placeholder: distress 0.0,
+    state UNCERTAIN, confidence 0. Its logit saturates at log(1e-4), far outside every state's
+    emission, and with the AR(1) residual the jump to the first real reading locked the fixed-rate
+    filter into one state for the rest of the call (seen live as 100 % "withdrawing" at every horizon).
+    Such ticks, and ticks with unreliable audio, are predict-only."""
+    return (state is not None and state.audio_reliability >= min_reliability and state.confidence > 0.0)
+
+
 class ParticleForecaster:
     """Sequential Monte Carlo filter over the caller's latent state; forecasts P(distress) at 5/15/30 s.
 
@@ -112,8 +123,7 @@ class ParticleForecaster:
         self.last_t = t
         if dt > 0:
             self._transition(dt)
-        usable = state is not None and state.audio_reliability >= self.p.min_reliability
-        if usable:
+        if usable(state, self.p.min_reliability):
             self._weigh(observation(state))
             if not np.all(np.isfinite(self.logw)):
                 raise FloatingPointError("particle weights not finite")

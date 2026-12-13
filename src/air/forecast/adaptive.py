@@ -40,7 +40,7 @@ import math
 import numpy as np
 
 from air.contracts import EmoteState, Forecast, Regime
-from air.forecast.filter import observation
+from air.forecast.filter import observation, usable
 from air.forecast.params import STATES, ForecastParams
 
 _K = len(STATES)
@@ -140,7 +140,7 @@ class AdaptiveParticleForecaster:
         self.last_t = t
         if dt > 0:
             self.alpha = np.einsum("ni,nij->nj", self.alpha, self._trans(dt))
-        if state is not None and state.audio_reliability >= self.p.min_reliability:
+        if usable(state, self.p.min_reliability):
             self.last_d = float(state.distress_prob)
             r = observation(state)[None] - self.mu
             ll = -0.5 * self.p.lik_temper * (np.einsum("ki,kij,kj->k", r, self.inv, r) + self.logdet)

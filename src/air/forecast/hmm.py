@@ -20,7 +20,7 @@ import numpy as np
 from scipy.linalg import expm
 
 from air.contracts import EmoteState, Forecast, Regime
-from air.forecast.filter import observation
+from air.forecast.filter import observation, usable
 from air.forecast.params import DISTRESS_STATES, STATES, ForecastParams
 
 
@@ -56,7 +56,7 @@ class HmmForwardForecaster:
         self.last_t = t
         if dt > 0:
             self.alpha = self.alpha @ self._trans(dt)
-        if state is not None and state.audio_reliability >= self.p.min_reliability:
+        if usable(state, self.p.min_reliability):
             r = observation(state)[None] - self.mu
             ll = -0.5 * self.p.lik_temper * (np.einsum("ni,nij,nj->n", r, self.inv, r) + self.logdet)
             a = self.alpha * np.exp(ll - ll.max())

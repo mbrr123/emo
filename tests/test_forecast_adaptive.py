@@ -130,3 +130,17 @@ def test_guarded_adaptive_is_fast_enough():
     for s in synth_call(20, 60, 7):
         g.attach(s)
     assert g.active and g.last_ms < 50
+
+
+def test_emote_placeholder_before_first_estimate_is_predict_only():
+    """Live stage bug: EMOTE's pre-estimate placeholder (distress 0.0, confidence 0) locked the fixed-rate
+    filter into 'withdrawing' at 100 % for the rest of the call."""
+
+    for f in (AdaptiveParticleForecaster(P, seed=0),):  # the shipped forecaster (DualForecaster headline)
+        for t in range(60):
+            s = EmoteState(call_id="c", seq=t, t=float(t), arousal=-0.5, valence=0.0,
+                           state=EmotionState.UNCERTAIN if t < 8 else EmotionState.CALM,
+                           distress_prob=0.0 if t < 8 else 0.32, confidence=0.0 if t < 8 else 0.6,
+                           audio_reliability=0.8, baseline_ready=t > 20)
+            fc = f.update(s, float(t))
+        assert fc.p_distress_5s < 0.9, type(f).__name__
