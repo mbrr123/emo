@@ -1,0 +1,554 @@
+{
+  "egemaps_fallback": {
+    "crema_test": {
+      "distress_auroc": 0.8356506407148653,
+      "quiet_distress_auroc": 0.8522600097788885,
+      "agitated_auroc": 0.8209405492792393,
+      "distress_false_alarm@0.5": 0.4356223175965665,
+      "distress_recall@0.5": 0.8739595719381689,
+      "distress_ece": 0.03472595866940748,
+      "state_macro_f1": 0.6767719824770523,
+      "distress_auroc_ci95": [
+        0.8078863082156101,
+        0.8596432612344879
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.6577563736841517,
+      "quiet_distress_auroc": 0.5782007634375324,
+      "agitated_auroc": 0.7186925857879451,
+      "distress_false_alarm@0.5": 0.3286908077994429,
+      "distress_recall@0.5": 0.5662650602409639,
+      "distress_ece": 0.13178538294761571,
+      "state_macro_f1": 0.5325410541760288,
+      "distress_auroc_ci95": [
+        0.6098026895943565,
+        0.7068137862804403
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.5249745112150654,
+      "quiet_distress_auroc": 0.5584716254259889,
+      "agitated_auroc": 0.5089336396211018,
+      "distress_false_alarm@0.5": 0.07052896725440806,
+      "distress_recall@0.5": 0.06507936507936508,
+      "distress_ece": 0.1671099221255553,
+      "state_macro_f1": 0.32052158869314623,
+      "distress_auroc_ci95": [
+        0.5027346260229018,
+        0.5559323887259903
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.561836876817828,
+      "quiet_distress_auroc": 0.5590138968208643,
+      "agitated_auroc": 0.5639697950377562,
+      "distress_false_alarm@0.5": 0.061488673139158574,
+      "distress_recall@0.5": 0.0759493670886076,
+      "distress_ece": 0.09726110798600436,
+      "state_macro_f1": 0.33434581478572056,
+      "distress_auroc_ci95": [
+        0.4687251242116701,
+        0.6692697457777576
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.6361780808759965,
+      "quiet_distress_auroc": 0.6182214188348247,
+      "agitated_auroc": 0.6484094303823018,
+      "distress_false_alarm@0.5": 0.054317548746518104,
+      "distress_recall@0.5": 0.0603448275862069,
+      "distress_ece": 0.07082598012698933,
+      "state_macro_f1": 0.34386115368333514,
+      "distress_auroc_ci95": [
+        0.5622954381013915,
+        0.7073753041608954
+      ],
+      "n": 1200
+    }
+  },
+  "shipped_repro": {
+    "crema_test": {
+      "distress_auroc": 0.913839032829301,
+      "quiet_distress_auroc": 0.9366382354539035,
+      "agitated_auroc": 0.8936469139128929,
+      "distress_false_alarm@0.5": 0.259656652360515,
+      "distress_recall@0.5": 0.9072532699167658,
+      "distress_ece": 0.025071878688512152,
+      "state_macro_f1": 0.7629008467942141,
+      "distress_auroc_ci95": [
+        0.8941922764355936,
+        0.9315102355577979
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.7167108545603025,
+      "quiet_distress_auroc": 0.6158696997833487,
+      "agitated_auroc": 0.7939508880064797,
+      "distress_false_alarm@0.5": 0.7688022284122563,
+      "distress_recall@0.5": 0.9116465863453815,
+      "distress_ece": 0.22695176147730475,
+      "state_macro_f1": 0.49786244301396376,
+      "distress_auroc_ci95": [
+        0.6610292469771787,
+        0.7701992019899024
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.6701336411978729,
+      "quiet_distress_auroc": 0.7040333135773202,
+      "agitated_auroc": 0.6538999952696869,
+      "distress_false_alarm@0.5": 0.095088161209068,
+      "distress_recall@0.5": 0.2714285714285714,
+      "distress_ece": 0.16978532915161168,
+      "state_macro_f1": 0.43941323105867164,
+      "distress_auroc_ci95": [
+        0.6461112459980184,
+        0.7028256327239042
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.6855106304534841,
+      "quiet_distress_auroc": 0.7420521606700932,
+      "agitated_auroc": 0.6427903631787126,
+      "distress_false_alarm@0.5": 0.08090614886731391,
+      "distress_recall@0.5": 0.24050632911392406,
+      "distress_ece": 0.1155357090686959,
+      "state_macro_f1": 0.44759041451918424,
+      "distress_auroc_ci95": [
+        0.6108942624635182,
+        0.7826050813197992
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.6990562866199213,
+      "quiet_distress_auroc": 0.680495466129319,
+      "agitated_auroc": 0.7116991643454039,
+      "distress_false_alarm@0.5": 0.04735376044568245,
+      "distress_recall@0.5": 0.09482758620689655,
+      "distress_ece": 0.0863701820651417,
+      "state_macro_f1": 0.37398699888675363,
+      "distress_auroc_ci95": [
+        0.6416361728171278,
+        0.7503608131154815
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9272593428015902,
+        "ravdess": 0.6693487040082334,
+        "meld_test": 0.6690546159689736,
+        "meld_test_noncast": 0.6681823767973454,
+        "mosei_test": 0.6859871770243012
+      },
+      "0.25": {
+        "crema_test": 0.913839032829301,
+        "ravdess": 0.7167108545603025,
+        "meld_test": 0.6701336411978729,
+        "meld_test_noncast": 0.6855106304534841,
+        "mosei_test": 0.6990562866199213
+      },
+      "0.4": {
+        "crema_test": 0.8908973070072925,
+        "ravdess": 0.731119463928136,
+        "meld_test": 0.6659204949822078,
+        "meld_test_noncast": 0.6855515955921512,
+        "mosei_test": 0.693365190663721
+      },
+      "0.55": {
+        "crema_test": 0.8543375197113594,
+        "ravdess": 0.7401136579745164,
+        "meld_test": 0.6616113909879653,
+        "meld_test_noncast": 0.6820285936667896,
+        "mosei_test": 0.6903395447123235
+      }
+    }
+  },
+  "w2v2+e2v[base]": {
+    "crema_test": {
+      "distress_auroc": 0.9899720851428658,
+      "quiet_distress_auroc": 0.9920139077524854,
+      "agitated_auroc": 0.9881637444908485,
+      "distress_false_alarm@0.5": 0.0407725321888412,
+      "distress_recall@0.5": 0.9809750297265161,
+      "distress_ece": 0.036184836696406965,
+      "state_macro_f1": 0.8973929635853475,
+      "distress_auroc_ci95": [
+        0.9840080150022251,
+        0.9946965842327814
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9864527748878522,
+      "quiet_distress_auroc": 0.9777545651501083,
+      "agitated_auroc": 0.9931152334103795,
+      "distress_false_alarm@0.5": 0.2841225626740947,
+      "distress_recall@0.5": 0.9939759036144579,
+      "distress_ece": 0.12853184738813123,
+      "state_macro_f1": 0.7786356916481364,
+      "distress_auroc_ci95": [
+        0.9720939468179124,
+        0.9982038139329806
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.6944404462036703,
+      "quiet_distress_auroc": 0.725632192423569,
+      "agitated_auroc": 0.6795035536476626,
+      "distress_false_alarm@0.5": 0.10012594458438287,
+      "distress_recall@0.5": 0.29365079365079366,
+      "distress_ece": 0.16460776712913644,
+      "state_macro_f1": 0.44013940291855924,
+      "distress_auroc_ci95": [
+        0.6673431559885,
+        0.7281570495105476
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.7114825283683585,
+      "quiet_distress_auroc": 0.7513801637159718,
+      "agitated_auroc": 0.6813376483279394,
+      "distress_false_alarm@0.5": 0.08737864077669903,
+      "distress_recall@0.5": 0.31645569620253167,
+      "distress_ece": 0.12318870053644476,
+      "state_macro_f1": 0.4874660062160063,
+      "distress_auroc_ci95": [
+        0.6413758026595207,
+        0.7890782389049279
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.7328786860051868,
+      "quiet_distress_auroc": 0.712439992888046,
+      "agitated_auroc": 0.7468006943603408,
+      "distress_false_alarm@0.5": 0.0403899721448468,
+      "distress_recall@0.5": 0.13793103448275862,
+      "distress_ece": 0.08542679730973458,
+      "state_macro_f1": 0.3939142376455574,
+      "distress_auroc_ci95": [
+        0.6766899580886123,
+        0.7828927887076406
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9904530678274891,
+        "ravdess": 0.9891208287187748,
+        "meld_test": 0.6992098476670265,
+        "meld_test_noncast": 0.7065667117283192,
+        "mosei_test": 0.7338632215925464
+      },
+      "0.25": {
+        "crema_test": 0.9899720851428658,
+        "ravdess": 0.9864527748878522,
+        "meld_test": 0.6944404462036703,
+        "meld_test_noncast": 0.7114825283683585,
+        "mosei_test": 0.7328786860051868
+      },
+      "0.4": {
+        "crema_test": 0.9862696667057917,
+        "ravdess": 0.9771061963732367,
+        "meld_test": 0.6821908360321458,
+        "meld_test_noncast": 0.7035352914669615,
+        "mosei_test": 0.7194553837287485
+      },
+      "0.55": {
+        "crema_test": 0.9647798196506305,
+        "ravdess": 0.9586311821100558,
+        "meld_test": 0.6708648194794291,
+        "meld_test_noncast": 0.6955470894268977,
+        "mosei_test": 0.7080491787532418
+      }
+    }
+  },
+  "w2v2+e2v_blendboth[base]": {
+    "crema_test": {
+      "distress_auroc": 0.9907962623690376,
+      "quiet_distress_auroc": 0.9920139077524854,
+      "agitated_auroc": 0.9897178544621721,
+      "distress_false_alarm@0.5": 0.0407725321888412,
+      "distress_recall@0.5": 0.9821640903686087,
+      "distress_ece": 0.025404513677075167,
+      "state_macro_f1": 0.8973929635853475,
+      "distress_auroc_ci95": [
+        0.9851462210805418,
+        0.9950129191911713
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9901891689319954,
+      "quiet_distress_auroc": 0.9877617868564944,
+      "agitated_auroc": 0.9920484403089749,
+      "distress_false_alarm@0.5": 0.27019498607242337,
+      "distress_recall@0.5": 1.0,
+      "distress_ece": 0.12310515708527958,
+      "state_macro_f1": 0.7786356916481364,
+      "distress_auroc_ci95": [
+        0.9702417496690818,
+        0.9999174658289242
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.7098536643876693,
+      "quiet_distress_auroc": 0.7225144465846791,
+      "agitated_auroc": 0.7037907546031859,
+      "distress_false_alarm@0.5": 0.11460957178841309,
+      "distress_recall@0.5": 0.3682539682539683,
+      "distress_ece": 0.13128464174201632,
+      "state_macro_f1": 0.44013940291855924,
+      "distress_auroc_ci95": [
+        0.6843745262344157,
+        0.7402875544896127
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.7129572733603703,
+      "quiet_distress_auroc": 0.7144488863506567,
+      "agitated_auroc": 0.7118302768788206,
+      "distress_false_alarm@0.5": 0.10355987055016182,
+      "distress_recall@0.5": 0.3924050632911392,
+      "distress_ece": 0.10948320937192732,
+      "state_macro_f1": 0.4874660062160063,
+      "distress_auroc_ci95": [
+        0.6459289884000928,
+        0.7817415152874336
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.7325184900585918,
+      "quiet_distress_auroc": 0.7231079239020921,
+      "agitated_auroc": 0.7389285858463525,
+      "distress_false_alarm@0.5": 0.05153203342618384,
+      "distress_recall@0.5": 0.13793103448275862,
+      "distress_ece": 0.07065498158977869,
+      "state_macro_f1": 0.3939142376455574,
+      "distress_auroc_ci95": [
+        0.6726582935344046,
+        0.7845584406295181
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9904530678274891,
+        "ravdess": 0.9891208287187748,
+        "meld_test": 0.6992098476670265,
+        "meld_test_noncast": 0.7065667117283192,
+        "mosei_test": 0.7338632215925464
+      },
+      "0.25": {
+        "crema_test": 0.9907962623690376,
+        "ravdess": 0.9901891689319954,
+        "meld_test": 0.7098536643876693,
+        "meld_test_noncast": 0.7129572733603703,
+        "mosei_test": 0.7325184900585918
+      },
+      "0.4": {
+        "crema_test": 0.9909059825570417,
+        "ravdess": 0.9902059491447684,
+        "meld_test": 0.7104583983047459,
+        "meld_test_noncast": 0.7137356109950432,
+        "mosei_test": 0.7287724522140044
+      },
+      "0.55": {
+        "crema_test": 0.9908855694988083,
+        "ravdess": 0.9901164546766453,
+        "meld_test": 0.7093418895685899,
+        "meld_test_noncast": 0.7131620990537052,
+        "mosei_test": 0.7209922197675536
+      }
+    }
+  },
+  "e2v_only[base]": {
+    "crema_test": {
+      "distress_auroc": 0.9917225048863758,
+      "quiet_distress_auroc": 0.9916906611615146,
+      "agitated_auroc": 0.991750707288439,
+      "distress_false_alarm@0.5": 0.03648068669527897,
+      "distress_recall@0.5": 0.9809750297265161,
+      "distress_ece": 0.023033971343389564,
+      "state_macro_f1": 0.8884312297084831,
+      "distress_auroc_ci95": [
+        0.9866486884666552,
+        0.9954971322431421
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9907708829747961,
+      "quiet_distress_auroc": 0.990792324357784,
+      "agitated_auroc": 0.9907544597878268,
+      "distress_false_alarm@0.5": 0.08635097493036212,
+      "distress_recall@0.5": 1.0,
+      "distress_ece": 0.09316119928150002,
+      "state_macro_f1": 0.8563597017608758,
+      "distress_auroc_ci95": [
+        0.9701275193825695,
+        0.9999721644111361
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.670335552356963,
+      "quiet_distress_auroc": 0.6700961870894453,
+      "agitated_auroc": 0.6704501779780276,
+      "distress_false_alarm@0.5": 0.1857682619647355,
+      "distress_recall@0.5": 0.43333333333333335,
+      "distress_ece": 0.1330396972452977,
+      "state_macro_f1": 0.40814562581386915,
+      "distress_auroc_ci95": [
+        0.6420311742743412,
+        0.7028003254434492
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.6695342263733562,
+      "quiet_distress_auroc": 0.6226442033123929,
+      "agitated_auroc": 0.7049622437971953,
+      "distress_false_alarm@0.5": 0.20064724919093851,
+      "distress_recall@0.5": 0.4430379746835443,
+      "distress_ece": 0.161427824256464,
+      "state_macro_f1": 0.4404672381811801,
+      "distress_auroc_ci95": [
+        0.5866631447599767,
+        0.7582680131938244
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.6794136009989434,
+      "quiet_distress_auroc": 0.6581965269957921,
+      "agitated_auroc": 0.693865810827177,
+      "distress_false_alarm@0.5": 0.05988857938718663,
+      "distress_recall@0.5": 0.13793103448275862,
+      "distress_ece": 0.050383139870582176,
+      "state_macro_f1": 0.3850400902615047,
+      "distress_auroc_ci95": [
+        0.6153223521935199,
+        0.7394471678960628
+      ],
+      "n": 1200
+    },
+    "blend_sweep": {
+      "0.0": {
+        "crema_test": 0.9914175848290152,
+        "ravdess": 0.9911036905281292,
+        "meld_test": 0.6524669145575946,
+        "meld_test_noncast": 0.6667895620826677,
+        "mosei_test": 0.6776426375948515
+      },
+      "0.25": {
+        "crema_test": 0.9917225048863758,
+        "ravdess": 0.9907708829747961,
+        "meld_test": 0.670335552356963,
+        "meld_test_noncast": 0.6695342263733562,
+        "mosei_test": 0.6794136009989434
+      },
+      "0.4": {
+        "crema_test": 0.9919011191459176,
+        "ravdess": 0.9901052678681299,
+        "meld_test": 0.6738280156731038,
+        "meld_test_noncast": 0.6687558887386833,
+        "mosei_test": 0.6737225050427431
+      },
+      "0.55": {
+        "crema_test": 0.991908774042755,
+        "ravdess": 0.9899822129744604,
+        "meld_test": 0.6783780136739834,
+        "meld_test_noncast": 0.6704354594240302,
+        "mosei_test": 0.6651498415137834
+      }
+    }
+  },
+  "e2v_only_noblend[base]": {
+    "crema_test": {
+      "distress_auroc": 0.9914175848290152,
+      "quiet_distress_auroc": 0.9910387352637583,
+      "agitated_auroc": 0.9917531130314287,
+      "distress_false_alarm@0.5": 0.045064377682403435,
+      "distress_recall@0.5": 0.9785969084423306,
+      "distress_ece": 0.013190776614448445,
+      "state_macro_f1": 0.8884312297084831,
+      "distress_auroc_ci95": [
+        0.9871647260376413,
+        0.9950288828634504
+      ],
+      "n": 1462
+    },
+    "ravdess": {
+      "distress_auroc": 0.9911036905281292,
+      "quiet_distress_auroc": 0.9884001341174042,
+      "agitated_auroc": 0.9931744996937909,
+      "distress_false_alarm@0.5": 0.19220055710306408,
+      "distress_recall@0.5": 1.0,
+      "distress_ece": 0.09763326025486735,
+      "state_macro_f1": 0.8563597017608758,
+      "distress_auroc_ci95": [
+        0.9730153907627866,
+        0.9999118537198713
+      ],
+      "n": 1073
+    },
+    "meld_test": {
+      "distress_auroc": 0.6529776898164809,
+      "quiet_distress_auroc": 0.6697952165752952,
+      "agitated_auroc": 0.6449242262981753,
+      "distress_false_alarm@0.5": 0.14357682619647355,
+      "distress_recall@0.5": 0.319047619047619,
+      "distress_ece": 0.13022426094726242,
+      "state_macro_f1": 0.40814562581386915,
+      "distress_auroc_ci95": [
+        0.6245307095865033,
+        0.6867775533513738
+      ],
+      "n": 2475
+    },
+    "meld_test_noncast": {
+      "distress_auroc": 0.6675678997173405,
+      "quiet_distress_auroc": 0.6359699219493623,
+      "agitated_auroc": 0.6914419273642575,
+      "distress_false_alarm@0.5": 0.1488673139158576,
+      "distress_recall@0.5": 0.3670886075949367,
+      "distress_ece": 0.11340429969576757,
+      "state_macro_f1": 0.4404672381811801,
+      "distress_auroc_ci95": [
+        0.5838700661190143,
+        0.7612221428761958
+      ],
+      "n": 428
+    },
+    "mosei_test": {
+      "distress_auroc": 0.6776426375948515,
+      "quiet_distress_auroc": 0.6546109168494043,
+      "agitated_auroc": 0.6933309111460982,
+      "distress_false_alarm@0.5": 0.052924791086350974,
+      "distress_recall@0.5": 0.14655172413793102,
+      "distress_ece": 0.06384927703486787,
+      "state_macro_f1": 0.3850400902615047,
+      "distress_auroc_ci95": [
+        0.6108685142181745,
+        0.7382275180490372
+      ],
+      "n": 1200
+    }
+  }
+}
