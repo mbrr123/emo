@@ -1,0 +1,284 @@
+{
+  "provenance": "Tuning sets only: 40 stitched CREMA-D test-actor calls (acted clips; stress test, not real calls), the same calls with added noise, and 24 LibriSpeech dev-clean speakers (read neutral speech). The locked holdout is not used.",
+  "lag_s": 10.0,
+  "config": {
+    "enabled": true,
+    "policy": "rules",
+    "interval_s": 5.0,
+    "min_llm_interval_s": 10.0,
+    "timeout_s": 30.0,
+    "max_rounds": 1,
+    "max_tokens": 120,
+    "proposal_ttl_s": 30.0,
+    "max_emote_ms": 700.0,
+    "rules_lag_s": 10.0,
+    "history_s": 60.0,
+    "use_fallback": {
+      "enabled": true,
+      "reliability_below": 0.45,
+      "snr_below_db": 8.0,
+      "lookback_s": 5.0,
+      "min_bad_share": 0.6,
+      "hold_s": 15.0
+    },
+    "reanchor_baseline": {
+      "enabled": true,
+      "lookback_s": 30.0,
+      "suspect_at": 0.35,
+      "min_suspect_ticks": 3,
+      "pad_s": 3.0,
+      "min_remove": 2,
+      "min_keep_ticks": 8,
+      "max_remove_share": 0.5
+    },
+    "mark_low_confidence": {
+      "enabled": true,
+      "disagree_above": 0.35,
+      "lookback_s": 5.0,
+      "min_ticks": 3,
+      "cap": 0.45,
+      "hold_s": 10.0
+    }
+  },
+  "results": {
+    "stitched": {
+      "off": {
+        "auroc": 0.8959427997778631,
+        "pressure_on_distress": 0.0,
+        "false_handoff_calls": 0.05,
+        "calm_intro_normal": 0.3459045121570109,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 0.95,
+        "committed_distress_share": 0.4863636363636364,
+        "baseline_mem_distress_share": 0.3851812662081023,
+        "uncertain_share": 0.22657383231795764,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {}
+      },
+      "use_fallback": {
+        "auroc": 0.8815626468452304,
+        "pressure_on_distress": 0.0,
+        "false_handoff_calls": 0.05,
+        "calm_intro_normal": 0.3459045121570109,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 0.95,
+        "committed_distress_share": 0.48558421851289835,
+        "baseline_mem_distress_share": 0.38514244202618325,
+        "uncertain_share": 0.24862199013635045,
+        "fallback_tick_share": 0.08616187989556136,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {
+          "use_fallback": 21
+        }
+      },
+      "reanchor_baseline": {
+        "auroc": 0.8978073719109574,
+        "pressure_on_distress": 0.0,
+        "false_handoff_calls": 0.05,
+        "calm_intro_normal": 0.3459045121570109,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 0.925,
+        "committed_distress_share": 0.4921090387374462,
+        "baseline_mem_distress_share": 0.378959865381155,
+        "uncertain_share": 0.23556715984914417,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {
+          "reanchor_baseline": 18
+        }
+      },
+      "mark_low_confidence": {
+        "auroc": 0.8959427997778631,
+        "pressure_on_distress": 0.0,
+        "false_handoff_calls": 0.05,
+        "calm_intro_normal": 0.3459045121570109,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 0.95,
+        "committed_distress_share": 0.4863636363636364,
+        "baseline_mem_distress_share": 0.3851812662081023,
+        "uncertain_share": 0.22657383231795764,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.02901073397156948,
+        "actions_applied": {
+          "mark_low_confidence": 10
+        }
+      },
+      "all": {
+        "auroc": 0.8814363426409003,
+        "pressure_on_distress": 0.0,
+        "false_handoff_calls": 0.05,
+        "calm_intro_normal": 0.3459045121570109,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 0.925,
+        "committed_distress_share": 0.49137931034482757,
+        "baseline_mem_distress_share": 0.3776820671025248,
+        "uncertain_share": 0.2570351029881056,
+        "fallback_tick_share": 0.08616187989556136,
+        "low_conf_tick_share": 0.02901073397156948,
+        "actions_applied": {
+          "reanchor_baseline": 18,
+          "mark_low_confidence": 10,
+          "use_fallback": 21
+        }
+      }
+    },
+    "noisy": {
+      "off": {
+        "auroc": 0.7248165641802573,
+        "pressure_on_distress": 0.02106318956870612,
+        "false_handoff_calls": 0.175,
+        "calm_intro_normal": 0.36329208844230604,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 1.0,
+        "committed_distress_share": 0.49714285714285716,
+        "baseline_mem_distress_share": 0.32554158622192764,
+        "uncertain_share": 0.6785610675950101,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "auroc_noisy_ticks": 0.5156355836531948,
+        "auroc_clean_ticks": 0.9462659380692167,
+        "actions_applied": {}
+      },
+      "use_fallback": {
+        "auroc": 0.7279060095653982,
+        "pressure_on_distress": 0.02106318956870612,
+        "false_handoff_calls": 0.175,
+        "calm_intro_normal": 0.36329208844230604,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 1.0,
+        "committed_distress_share": 0.5009560229445507,
+        "baseline_mem_distress_share": 0.3257411615768601,
+        "uncertain_share": 0.704380620829707,
+        "fallback_tick_share": 0.18131708732230925,
+        "low_conf_tick_share": 0.0,
+        "auroc_noisy_ticks": 0.5213930909911944,
+        "auroc_clean_ticks": 0.9212854540723392,
+        "actions_applied": {
+          "use_fallback": 50
+        }
+      },
+      "reanchor_baseline": {
+        "auroc": 0.7291822488157567,
+        "pressure_on_distress": 0.02106318956870612,
+        "false_handoff_calls": 0.175,
+        "calm_intro_normal": 0.36329208844230604,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 1.0,
+        "committed_distress_share": 0.4990512333965844,
+        "baseline_mem_distress_share": 0.3185972342798006,
+        "uncertain_share": 0.68059181897302,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "auroc_noisy_ticks": 0.4721410006497726,
+        "auroc_clean_ticks": 0.9614545454545455,
+        "actions_applied": {
+          "reanchor_baseline": 7
+        }
+      },
+      "mark_low_confidence": {
+        "auroc": 0.7248165641802573,
+        "pressure_on_distress": 0.02106318956870612,
+        "false_handoff_calls": 0.175,
+        "calm_intro_normal": 0.36329208844230604,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 1.0,
+        "committed_distress_share": 0.49714285714285716,
+        "baseline_mem_distress_share": 0.32554158622192764,
+        "uncertain_share": 0.6785610675950101,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.005802146794313896,
+        "auroc_noisy_ticks": 0.5156355836531948,
+        "auroc_clean_ticks": 0.9462659380692167,
+        "actions_applied": {
+          "mark_low_confidence": 2
+        }
+      },
+      "all": {
+        "auroc": 0.74063546624361,
+        "pressure_on_distress": 0.02106318956870612,
+        "false_handoff_calls": 0.175,
+        "calm_intro_normal": 0.36329208844230604,
+        "median_s_to_protect": 0.0,
+        "calls_with_handoff": 1.0,
+        "committed_distress_share": 0.5028571428571429,
+        "baseline_mem_distress_share": 0.31935402772802224,
+        "uncertain_share": 0.7064113722077169,
+        "fallback_tick_share": 0.18131708732230925,
+        "low_conf_tick_share": 0.005802146794313896,
+        "auroc_noisy_ticks": 0.46445540935672514,
+        "auroc_clean_ticks": 0.9538181818181818,
+        "actions_applied": {
+          "use_fallback": 50,
+          "reanchor_baseline": 8,
+          "mark_low_confidence": 2
+        }
+      }
+    },
+    "librispeech": {
+      "off": {
+        "normal_share": 0.5847222222222223,
+        "deescalate_share": 0.36898148148148147,
+        "calls_handed_off": 0.125,
+        "continue_share": 0.0875,
+        "distress_p90": 0.42698797944566796,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {}
+      },
+      "use_fallback": {
+        "normal_share": 0.5861111111111111,
+        "deescalate_share": 0.3675925925925926,
+        "calls_handed_off": 0.125,
+        "continue_share": 0.08703703703703704,
+        "distress_p90": 0.42449966839885017,
+        "fallback_tick_share": 0.006944444444444444,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {
+          "use_fallback": 1
+        }
+      },
+      "reanchor_baseline": {
+        "normal_share": 0.5689814814814815,
+        "deescalate_share": 0.38472222222222224,
+        "calls_handed_off": 0.125,
+        "continue_share": 0.0875,
+        "distress_p90": 0.42698797944566796,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {
+          "reanchor_baseline": 27
+        }
+      },
+      "mark_low_confidence": {
+        "normal_share": 0.5847222222222223,
+        "deescalate_share": 0.36898148148148147,
+        "calls_handed_off": 0.125,
+        "continue_share": 0.0875,
+        "distress_p90": 0.42698797944566796,
+        "fallback_tick_share": 0.0,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {}
+      },
+      "all": {
+        "normal_share": 0.5703703703703704,
+        "deescalate_share": 0.38333333333333336,
+        "calls_handed_off": 0.125,
+        "continue_share": 0.08703703703703704,
+        "distress_p90": 0.4247989781726413,
+        "fallback_tick_share": 0.006944444444444444,
+        "low_conf_tick_share": 0.0,
+        "actions_applied": {
+          "reanchor_baseline": 27,
+          "use_fallback": 1
+        }
+      }
+    }
+  },
+  "verdict": [
+    "`use_fallback` **off**: on clean calls it fired on 9% of ticks (acted clips the front end scores as lower reliability) and cut per-tick distress AUROC from 0.896 to 0.882; on its clean ticks the noisy set fell from 0.946 to 0.921. In heavy noise both models are at chance (0.52), so switching models cannot rescue those ticks.",
+    "`reanchor_baseline` **off**: it removed distress audio from the baseline (memory that is distress 38.5% to 37.9% clean, 32.6% to 31.9% noisy; AUROC +0.002 / +0.004), but on neutral LibriSpeech calls it purged animated neutral speech, and time in de-escalate rose from 36.9% to 38.5%. A small gain on acted calls is not worth more false alarms on neutral speech.",
+    "`mark_low_confidence` **on**: it never changes distress, and no accuracy or decision measure moved on any set (it fired 10 times in 40 stitched calls, 0 times on LibriSpeech). Its cap (0.45) sits above the controller's low-confidence handoff line (0.4).",
+    "With the shipped defaults every number in this report equals the `off` row: the supervisor does not change EMOTE's accuracy or the call decisions. Handoff decisions were identical in every condition on every set (continue-while-distressed, handoffs before any distress), except one fewer handed-off call with re-anchor on clean calls."
+  ]
+}

@@ -24,7 +24,12 @@ from air.emote.extract import load_audio
 from air.emote.labels import load_crema
 
 
-def stitch(blocks, rng, gap_s=(0.3, 0.8), sr=16_000):
+def stitch(
+    blocks: list[pd.DataFrame],
+    rng: np.random.Generator,
+    gap_s: tuple[float, float] = (0.3, 0.8),
+    sr: int = 16_000,
+) -> tuple[np.ndarray, list[tuple[float, float, str, int]]]:
     """blocks: list of DataFrames, each the clips of one state. Returns audio and block spans."""
     parts, spans, t = [], [], 0.0
     for block in blocks:
@@ -39,7 +44,7 @@ def stitch(blocks, rng, gap_s=(0.3, 0.8), sr=16_000):
     return np.concatenate(parts), spans
 
 
-def label_at(spans, t0, t1):
+def label_at(spans: list[tuple[float, float, str, int]], t0: float, t1: float) -> tuple[str | None, int | None]:
     """Label of the block containing the whole window [t0, t1], else (None, None)."""
     for a, b, s, d in spans:
         if a <= t0 and t1 <= b + 0.3:
@@ -49,6 +54,7 @@ def label_at(spans, t0, t1):
 
 def run(crema_root: Path, n_calls: int, n_blocks: int, seed: int, use_w2v2: bool, test_speakers,
         speech_clips: set[str]):
+    """Stream stitched calls through the live front end and EMOTE; returns per-tick rows and stage timings."""
     from air.audio import FrontEnd, load_config
     from air.emote.model import EmoteTracker
 
@@ -98,6 +104,7 @@ def run(crema_root: Path, n_calls: int, n_blocks: int, seed: int, use_w2v2: bool
 
 
 def summarise(rows, fe_ms, em_ms, tot_ms) -> dict:
+    """Streaming AUROC, abstention and latency percentiles from ``run``'s output."""
     from sklearn.metrics import roc_auc_score
 
     r = pd.DataFrame(rows)
@@ -128,6 +135,7 @@ def summarise(rows, fe_ms, em_ms, tot_ms) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: stitched-call streaming evaluation, merged into ``eval/emote_report.json``."""
     import os
 
     ap = argparse.ArgumentParser()

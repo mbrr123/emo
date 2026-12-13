@@ -9,9 +9,12 @@ Order inside a tick, and why:
 1. Half-duplex gate: samples where the assistant was speaking (plus the hold-off) become comfort noise,
    and any agent turn that ended before this hop is reported with ``FrontEnd.mark_agent_turn_end``.
 2. ``FrontEnd.process_hop`` -> Observation.
-3. ``EmoteTracker.update(obs, window_audio)`` -> EmoteState, then
+3. ``EmoteSupervisor.before_tick`` applies a supervisor action that landed and still validates (bounded:
+   eGeMAPS fallback, baseline re-anchor, low-confidence mark; see ``air.emote.supervisor``), then
+   ``EmoteTracker.update(obs, window_audio)`` -> EmoteState, then
    ``FrontEnd.set_distress_feedback(EmoteTracker.baseline_feedback(state))`` so the baseline freezes
-   while the caller is distressed (and only once the baseline is ready).
+   while the caller is distressed (and only once the baseline is ready). ``EmoteSupervisor.after_tick``
+   records the tick and, every few seconds, may start a background Qwen3 check. Never waits on it.
 4. ``GuardedForecaster.attach``: only sets ``state.forecast``; never raises; advisory.
 5. ``SafetyController.observe`` + ``tick``: the mode and the action mask. Never waits on HAMILTON or
    the LLM. In live mode a ``SafetyLoop`` watchdog also ticks the controller every 0.25 s on its own
@@ -30,14 +33,27 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from air.contracts import EmoteState
 from air.pipeline.gate import HalfDuplexGate
 from air.pipeline.records import build_record
+
+if TYPE_CHECKING:
+    from air.audio import FrontEnd
+    from air.audio.config import FrontEndConfig
+    from air.emote.model import EmoteTracker
+    from air.emote.supervisor import EmoteSupervisor, SupervisorConfig
+    from air.forecast import GuardedForecaster
+    from air.hamilton import Hamilton
+    from air.hamilton.config import HamiltonConfig
+    from air.hamilton.explain import Explanation
+    from air.safety import SafetyController
+    from air.safety.config import SafetyConfig
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +65,8 @@ DEFAULT_SCRIPT: tuple[tuple[float, str], ...] = (
 )
 
 
-def scripted_step(t: float, script=DEFAULT_SCRIPT) -> str:
+def scripted_step(t: float, script: Sequence[tuple[float, str]] = DEFAULT_SCRIPT) -> str:
+    """Collection script step at call time ``t`` (stand-in for the real dialogue manager)."""
     return next(s for end, s in script if t < end)
 
 
@@ -57,6 +74,7 @@ Labels = list[tuple[float, float, str]]
 
 
 def label_at(labels: Labels | None, t: float) -> str | None:
+    """Ground-truth state label covering time ``t``, if labels were supplied."""
     if not labels:
         return None
     for a, b, s in labels:
@@ -74,16 +92,17 @@ class CallPipeline:
     def __init__(
         self,
         call_id: str,
-        frontend,
-        tracker,
-        controller,
-        hamilton,
-        forecaster=None,
+        frontend: FrontEnd,
+        tracker: EmoteTracker,
+        controller: SafetyController,
+        hamilton: Hamilton,
+        forecaster: GuardedForecaster | None = None,
         gate: HalfDuplexGate | None = None,
         clock: Callable[[], float] | None = None,
         script_step: Callable[[float], str | None] | None = scripted_step,
         labels: Labels | None = None,
         keep_state_json: bool = True,
+        supervisor: EmoteSupervisor | None = None,
     ) -> None:
         self.call_id = call_id
         self.fe = frontend
@@ -96,6 +115,7 @@ class CallPipeline:
         self.script_step = script_step
         self.labels = labels
         self.keep_state_json = keep_state_json
+        self.supervisor = supervisor
         self.last_state: EmoteState | None = None
         self.last_record: dict | None = None
         self.faults = 0
@@ -106,7 +126,7 @@ class CallPipeline:
         cls,
         call_id: str,
         *,
-        tracker=None,
+        tracker: EmoteTracker | None = None,
         models_dir: str | Path | None = None,
         use_w2v2: bool = True,
         forecast: bool = True,
@@ -116,11 +136,12 @@ class CallPipeline:
         holdoff_s: float = 0.3,
         labels: Labels | None = None,
         script_step: Callable[[float], str | None] | None = scripted_step,
-        audio_cfg=None,
-        safety_cfg=None,
-        hamilton_cfg=None,
-        frontend=None,
-        on_explanation=None,
+        audio_cfg: FrontEndConfig | None = None,
+        safety_cfg: SafetyConfig | None = None,
+        hamilton_cfg: HamiltonConfig | None = None,
+        frontend: FrontEnd | None = None,
+        on_explanation: Callable[[Explanation], None] | None = None,
+        supervisor_cfg: SupervisorConfig | None = None,
     ) -> CallPipeline:
         from air.audio import FrontEnd, load_config
         from air.hamilton import Hamilton
@@ -144,7 +165,12 @@ class CallPipeline:
         ctl = SafetyController(safety_cfg, call_id=call_id, now=clock() if clock else 0.0)
         ham = Hamilton(hamilton_cfg, use_configured_backend=llm, on_explanation=on_explanation)
         gate = gate or HalfDuplexGate(fe.sr, holdoff_s=holdoff_s)
-        return cls(call_id, fe, tracker, ctl, ham, fc, gate, clock, script_step, labels)
+        sup = None
+        try:
+            sup = build_supervisor(ham, tracker, fe, llm, supervisor_cfg)
+        except Exception as exc:  # noqa: BLE001 - the supervisor is optional
+            log.warning("EMOTE supervisor unavailable, running without it: %r", exc)
+        return cls(call_id, fe, tracker, ctl, ham, fc, gate, clock, script_step, labels, supervisor=sup)
 
     def now(self, obs_t: float) -> float:
         return obs_t if self.clock is None else self.clock()
@@ -173,7 +199,9 @@ class CallPipeline:
             return None
         timing["frontend_ms"] = (time.perf_counter() - t0) * 1e3
 
-        # 3. EMOTE + baseline feedback
+        # 3. EMOTE + baseline feedback (supervisor actions are applied first, and only if they validate)
+        if self.supervisor is not None:
+            self.supervisor.before_tick(obs.t)
         t0 = time.perf_counter()
         state: EmoteState | None = None
         try:
@@ -183,6 +211,8 @@ class CallPipeline:
         except Exception as exc:  # noqa: BLE001
             self._fault(f"EMOTE: {exc!r}")
         timing["emote_ms"] = (time.perf_counter() - t0) * 1e3
+        if self.supervisor is not None:
+            self.supervisor.after_tick(obs, state, timing["emote_ms"])
 
         # 4. forecast (advisory)
         t0 = time.perf_counter()
@@ -217,6 +247,8 @@ class CallPipeline:
             keep_state_json=self.keep_state_json,
         )
         bu = getattr(self.fe, "last_baseline_update", None)  # contamination audit, as in forecast.collect
+        if self.supervisor is not None and self.supervisor.active:
+            rec.update(self.supervisor.record(obs.t))
         if bu is not None:
             rec["baseline_committed"] = sum(ct is not None for ct in getattr(bu, "committed_t", ()) or ())
         self.last_record = rec
@@ -227,9 +259,51 @@ class CallPipeline:
         log.error("pipeline fault: %s", why)
         self.controller.report_fault(why, self.now(self.fe.t))
 
-    def close(self) -> None:
-        """Give an in-flight LLM explanation a moment to land (it is best-effort)."""
+    def close(self, llm_grace_s: float = 1.0) -> dict | None:
+        """Give in-flight LLM work a moment to land (it is best-effort). Returns a ``trace`` record with
+        any agent-trace messages emitted after the last tick, or None."""
         try:
-            self.hamilton.explainer.wait_idle(timeout=1.0)
+            if self.supervisor is not None:
+                self.supervisor.close(llm_grace_s)
+            self.hamilton.close(llm_grace_s)
+            events = self.hamilton.trace.drain()
         except Exception:  # noqa: BLE001
-            log.debug("explainer wait failed", exc_info=True)
+            log.debug("hamilton close failed", exc_info=True)
+            return None
+        if not events:
+            return None
+        from air.pipeline.records import trace_record
+
+        return trace_record(self.call_id, events, None if self.last_record is None else self.last_record.get("t"))
+
+
+def build_supervisor(ham: Hamilton, tracker: EmoteTracker, fe: FrontEnd, llm: bool,
+                     cfg: SupervisorConfig | None = None) -> EmoteSupervisor | None:
+    """The EMOTE supervisor for one call, sharing HAMILTON's trace and local model.
+
+    Both agents' requests go through one ``LLMGate`` per model server: HAMILTON's wait (and pre-empt the
+    supervisor), the supervisor's never wait (skipped if the model is busy). So at most one LLM request
+    competes with EMOTE for the CPU at any time. Returns None if the supervisor is off.
+    """
+    from air.emote.supervisor import EmoteSupervisor
+    from air.emote.supervisor import load_config as load_sup
+    from air.hamilton.llm import GatedBackend, make_backend, shared_gate
+
+    cfg = cfg or load_sup()
+    if not cfg.enabled or cfg.policy == "off" or (cfg.policy == "llm" and not llm):
+        return None
+    backend = None
+    if cfg.policy == "llm":
+        e = ham.cfg.explanation
+        gate = shared_gate(e.base_url)
+        for holder in (ham.agent, ham.briefer):
+            b = getattr(holder, "backend", None)
+            if b is not None and not isinstance(b, GatedBackend):
+                holder.backend = GatedBackend(b, gate, priority=1, wait=True)
+        inner = getattr(ham.agent.backend, "inner", None) or make_backend(
+            e.backend, e.model, e.base_url, e.max_tokens, e.temperature, e.num_thread)
+        if inner is None or not hasattr(inner, "chat"):
+            return None
+        backend = GatedBackend(inner, gate, priority=0, wait=False)
+    sup = EmoteSupervisor(cfg, tracker, fe, emit=ham.trace.emit, backend=backend)
+    return sup if sup.active else None

@@ -19,21 +19,36 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 SR = 16_000
 PLAN = ("calm", "agitated", "calm", "subdued_distress")
 
 
-def build_call(d, rng, plan=PLAN, clips_per_block: int = 3, opening: int = 4):
+def build_call(
+    d: pd.DataFrame,
+    rng: np.random.Generator,
+    plan: Sequence[str] = PLAN,
+    clips_per_block: int = 3,
+    opening: int = 4,
+) -> tuple[np.ndarray, list[tuple[float, float, str]], list[tuple[float, float]]]:
+    """Stitch one speaker's acted clips into a call following ``plan``.
+
+    Returns the audio, the ``(start, end, state)`` labels and the assistant turns.
+    """
     from air.audio.sources import load_audio
     from air.audio.synth import Segment, synth
 
     parts, labels, turns, t, used = [], [], [], 0.0, set()
 
-    def add(x):
+    def add(x: np.ndarray) -> None:
         nonlocal t
         parts.append(x.astype(np.float32))
         t += len(x) / SR
@@ -60,6 +75,7 @@ def build_call(d, rng, plan=PLAN, clips_per_block: int = 3, opening: int = 4):
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: build stitched demo calls (WAV + labels + turns) from CREMA-D."""
     import soundfile as sf
 
     from air.emote.labels import load_crema

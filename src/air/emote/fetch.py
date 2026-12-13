@@ -48,18 +48,21 @@ def _unzip(zpath: Path, out: Path) -> None:
 
 
 def fetch_model(out: Path = REPO / "models" / "w2v2-msp-dim") -> None:
+    """Download the audEERING wav2vec2 ONNX export (skipped if present)."""
     if (out / "model.onnx").exists():
         return
     _unzip(_get(MODEL_ZIP, out / "model.zip"), out)
 
 
 def fetch_ravdess(out: Path = REPO / "data" / "raw" / "ravdess") -> None:
+    """Download RAVDESS speech (skipped if present)."""
     if any(out.glob("Actor_*")):
         return
     _unzip(_get(RAVDESS_ZIP, out / "speech.zip"), out)
 
 
 def fetch_crema(out: Path = REPO / "data" / "raw" / "crema-d", workers: int = 16) -> None:
+    """Download CREMA-D audio and rater tables (skipped if present)."""
     import pandas as pd
 
     for f in ("finishedResponses.csv", "processedResults/summaryTable.csv"):
@@ -70,6 +73,7 @@ def fetch_crema(out: Path = REPO / "data" / "raw" / "crema-d", workers: int = 16
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: fetch the model and/or corpora."""
     ap = argparse.ArgumentParser()
     ap.add_argument("what", nargs="+", choices=["model", "crema", "ravdess"])
     for w in ap.parse_args(argv).what:

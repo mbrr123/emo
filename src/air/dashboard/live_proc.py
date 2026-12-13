@@ -20,6 +20,7 @@ from pathlib import Path
 
 
 def free_udp_port() -> int:
+    """A free localhost UDP port for the half-duplex control channel."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -27,7 +28,8 @@ def free_udp_port() -> int:
 
 def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device: int | str | None = None,
                  wav: str | Path | None = None, egemaps_only: bool = False, control_port: int | None = None,
-                 python: str | None = None) -> list[str]:
+                 python: str | None = None, llm: bool = False, llm_model: str | None = None) -> list[str]:
+    """Command line for the ``air.pipeline`` child process the screen starts."""
     cmd = [python or sys.executable, "-m", "air.pipeline"]
     if mic:
         cmd += ["--mic"]
@@ -42,11 +44,16 @@ def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device:
     cmd += ["--call-id", call_id, "--out", str(out_dir), "--quiet"]
     if egemaps_only:
         cmd += ["--egemaps-only"]
+    if llm:
+        cmd += ["--llm"]
+        if llm_model:
+            cmd += ["--llm-model", llm_model]
     return cmd
 
 
 @dataclass
 class LiveRun:
+    """A running pipeline child process and the JSONL file it writes."""
     call_id: str
     out_dir: Path
     cmd: list[str]
@@ -142,3 +149,34 @@ class LiveRun:
             self.proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+
+
+class RecordedRun:
+    """A finished run read from its JSONL: same surface as LiveRun, nothing running.
+
+    Lives here, not in live.py, because Streamlit re-executes live.py on every rerun, so a class defined
+    there would be a new class each time and ``isinstance`` on the stored object would fail."""
+
+    alive = False
+    control_port = None
+    returncode = 0
+
+    def __init__(self, path: Path) -> None:
+        self.jsonl = path
+        self.started_wall = time.time()
+        rows = []
+        for ln in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(ln))
+            except json.JSONDecodeError:
+                continue
+        self.records = rows
+
+    def poll(self) -> list[dict]:
+        return []
+
+    def ticks(self) -> list[dict]:
+        return [r for r in self.records if r.get("kind") == "tick"]
+
+    def stop(self) -> None:
+        pass

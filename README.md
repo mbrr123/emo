@@ -1,193 +1,155 @@
 # AIR Assistance
 
-Acoustically Intelligent and Responsible Assistant, team ThatGPT (Perfios x Techfest IIT Bombay, Agentic AI in BFSI, debt collections).
+[![CI](https://github.com/mbrr123/emo/actions/workflows/ci.yml/badge.svg)](https://github.com/mbrr123/emo/actions/workflows/ci.yml)
+![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+![Lint: ruff](https://img.shields.io/badge/lint-ruff-informational)
 
-AIR reads a borrower's paralinguistic state from voice alone (no transcripts), forecasts distress 5, 15 and 30 seconds ahead, and stops automated collection pressure when the borrower is, or is about to be, in distress.
+**Acoustically Intelligent and Responsible assistant** for debt-collection calls. Team ThatGPT, Perfios x Techfest IIT Bombay (Agentic AI in BFSI).
 
-## Pipeline
+An automated collections agent keeps pushing for payment whether the borrower on the line is calm, angry or breaking down. AIR listens to *how* the borrower speaks, never to *what* they say: it estimates their emotional state from the voice alone every second, and a deterministic safety gate stops collection pressure, slows the agent down or hands the call to a human as soon as the borrower is, or is about to be, in distress.
+
+![Full call view: EMOTE state, advisory forecast, safety gate and HAMILTON's action over a call](docs/images/full_call_view.png)
+
+*Full call view, replaying a stitched test call built from acted clips (not a real borrower). Top: EMOTE's state, the advisory distress forecast, the safety gate's mode and allowed actions, and HAMILTON's action with its explanation. Bottom: the whole call, with EMOTE state, gate mode and executed action as lanes.*
+
+## What it does
+
+| Agent | Job | How |
+|---|---|---|
+| **EMOTE** | Reads the caller's state from voice only, once a second | Pretrained wav2vec2 emotion model plus eGeMAPS acoustic features, compared against the caller's own baseline; LightGBM heads give a calibrated distress probability, a public state (calm, agitated, subdued distress, uncertain) and a confidence |
+| **Forecaster** | P(distress) 5, 15 and 30 s ahead | Sequential Monte Carlo (particle) filter; advisory only, behind an isolation guard |
+| **Safety controller** | Decides what the agent is *allowed* to do | Small deterministic state machine with a watchdog; fails safe to human handoff; never waits on an ML model or an LLM |
+| **HAMILTON** | Picks the next action inside that mask | Deterministic linear ranker over distress, trend, forecast and confidence acts every second. On top, a **tool-using Qwen3 agent** (local) reacts to state, mode and script changes: it calls tools (EMOTE history, forecast, actions tried, a MOCK borrower account and MOCK restructuring policy) and proposes an action, a script line and a concrete restructuring plan. Deterministic validation and the safety mask decide whether the proposal is used |
+| **Briefing agent** | Briefs the human agent on handoff | Qwen3 writes three lines (emotional trajectory, what was tried, what to offer); a deterministic brief is shown at once and stays if the LLM fails |
+
+Actions: *Continue*, *Slow down and empathise*, *Offer restructuring*, *Human handoff*.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Audio<br/>mic or file, 16 kHz"] --> G["Half-duplex gate<br/>mutes the assistant's own voice"]
+    G --> F["air.audio<br/>VAD, eGeMAPS, speech rate,<br/>quality, personal baseline"]
+    F -- Observation --> E["air.emote<br/>wav2vec2 + eGeMAPS heads<br/>distress, state, confidence"]
+    E -- distress feedback<br/>freezes the baseline --> F
+    E -- EmoteState --> P["air.forecast<br/>particle filter<br/>(advisory, guarded)"]
+    P -- EmoteState + forecast --> S["air.safety<br/>deterministic controller<br/>mode + allowed actions"]
+    S -- SafetyDecision --> H["air.hamilton<br/>ranker inside the mask"]
+    H -- proposed --> X{"enforce()"}
+    S -- mask --> X
+    X -- executed action --> O["Assistant / human agent<br/>+ dashboard"]
+    H -. "trigger on change" .-> L["Qwen3 HAMILTON agent<br/>tool calls, background thread"]
+    L -. "proposal" .-> V{"validate_proposal()<br/>never less careful<br/>than the ranker"}
+    V -.-> X
+    S -. "handoff" .-> BR["Qwen3 briefing agent<br/>3-line brief for the human"]
+```
+
+Every 1 s hop runs left to right in one thread; a separate watchdog thread re-evaluates the controller every 250 ms, so a stalled or crashed pipeline still hands off within 3 s. All cross-module data uses the pydantic models in [`src/air/contracts.py`](src/air/contracts.py), and `enforce()` there is the only path from HAMILTON to the speaking assistant.
+
+## Quickstart
+
+```bash
+pip install -e ".[dev,audio,emote,dashboard,hamilton]"   # Python 3.11 or 3.12, CPU only
+pytest                                          # ~200 tests, no models or data needed
+python -m air.dashboard                         # live screen at http://localhost:8501
+ollama pull qwen3:1.7b                          # optional: the local LLM for HAMILTON's agents
+python -m air.hamilton.agentbench               # agent + brief latency on this machine
+```
+
+The tests run on synthetic audio and stub models, so they need nothing beyond the install. The dashboard and `python -m air.pipeline call.wav` need the trained EMOTE bundles in `models/emote/` (not in git, because of the corpora's licences). To rebuild them from the public corpora:
+
+```bash
+python -m air.emote.fetch model crema ravdess   # wav2vec2 ONNX + CREMA-D + RAVDESS, ~1.4 GB
+python -m air.emote.extract --crema data/raw/crema-d --ravdess data/raw/ravdess   # ~1 h on 4 cores
+python -m air.emote.train                       # ~1 min -> models/emote/*.joblib + eval/emote_report.json
+```
+
+Windows demo laptop: double-click `setup_windows.bat`, then `run_demo.bat` ([docs/live_demo.md](docs/live_demo.md)).
+
+![EMOTE live screen: state tile, distress gauge, arousal/valence, the six acoustic indicators against the caller's baseline](docs/images/emote_live_screen.png)
+
+*EMOTE detail view, replaying a stitched acted call: public state, distress, arousal/valence trail, the five internal estimates and the six acoustic indicators as z-scores against the speaker's own baseline.*
+
+## Results
+
+Every number links to the report that holds it; each report names the script that produced it and states its data provenance at the top. **All of these are on acted, read or stitched speech, not on real collection calls** (see [Limitations](#limitations)).
+
+| What is measured | Result | Data | Report (script) |
+|---|---|---|---|
+| Distress detection, AUROC | **0.915** (95% CI 0.89–0.93) | CREMA-D, 18 actors never trained on | [emote_report.md](eval/emote_report.md) (`air.emote.train`) |
+| Quiet distress (sad, low-intensity fear), AUROC | **0.935** (0.91–0.95) | same | same |
+| Cross-corpus distress AUROC | 0.724 (0.67–0.78) | RAVDESS, never trained on | same |
+| Real (non-acted) TV dialogue, distress AUROC | 0.631 | MELD | [emote_benchmark_clean.md](eval/emote_benchmark_clean.md) (`air.emote.benchmark --channel clean`) |
+| Phone channel (8 kHz, 300–3400 Hz, mu-law) | AUROC 0.931 → 0.881 | CREMA-D test; model before phone-band augmentation | [emote_benchmark_telephone.md](eval/emote_benchmark_telephone.md) (`air.emote.benchmark --channel telephone`) |
+| Calibration of distress probability, ECE | 0.032 | CREMA-D test | [emote_report.md](eval/emote_report.md) |
+| Agent kept pushing while caller was distressed | **0.0%** of distressed ticks | 40 stitched calls, CREMA-D test actors | [decision_report.md](eval/decision_report.md) (`air.evaluation.decisions`) |
+| Calls handed off before any distress | **0%** (was 60% before the 12 Dec fixes) | same | same |
+| Calm opening kept in normal mode | 33.2% (24.3–44.5%) of calm-opening ticks | same | same |
+| Neutral read speech: share of ticks in normal mode | 61.9%; 17% of calls handed off | LibriSpeech, held-out half of speakers | [calm_calls_report.md](eval/calm_calls_report.md) (`air.evaluation.calm_calls`) |
+| Forecaster changes a safety decision | 0 of 3,447 ticks (on, off, or crashing every tick) | 40 stitched calls | [forecast_report.md](eval/forecast_report.md) (`air.forecast.compare`) |
+| Forecast quality, AUROC at 15 s | 0.640 (persistence baseline 0.705) | same | same |
+
+Brackets are 95% intervals from resampling whole speakers. Detection, forecasting and decision quality are measured separately, and the decision report also replays each call with perfect ("oracle") perception, so the cost of imperfect perception is visible on its own.
+
+### Evaluation protocol
+
+- **Speaker-independent splits everywhere.** CREMA-D is split by actor (51 train, 14 calibration, 18 test); RAVDESS and MELD are never trained on. No clip-level leakage.
+- **A locked final-test set.** On 12 Dec, after the 18 CREMA-D test actors had been used to tune decisions, we reserved a fresh set in [`config/demo_holdout.yaml`](config/demo_holdout.yaml): 8 CREMA-D actors removed from training, RAVDESS actors 19–24, MELD dev, LibriSpeech test-clean, and 5 stitched demo calls built only from the locked actors. [`src/air/holdout.py`](src/air/holdout.py) drops these speakers from every fitting script and raises if one slips in; [`tests/test_holdout.py`](tests/test_holdout.py) checks it. The set is scored once, at code freeze; it has **not** been scored yet, so no number above comes from it.
+- **Training/serving match.** Training features come from running every clip through the same live `FrontEnd` the demo uses, so the heads see exactly what they see at serving time.
+
+More detail: [docs/evaluation.md](docs/evaluation.md).
+
+## Safety by construction
+
+- **Fail-safe.** No EMOTE update for 2.5 s, an exception anywhere upstream, a NaN or out-of-range output, a call-id mismatch, or 10 s of unusable audio all mean *human handoff*. The controller itself never raises; an internal error is a handoff too.
+- **The mask is enforced, not suggested.** HAMILTON ranks only inside the controller's mask, and `enforce()` replaces anything outside it (or `None`, or garbage) with the strictest allowed action. A Hypothesis property test checks this over random event streams.
+- **The LLM proposes, deterministic code disposes.** Qwen3 runs locally in background threads and is never awaited on the tick. A proposal from the HAMILTON agent is used only if `validate_proposal()` accepts it on that tick (same safety mode, not stale, inside the mask, never less careful than the ranker except swapping "slow down" for a policy-checked restructuring offer, confident EMOTE reading) and `enforce()` lets it through. A timeout, a dead server or malformed output leaves the ranker and the templates in charge. `air.safety` imports nothing from `air.hamilton` or any LLM client, and a test enforces the import allowlist. Details: [docs/agents.md](docs/agents.md).
+- **No words, ever.** No ASR, no transcripts, no text features; [`tests/test_no_transcripts.py`](tests/test_no_transcripts.py) fails the build if any appear. No raw audio is written to disk by the pipeline; logs hold features and decisions only.
+- **Tested failure modes.** [`tests/test_safety_faults.py`](tests/test_safety_faults.py) kills the EMOTE thread, feeds stale, NaN and wrongly typed states, and checks the watchdog still hands off within 3 s; [`tests/test_failsafe_pipeline.py`](tests/test_failsafe_pipeline.py) breaks the front end, EMOTE, the ranker, the LLM and the forecaster in turn inside the full pipeline.
+
+Why it is built this way: [docs/design.md](docs/design.md).
+
+## Repository layout
 
 ```
-audio (file or mic, 16 kHz mono)
-  -> air.audio     VAD, eGeMAPS over a 5 s window every 1 s, speech rate, quality flags, personal baseline
-  -> Observation
-  -> air.emote     arousal / valence, 4 states, calibrated distress probability, confidence
-  -> air.forecast  fallback particle filter -> P(distress) at 5/15/30 s (advisory; never changes detection or the mode)
-  -> EmoteState
-  -> air.safety    deterministic state machine -> mode + allowed-action mask (never waits on the LLM)
-  -> air.hamilton  deterministic ranker inside the mask; Qwen3 writes explanations asynchronously
-  -> enforce()     executed action = HAMILTON's choice if allowed, else the strictest allowed action
-```
-
-All cross-module data uses the pydantic models in [`src/air/contracts.py`](src/air/contracts.py). Build against `air.fakes` until the real upstream module exists.
-
-## Layout
-
-```
-src/air/contracts.py   shared data contract (Observation, EmoteState, Forecast, Action, Mode, ActionMask, SafetyDecision)
-src/air/fakes.py       fake streams for parallel development
-src/air/audio/         audio front end
-src/air/emote/         EMOTE models
-src/air/forecast/      particle filter and baselines
-src/air/safety/        safety controller
-src/air/hamilton/      ranker and explanation client
-src/air/pipeline/      end-to-end runner (file, folder, mic) -> per-tick JSONL / Parquet
-src/air/dashboard/     Streamlit app (reads worker output only)
-config/                thresholds and weights (YAML)
-eval/                  one script per reported number
+src/air/contracts.py   shared data contract and enforce()
+src/air/audio/         audio front end: VAD, eGeMAPS window, speech rate, quality, adaptive baseline
+src/air/emote/         EMOTE: wav2vec2 encoder, LightGBM heads, training, benchmarks
+src/air/forecast/      particle filter, baselines, isolation guard, fitting
+src/air/safety/        deterministic safety controller and watchdog loop
+src/air/hamilton/      ranker, Qwen3 agents (agentic.py), tools + MOCK account (tools.py), LLM client
+src/air/pipeline/      end-to-end runner: file, folder, live mic -> JSONL / Parquet per tick
+src/air/dashboard/     Streamlit live screen and full call view
+src/air/evaluation/    decision-quality, false-alarm and demo-call scripts
+src/air/holdout.py     locked final-test set guard
+config/                every threshold and weight (YAML), none in code
+eval/                  generated reports (Markdown + JSON)
+docs/                  design, evaluation, component reference, live demo guide
 tests/                 pytest + Hypothesis
 ```
 
-## Setup
+Component reference (front end, EMOTE, forecaster, HAMILTON, runner, dashboard): [docs/components.md](docs/components.md).
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"            # core + tests
-pip install -e ".[dev,audio]"      # add the audio front end, etc.
-pytest
-```
+## Limitations
 
-## Audio front end (`air.audio`)
+We would rather you read these here than find them yourself.
 
-```bash
-pip install -e ".[dev,audio]"
-python -m air.audio call.wav --realtime        # replay a recording at real time
-python -m air.audio --mic                      # live microphone
-python -m air.audio call.wav --jsonl obs.jsonl # dump every Observation
-```
+- **No real collection calls.** Every result is on acted speech (CREMA-D, RAVDESS), read speech (LibriSpeech), TV dialogue (MELD) or stitched calls made from acted clips. Accuracy on real borrowers over real phone lines is unmeasured. The drop from 0.915 on CREMA-D to 0.724 on RAVDESS and 0.631 on MELD shows the domain gap is real.
+- **"Distress" is a proxy.** The label is acted anger, fear and sadness. Real financial distress may sound different, and anger is not the same as distress; the internal five-way estimate keeps them apart, but the safety rule does not yet.
+- **Calm openings still trigger de-escalation.** Only about a third of calm-opening ticks stay in normal mode on the stitched calls, and 17% of neutral LibriSpeech calls were handed off. The error is in the safe direction (slowing down, not pushing), but it costs collection effectiveness.
+- **Baseline contamination.** 48% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
+- **The forecaster is weaker than a persistence baseline** (AUROC 0.64 vs 0.71 at 15 s). That is why it is advisory: it is shown and logged, and no safety rule reads it. Its transition rates are a stated prior, because no dataset records how a borrower's state changes second by second.
+- **Stitched calls are not ground truth for dynamics.** We chose the block order, so they test the loop, not how real callers move between states.
+- **The LLM agents are slow on a laptop CPU and their decisions are not evaluated.** A Qwen3 agent decision takes tens of seconds on a laptop CPU (qwen3:1.7b: ~15 s on 4 idle cloud cores, about twice that on the i5 laptop); the deterministic layer acts meanwhile. The decision-quality report scores the deterministic layer only. The borrower account and restructuring policy the agent reasons over are mock data.
+- **Licences.** openSMILE and the audEERING wav2vec2 model are research / non-commercial only. Fine for a hackathon; replace before any production use.
 
-- File and mic both write 16 kHz mono into one ring buffer; the front end reads one 1 s hop at a time.
-- Silero VAD on 32 ms chunks with hysteresis, 100 ms minimum speech and 300 ms hangover. Gives `is_speech`, `silence_run_s` and, after `FrontEnd.mark_agent_turn_end()`, `response_latency_s`.
-- openSMILE eGeMAPSv02 LLDs run incrementally per hop (0.5 s left context); mean/std/p20/p50/p80 over the 5 s window, speech frames only (voiced frames for F0, jitter, shimmer, HNR, formants).
-- Speech rate: syllable nuclei (de Jong & Wempe 2009) per second of speech, no transcript.
-- Quality: SNR, clipping, noise floor, F0 confidence, digital-silence dropout -> `audio_reliability` (a pause is not bad audio; a dead stream is 0).
-- Baseline: rolling median/MAD of accepted ticks. Frozen during silence, bad audio, atypical speech (2+ gauges beyond 2.5 SD) and while `FrontEnd.set_distress_feedback(p)` is at or above 0.5. `baseline_ready` after 10 s of committed speech. Every window feature also gets a `__bz` baseline z-score.
-- Contamination guards: an accepted tick waits 3 ticks before it joins the baseline and is dropped if distress feedback or atypical speech shows up meanwhile (the first seconds of an episode used to slip in, because windows overlap and EMOTE's feedback is one tick late). The baseline stays frozen 3 ticks after distress feedback drops, and the 20-tick "new normal" re-anchor only happens if EMOTE's distress stayed below 0.3 for the whole shift.
-- All thresholds in `config/audio.yaml`. Per-tick timing in `FrontEnd.last_stage_ms` / `latency_summary()`.
+## Next steps
 
-## EMOTE (`air.emote`)
+1. Record and label team role-play calls on the demo set-up, recalibrate on them, and score the locked test set once.
+2. Pilot on consented, real collection calls (with the lender's compliance team) to measure the domain gap directly.
+3. Retrain with telephone-band augmentation and real phone-line noise; separate anger from distress in the safety rule.
+4. Fix baseline contamination by freezing earlier, and learn transition rates for the forecaster from real calls.
 
-```bash
-pip install -e ".[dev,audio,emote]"
-python -m air.emote.fetch model crema ravdess                  # ~1.4 GB, nothing committed
-python -m air.emote.extract --crema data/raw/crema-d --ravdess data/raw/ravdess   # ~1 h on 4 cores
-python -m air.emote.train                                      # ~1 min -> models/emote/*.joblib, eval/emote_report.json
-python -m air.emote.eval_stream --calls 20                     # stitched calls through the live path + latency
-python -m air.emote.report                                     # eval/emote_report.md
-python -m air.emote.worker call.wav                            # one EmoteState line per second
-```
+## Team
 
-In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_audio())` every tick, and `frontend.set_distress_feedback(tracker.baseline_feedback(state))`. `air.emote.worker.emote_stream` does exactly that.
-
-- **Primary backend.** audEERING `wav2vec2-large-robust-12-ft-emotion-msp-dim` (official ONNX export, run with onnxruntime) on the trailing 3 s of audio gives arousal, dominance, valence and a 1024-d embedding. LightGBM heads take [wav2vec2 A/D/V + 64 PCA components of the embedding + the same two minus the caller's own running median + 127 eGeMAPS window statistics + their baseline z-scores].
-- **Fallback.** The same heads on eGeMAPS + baseline z only. Picked at start-up if the model file or onnxruntime is missing, and per tick if no audio is passed.
-- **Outputs.** arousal / valence are the pretrained model's own values rescaled to −1..1. Three trained states (calm, agitated, subdued_distress), temperature-calibrated; `uncertain` is the abstention when confidence < 0.4. Distress probability is a separate binary head, isotonic-calibrated on held-out speakers. Confidence = isotonic P(state correct | top probability) × speech amount × audio reliability × (0.85 until the baseline is ready). During silence the last estimate is held and confidence decays 3 % per second. `evidence` is the three largest gauge z-scores.
-- **Labels** (CREMA-D, `air/emote/labels.py`): anger and high-intensity fear/disgust → agitated; sadness and low-intensity fear → subdued_distress; neutral and happy → calm; low-intensity disgust left out. Distress = agitated or subdued_distress. Clips are weighted by voice-only rater agreement. Everything is split by actor; RAVDESS is test-only.
-- **Training/serving match.** Training features come from running each clip through the real `FrontEnd`. Offline, baseline z-scores use the actor's other neutral clips in place of a call's first calm seconds, with the live formula; 15 % of training rows have them blanked so the heads also work before `baseline_ready`.
-- **Results** are in [`eval/emote_report.md`](eval/emote_report.md).
-- **Thresholds** are in `TrackerConfig` (`air/emote/model.py`).
-
-## HAMILTON
-
-`air.hamilton.Hamilton.step(decision, emote_state, script_step)` scores only the actions in the controller's mask with a linear model over current distress, forecast rise (P(distress in 15 s) minus current distress), recency of the last de-escalation, the script step, and (since 0.2) temporal context and confidence: the distress trend (slope over the last 10 s), the share of those 10 s spent at distress ≥ 0.5, and an uncertainty term for confidence or audio reliability below 0.6. Uncertainty pushes away from both "continue" and "offer restructuring" (no financial offer on a guess). Weights are in `config/hamilton.yaml`; ties go to the stricter action; the executed action always comes from `enforce()`. On a mode change it returns a template explanation at once and asks the local Qwen3 (Ollama or llama.cpp, `/no_think`, JSON schema, 3 s timeout) for a two-sentence explanation and an empathetic line in the background. The LLM only describes the action and never chooses it. Check the local model with `python -m air.hamilton` (`pip install -e ".[hamilton]"`, then `ollama pull qwen3:4b`).
-
-## End-to-end runner (`air.pipeline`)
-
-```bash
-python -m air.pipeline call.wav                     # one call, as fast as the CPU allows -> runs/call.jsonl + runs/call.parquet
-python -m air.pipeline recordings/ --out runs       # every recording in a folder -> per-call files, all_ticks.parquet, summary.csv
-python -m air.pipeline call.wav --speed 1           # paced at real time through the mic's ring buffer (demo path)
-python -m air.pipeline --mic --control-port 7788    # live microphone; the assistant sends UDP "start"/"end" around TTS
-python -m air.evaluation.decisions --ticks runs/all_ticks.parquet   # decision quality on labelled recordings
-```
-
-Each 1 s hop goes: half-duplex gate -> `FrontEnd.process_hop` -> `EmoteTracker.update(obs, window_audio)` ->
-`FrontEnd.set_distress_feedback(baseline_feedback(state))` -> `GuardedForecaster.attach` (advisory) ->
-`SafetyController.observe` + `tick` -> `Hamilton.step` -> `enforce`. A front-end or EMOTE exception is
-reported to the controller as a fault (fail-safe handoff), never raised.
-
-- **Clock.** Fast replay runs the controller on call time, so a 5-minute call scores in seconds with the
-  decisions a real-time run would make if EMOTE kept up. `--speed` and `--mic` use the wall clock, and
-  live mode also runs the `SafetyLoop` watchdog on its own thread, so a stalled pipeline still hands off.
-- **Half-duplex.** While the assistant speaks, and for 300 ms after (`--holdoff`), mic samples are replaced
-  with -80 dBFS comfort noise: the VAD hears a pause, the baseline stays frozen and EMOTE holds its last
-  estimate. Zeros would trip the dropout check and skipping hops would trip the staleness rule, both
-  fail-safe handoffs. When a turn ends, `FrontEnd.mark_agent_turn_end` is called, so `response_latency_s`
-  works (it can't be shorter than the hold-off). In code: `LiveCall.agent_start()` / `agent_end()`; for
-  files, a `<name>.turns.csv` (`start,end` seconds) next to the recording. A borrower who talks over the
-  assistant isn't heard until the hold-off ends.
-- **Labels.** A `<name>.labels.csv` (`start,end,state`, state = calm | agitated | subdued_distress) adds
-  `state_now` to every tick, and the summary reports continue-while-distressed and handoff-while-calm.
-- **Records.** One flat row per tick: audio quality, the six indicators and their z, EMOTE state, probabilities,
-  distress, confidence and detail, forecast, mode, rule, reason, allowed actions, HAMILTON's proposed and
-  executed action with scores and explanation, per-stage latency, and the full `EmoteState` JSON. Column
-  names match `air.forecast.collect`, so the decision-quality harness reads runner output as is. The
-  JSONL is flushed every line, so the dashboard can tail it during a live call. See `air/pipeline/records.py`.
-- In code: `run_file(...)`, `run_batch([...])`, `with LiveCall(on_record=...) as live: ...`; the speaking
-  assistant acts on `live.latest["executed"]`.
-
-## Ground rules
-
-- No transcripts, ASR or words anywhere. `tests/test_no_transcripts.py` enforces it.
-- `air.safety` imports nothing from `air.hamilton` or any LLM client.
-- Thresholds live in `config/`, not in code.
-- No raw audio is written to disk; logs hold features and decisions only.
-
-## Emotion states
-
-Public (what the safety controller reads): calm, agitated, subdued_distress, uncertain.
-
-Internal (`EmoteState.detail`, display and audit only): a five-way estimate over calm, stressed, angry, distressed and resigned, nested in the public states (stressed/angry → agitated, distressed/resigned → subdued_distress), plus wav2vec2 dominance and separate agitated / subdued scores. Evasive and cooperative depend on what is said, so acoustic features cannot support them; they are listed as `unsupported`, never estimated.
-
-`EmoteState.indicators` carries all six acoustic indicators (F0 in Hz, loudness, speech rate, jitter, shimmer, HNR), each with its value and its z-score against the caller's baseline, plus the silence run and response latency.
-
-## Evaluation and data provenance
-
-- **Acted and synthetic data** (CREMA-D, RAVDESS, the synthetic Monte Carlo set) are test evidence only. No result in `eval/` is real-world validation; every report says so at the top.
-- **Stitched recordings** (acted clips joined into calls) are stress tests of the live loop. We chose the block order, so they are not ground truth for how real callers move between states and are never used to fit transition dynamics.
-- Detection (`eval/emote_report.md`), forecasting (`eval/forecast_report.md`) and decision quality (`eval/decision_report.md`) are measured separately. The decision report replays each call with oracle perception (policy alone) and with EMOTE's real output (policy plus perception), with HAMILTON's new inputs on and off.
-
-```bash
-python -m air.forecast.collect --split test --out data/interim/forecast/test.parquet   # add --legacy for the old baseline
-python -m air.evaluation.decisions --ticks data/interim/forecast/test.parquet          # -> eval/decision_report.md
-```
-
-## Licences of components
-
-opensmile and the audEERING wav2vec2 MSP-dim model are research/non-commercial only. Fine for the hackathon; replace before any production use.
-
-## Forecaster (`air.forecast`), a fallback
-
-The Monte Carlo forecast is advisory. EMOTE's detection and the safety controller are the protection;
-the forecast is shown and logged but, under the default `forecast_policy: advisory` in
-`config/safety.yaml`, no controller rule reads it. `GuardedForecaster` only ever sets
-`EmoteState.forecast`, never raises, and switches itself off for the call after 3 failures or slow
-steps. A malformed forecast is ignored rather than treated as a fault.
-
-```bash
-python -m air.forecast.collect --split calib --out data/interim/forecast/calib.parquet  # real EMOTE ticks
-python -m air.forecast.collect --split test  --out data/interim/forecast/test.parquet
-python -m air.forecast.fit data/interim/forecast/calib.parquet                          # -> config/forecast.yaml
-python -m air.forecast.compare                                                          # -> eval/forecast_report.md
-```
-
-In code: `g = GuardedForecaster(ParticleForecaster(load_params()))`, `g.reset()` per call, then
-`state = g.attach(state)` after EMOTE each tick.
-
-What is real and what is assumed: the observation model (how EMOTE's output looks in each state, the
-per-caller offset, tick-to-tick autocorrelation) is fitted on real EMOTE output from CREMA-D
-calibration actors. The transition rates between states are a stated prior: no reachable dataset
-records how a borrower's state changes second by second in a call. `config/forecast.yaml` records
-the source of each.
-
-## Live EMOTE screen (`air.dashboard`)
-
-```bash
-pip install -e ".[audio,emote,dashboard]"
-python -m air.dashboard                 # http://localhost:8501: mic or real-time replay, EMOTE-only view
-python -m air.dashboard.miccheck        # 5 s mic level / noise / speech check (--list, --record 60 x.wav)
-python -m air.dashboard.selftest        # loads everything, times wav2vec2, runs 12 s through the pipeline
-```
-
-The screen starts `python -m air.pipeline --mic` (or `<wav> --speed 1`) as a child process and tails its JSONL.
-Windows laptop: double-click `setup_windows.bat`, then `run_demo.bat`. Steps, demo script and troubleshooting:
-[`docs/live_demo.md`](docs/live_demo.md).
+Team ThatGPT. Built for the Perfios x Techfest IIT Bombay hackathon, 2026. Third-party model and corpus licences are listed in [docs/design.md](docs/design.md#privacy-and-licences).

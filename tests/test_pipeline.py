@@ -109,8 +109,8 @@ def test_one_record_per_hop_and_wiring():
     ready = [r["baseline_ready"] for r in recs]
     assert any(ready)
     # feedback only once the baseline is ready (EmoteTracker.baseline_feedback's rule)
-    assert all(v is None for v, rd in zip(fed, ready) if not rd)
-    assert all(v is not None for v, rd in zip(fed, ready) if rd)
+    assert all(v is None for v, rd in zip(fed, ready, strict=True) if not rd)
+    assert all(v is not None for v, rd in zip(fed, ready, strict=True) if rd)
     for r in recs:
         assert r["executed"] in r["allowed"].split(",")
         assert {"f0", "f0__z", "mode", "rule", "pred", "distress_prob", "emote_state", "total_ms"} <= r.keys()

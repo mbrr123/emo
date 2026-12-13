@@ -32,9 +32,9 @@ import numpy as np
 import pandas as pd
 
 from air.contracts import Action, EmoteState, EmotionState
-from air.hamilton import Hamilton
+from air.hamilton import Hamilton, HamiltonConfig
 from air.hamilton import load_config as load_hamilton
-from air.safety import SafetyController
+from air.safety import SafetyConfig, SafetyController
 from air.safety import load_config as load_safety
 
 PROVENANCE = ("Stitched acted clips (CREMA-D test actors). Stress test of the decision loop only: "
@@ -46,6 +46,7 @@ SCRIPT = ((10.0, "greeting"), (20.0, "identity_check"), (35.0, "reminder"),
 
 
 def script_step(t: float) -> str:
+    """Collection script step at call time ``t``."""
     return next(s for end, s in SCRIPT if t < end)
 
 
@@ -66,20 +67,22 @@ def oracle_distress(t: np.ndarray, true: list) -> np.ndarray:
 
 
 def oracle_state(call: str, seq: int, t: float, true_state: str | None, d: float) -> EmoteState:
+    """An EmoteState carrying the true state, for scoring the policy alone."""
     st = {"agitated": EmotionState.AGITATED, "subdued_distress": EmotionState.SUBDUED_DISTRESS}.get(
         true_state or "", EmotionState.CALM)
     return EmoteState(call_id=call, seq=seq, t=t, arousal=0.0, valence=0.0, state=st, distress_prob=d,
                       confidence=0.9, audio_reliability=0.9, baseline_ready=t >= 12.0)
 
 
-def ranker_v1(cfg):
+def ranker_v1(cfg: HamiltonConfig) -> HamiltonConfig:
     """The ranker with the temporal-context and confidence inputs switched off."""
     w = {a: cfg.weights[a].model_copy(update={"uncertainty": 0.0, "trend": 0.0, "sustained": 0.0})
          for a in Action}
     return cfg.model_copy(update={"weights": w})
 
 
-def replay(ticks: pd.DataFrame, condition: str, hcfg, scfg) -> pd.DataFrame:
+def replay(ticks: pd.DataFrame, condition: str, hcfg: HamiltonConfig, scfg: SafetyConfig) -> pd.DataFrame:
+    """Replay recorded ticks through the controller and HAMILTON under one condition."""
     rows = []
     for call, g in ticks.groupby("call", sort=False):
         g = g.sort_values("t")
@@ -102,8 +105,8 @@ def replay(ticks: pd.DataFrame, condition: str, hcfg, scfg) -> pd.DataFrame:
 
 
 def metrics(r: pd.DataFrame) -> dict:
+    """Decision-quality metrics for one condition."""
     distress = r.true.isin(DISTRESS)
-    calm = r.true == "calm"
     cont = r.executed == Action.CONTINUE.value
     out = {
         "ticks": len(r), "calls": int(r.call.nunique()),
@@ -169,6 +172,7 @@ def speaker_ci(r: pd.DataFrame, n: int = 200, seed: int = 0) -> dict[str, tuple[
 
 
 def run(ticks: pd.DataFrame, ci: bool = True) -> dict:
+    """All conditions with speaker-bootstrap intervals."""
     hcfg, scfg = load_hamilton(), load_safety()
     rep: dict = {"provenance": PROVENANCE, "results": {}, "ci95": {}}
     for cond in ("oracle", "emote"):
@@ -191,6 +195,7 @@ COLS = [("pressure_on_distress", "Continue while distressed", "{:.1%}"),
 
 
 def render(rep: dict) -> str:
+    """Markdown for ``eval/decision_report.md``."""
     lines = ["# Decision quality (separate from detection and forecasting)", "",
              f"**Data provenance.** {rep['provenance']}", "",
              "`oracle` feeds the controller and HAMILTON the true state (distress ramping between 0.10 and 0.85 "
@@ -205,7 +210,7 @@ def render(rep: dict) -> str:
     fmt = lambda v, f: "n/a" if v is None else f.format(v)
     for k, m in rep["results"].items():
         ci = rep.get("ci95", {}).get(k, {})
-        cell = lambda c, f: fmt(m.get(c), f) + (f" ({fmt(ci[c][0], f)}–{fmt(ci[c][1], f)})" if c in ci else "")
+        cell = lambda c, f, m=m, ci=ci: fmt(m.get(c), f) + (f" ({fmt(ci[c][0], f)}–{fmt(ci[c][1], f)})" if c in ci else "")
         lines.append(f"| {k} | " + " | ".join(cell(c, f) for c, _, f in COLS) + " |")
     lines += ["", "Brackets: 95% interval from resampling whole speakers (200 draws)."]
     bc = rep.get("baseline_contamination")
@@ -225,6 +230,7 @@ def render(rep: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: decision-quality report from recorded ticks."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--ticks", type=Path, default=Path("data/interim/forecast/test.parquet"))
     ap.add_argument("--out", type=Path, default=Path("eval"))
