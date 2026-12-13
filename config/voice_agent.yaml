@@ -27,7 +27,8 @@ tts:
 turns:
   end_silence_s: 1.0             # borrower pause that ends their turn (VAD silence run). Shorter cuts people
                                  # off between sentences (the mic is muted while the agent talks)
-  end_silence_deescalate_s: 1.6  # in De-escalate / Handoff wait longer: let an upset borrower finish
+  end_silence_deescalate_s: 1.6  # in De-escalate / Handoff wait longer: let an upset borrower finish. Also used
+                                 # until the caller's baseline is ready, so early multi-sentence answers aren't cut
   min_speech_ticks: 1            # 1 s ticks with speech needed before a pause counts as a turn
   min_turn_speech_s: 0.6         # shorter bursts (cough, click, room noise) do not count as an answer
   holdoff_s: 0.5                 # mic stays muted this long after the agent stops (speaker echo tail)
@@ -47,14 +48,18 @@ max_offers: 2
 # advances when its lines run out. {name} {lender} {arrears} {emi} {dpd} {missed} {fees} come from the
 # mock account. "gentle" lines replace the normal ones when HAMILTON says slow down & empathise.
 script:
+  # The first two steps ask open questions on purpose: EMOTE needs about 10 s of the caller's calm
+  # voice to learn their baseline, and short "yes" answers leave it guessing for most of the call.
   greeting:
     normal:
       - "Hello, this is {name} calling from {lender}, about your personal loan account. Is this a good time to talk for a couple of minutes?"
+      - "Thank you. Before we get into it, how have things been going for you lately?"
     gentle:
       - "Hello, this is {name} from {lender}. I'm sorry if this is a difficult time. We can go slowly, there's no rush."
+      - "Thank you for taking the call. How have things been for you recently?"
   identity_check:
     normal:
-      - "Thank you. Before we go on, could you please confirm your full name and your date of birth, for security?"
+      - "Thanks for sharing that. For security, could you please confirm your full name, your date of birth, and the city you live in?"
     gentle:
       - "Take your time. When you're ready, could you just confirm your name and date of birth for me?"
   reminder:

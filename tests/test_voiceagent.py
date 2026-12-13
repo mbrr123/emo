@@ -125,7 +125,7 @@ def test_turn_taking_on_voice_activity(cfg):
     assert a.turn == 2 and a.state == "speaking"
     kinds = [r["kind"] for r in h.rows]
     assert kinds.count("agent_say") == 2 and "agent_turn" in kinds
-    assert a.script_step() == "identity_check"
+    assert a.script_step() == "greeting"  # second greeting line (open question)
 
 
 def test_reprompt_when_borrower_silent(cfg):

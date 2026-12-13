@@ -94,6 +94,7 @@ agent:
   proposal_ttl_s: 90.0         # call seconds a proposal stays usable after it was requested (mode, mask,
                                # ranker strictness and confidence are re-checked on every tick regardless)
   min_interval_s: 10.0         # between runs triggered by a state or script-step change
+  min_restart_s: 20.0          # a mode change cancels a running agent only if it has run this long (else queued)
   state_stable_updates: 3
   offer_min_confidence: 0.5
   trigger_steps: [payment_discussion, negotiation]
