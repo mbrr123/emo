@@ -73,7 +73,11 @@ class AdaptiveBaseline:
         """New call: forget everything."""
         self._gauges: deque[dict[str, float | None]] = deque(maxlen=self.cfg.max_ticks)
         self._features: deque[dict[str, float]] = deque(maxlen=self.cfg.max_ticks)
+        # (call time, speech seconds) of each committed tick, parallel to _gauges / _features; lets a
+        # supervisor remove a contaminated stretch after the fact (``purge``)
+        self._meta: deque[tuple[float | None, float]] = deque(maxlen=self.cfg.max_ticks)
         self.voiced_s = 0.0
+        self.n_purged = 0
         self.distress_prob: float | None = None
         self._atypical_run = 0
         self._atypical_max_distress = 0.0
@@ -88,6 +92,34 @@ class AdaptiveBaseline:
     @property
     def n_ticks(self) -> int:
         return len(self._gauges)
+
+    def committed_times(self) -> list[float | None]:
+        """Call times of the ticks currently in the baseline memory, oldest first."""
+        return [t for t, _ in self._meta]
+
+    def count_between(self, t0: float, t1: float) -> int:
+        """How many ticks in the baseline memory were committed from windows ending in [t0, t1]."""
+        return sum(1 for t, _ in self._meta if t is not None and t0 <= t <= t1)
+
+    def purge(self, t0: float, t1: float) -> int:
+        """Re-anchor: remove committed ticks whose window ended in [t0, t1] (and drop anything pending).
+
+        For a stretch that was learned as "normal" but in hindsight looked like distress. Readiness is
+        recomputed from the speech that remains. Returns how many committed ticks were removed. The
+        caller (the EMOTE supervisor's validator) decides whether a purge is allowed.
+        """
+        keep = [i for i, (t, _) in enumerate(self._meta) if t is None or not t0 <= t <= t1]
+        removed = len(self._meta) - len(keep)
+        if removed:
+            kept = set(keep)
+            gone_s = sum(s for i, (_, s) in enumerate(self._meta) if i not in kept)
+            self._gauges = deque((self._gauges[i] for i in keep), maxlen=self.cfg.max_ticks)
+            self._features = deque((self._features[i] for i in keep), maxlen=self.cfg.max_ticks)
+            self._meta = deque((self._meta[i] for i in keep), maxlen=self.cfg.max_ticks)
+            self.voiced_s = max(0.0, self.voiced_s - gone_s)
+            self.n_purged += removed
+        self._pending.clear()
+        return removed
 
     def set_distress_prob(self, p: float | None) -> None:
         """Feedback from EMOTE: freezes the baseline while distress is suspected."""
@@ -186,6 +218,7 @@ class AdaptiveBaseline:
             p = self._pending.popleft()
             self._gauges.append(p.gauges)
             self._features.append(p.features)
+            self._meta.append((p.t, p.speech_s))
             self.voiced_s += p.speech_s
             committed.append(p.t)
         return BaselineUpdate(gauge_z, feature_z, self.ready, frozen, reasons, committed, rolled)

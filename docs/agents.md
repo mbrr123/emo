@@ -176,3 +176,82 @@ with the lender's systems; nothing else changes.
 - Qwen3-4B sometimes produces a script line that is generic, or a brief that misquotes a number from
   the facts. The checks catch format and tone problems, not factual slips; the dashboard labels whether
   the brief on screen came from Qwen3 or from the deterministic template.
+
+## The EMOTE supervisor (`air.emote.supervisor`)
+
+A third agent watches EMOTE itself. EMOTE's 1 s scoring is unchanged; the supervisor only judges
+whether the current reading is trustworthy and can take one of three bounded actions on EMOTE.
+
+```mermaid
+flowchart LR
+    F["FrontEnd"] --> E["EMOTE tracker<br/>(1 s ticks, unchanged)"]
+    E --> S["Safety controller"]
+    E -. "per-tick history" .-> C{"deterministic checks<br/>every 5 s"}
+    C -. "only if a check fires" .-> Q["EMOTE supervisor<br/>Qwen3, background thread"]
+    Q <-. "tool calls" .-> T["Tools: confidence, audio quality,<br/>baseline status, w2v2-vs-heads disagreement"]
+    Q -. "one candidate action or none<br/>+ one-line why" .-> V{"validate()<br/>(deterministic, on the tick)"}
+    V -. "bounded action" .-> E
+```
+
+**When it runs.** Every `interval_s` (5 s) of call time the tick thread runs three cheap checks. Only
+if one fires does Qwen3 get a run, and at most one run is in flight. A run is also skipped while
+EMOTE's median tick is slower than `max_emote_ms` (700 ms), so the supervisor never adds LLM load
+when EMOTE is already struggling.
+
+**Tools.** `get_confidence(seconds)`, `get_audio_quality(seconds)` (reliability, SNR, whether
+`use_fallback` is allowed), `get_baseline_status()` (ready, size, frozen and why, whether
+`reanchor_baseline` is allowed), `get_model_disagreement(seconds)` (wav2vec2's own distress / arousal
+/ valence vs the LightGBM heads, whether `mark_low_confidence` is allowed). Numbers and labels only.
+
+**Actions.** The model must pick one of the candidates the checks produced, or `none`, and give one
+sentence. The proposal is validated again in code on the tick where it would apply (enabled in
+config, not stale, not already in force, precondition still true). Then:
+
+| Action | What it does | Bound | Shipped |
+|---|---|---|---|
+| `use_fallback` | EMOTE skips the wav2vec2 encoder and uses its eGeMAPS bundle | 15 s, only while most recent speech ticks have bad audio | **off** |
+| `reanchor_baseline` | removes from the caller's baseline (and EMOTE's wav2vec2 reference) the ticks learned during a recent stretch that, in hindsight, looked like distress | must keep the baseline ready, at least 8 ticks, at most half removed | **off** |
+| `mark_low_confidence` | caps EMOTE's reported confidence at 0.45 | 10 s, only while wav2vec2 and the heads disagree by > 0.35 | on |
+
+The low-confidence cap sits above the controller's low-confidence handoff line (0.4), so the mark can
+make HAMILTON more careful but cannot by itself hand a call off. No action changes a distress
+probability or a threshold, and `air.emote.supervisor` does not import the safety controller
+(`tests/test_emote_supervisor.py` checks this).
+
+**Explaining.** Each applied action writes one line to the agent trace, for example "EMOTE supervisor
+→ EMOTE: marked readings low-confidence (cap 0.45) for 10 s. Why: wav2vec2 alone says distress 0.71,
+the heads say 0.22". Rejections and skips are one line too. The EMOTE card shows when a mark or the
+fallback is in force; tick records carry `sup_status`, `sup_fallback`, `sup_low_conf`, `sup_purged`,
+`sup_line`.
+
+**Effect on accuracy** (`eval/supervisor_report.md`, `python -m air.evaluation.supervisor_eval`):
+measured with every action forced on whenever its check fires (the most the LLM could do), on the 40
+stitched calls, the same calls with noise, and 24 LibriSpeech neutral calls; never the locked holdout.
+The eGeMAPS fallback cut distress AUROC on clean calls (0.896 to 0.882) and the re-anchor raised false
+alarms on neutral speech (de-escalate 36.9% to 38.5%), so both ship off. The low-confidence mark moved
+nothing. With the shipped defaults the supervisor does not change EMOTE's accuracy or any call decision.
+
+**Sharing the model with HAMILTON.** Both agents use the same Ollama, and on a laptop CPU two
+requests at once take CPU from EMOTE and slow each other down. Every request goes through one
+`LLMGate` per model server (`air.hamilton.llm`): HAMILTON's agent and briefer have priority and wait;
+the supervisor never waits (skipped if the model is busy), and a HAMILTON request cancels a supervisor
+request in flight (the stream is closed at the next token, which stops Ollama). So at most one LLM
+request competes with EMOTE at any time, and HAMILTON never queues behind the supervisor.
+
+Measured in the cloud container (4 vCPU, qwen3:1.7b Q8_0, real-time replay of two noisy stitched
+calls with every supervisor action switched on, the worst case): EMOTE's tick p50 was 180 ms with no
+LLM, 185 ms with HAMILTON's agents only (they were idle after the early handoff), and 510-525 ms with
+both agents; p95 was 650-760 ms in both LLM runs, because the gate never lets the two run at once.
+HAMILTON pre-empted the supervisor 2 times and the supervisor was turned away 4 times; one supervisor
+run (about 15 s) proposed a re-anchor that the validator then rejected because the stretch had already
+left the baseline. Safety modes were the same with and without the supervisor. On the i5 laptop,
+where EMOTE's tick is about 575 ms without the LLM, expect the 700 ms `max_emote_ms` guard to hold the
+supervisor back whenever HAMILTON's agent is running. With the shipped defaults only the
+low-confidence check is on, and it fired about once every four stitched calls, so the supervisor
+rarely uses the model at all.
+
+```bash
+python -m air.pipeline call.wav --speed 1 --llm                     # both agents (supervisor per config)
+python -m air.pipeline call.wav --speed 1 --llm --supervisor off    # HAMILTON's agents only
+python -m air.pipeline call.wav --supervisor rules                  # supervisor without the LLM (deterministic)
+```
