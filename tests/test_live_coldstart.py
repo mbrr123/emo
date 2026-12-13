@@ -6,8 +6,12 @@ import time
 
 import numpy as np
 import pytest
+from test_pipeline import StubTracker
 
+from air.audio import config as audio_config
 from air.pipeline.run import LiveCall
+
+KW = {"tracker": StubTracker(), "forecast": False, "audio_cfg": audio_config.load_config(vad={"backend": "energy"})}
 
 
 class _SlowSource:
@@ -37,7 +41,7 @@ class _SlowSource:
 
 
 def _run(delay_s, seconds, wall_s):
-    live = LiveCall("cold", out_dir=None, use_w2v2=False, forecast=False,
+    live = LiveCall("cold", out_dir=None, **KW,
                     source_factory=lambda ring: _SlowSource(ring, delay_s, seconds))
     with live:
         live._stop.wait(wall_s)
@@ -54,7 +58,7 @@ def test_slow_device_open_does_not_hand_off():
 
 @pytest.mark.slow
 def test_device_that_never_delivers_still_hands_off():
-    live = LiveCall("dead", out_dir=None, use_w2v2=False, forecast=False,
+    live = LiveCall("dead", out_dir=None, **KW,
                     source_factory=lambda ring: _SlowSource(ring, 999, 0))
     with live:
         time.sleep(LiveCall.WATCHDOG_ARM_AFTER_S + 1.0)
