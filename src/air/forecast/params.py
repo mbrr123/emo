@@ -59,6 +59,23 @@ class ForecastParams(BaseModel):
     ])
     # Gamma prior on how much one call's rates differ from the above (shape k: CV = 1/sqrt(k)).
     rate_gamma_shape: float = Field(2.0, gt=0)
+    # Adaptive filter: shape of the Gamma prior on EACH off-diagonal rate of one caller (mean = the rate
+    # above). 1.0 = exponential prior (CV 100 %), wide enough to cover callers 10x slower or faster.
+    rate_prior_shape: float = Field(1.0, gt=0)
+    # Adaptive filter and HMM: model the 5 s window overlap as an AR(1) residual (True) or treat ticks
+    # as independent given the state with the log-likelihood tempered by ``lik_temper`` (False). The
+    # AR(1) form lets a slow ramp in EMOTE's output be explained as residual drift, which makes the
+    # filter slow to switch state; tempering is the cheaper fix for over-counting overlapping windows.
+    adaptive_use_ar: bool = False  # unused by the Rao-Blackwellised filter (kept for the fixed-rate PF A/B)
+    # Adaptive filter: particles over this caller's (escalation, recovery) rate multipliers.
+    adaptive_particles: int = Field(200, ge=20)
+    adaptive_log_sd: float = Field(1.0, gt=0)  # prior sd of log multiplier: 1.0 -> 68 % within 0.37x-2.7x
+    adaptive_shrink: float = Field(0.98, gt=0, lt=1)  # Liu-West shrinkage (0.95-0.99 typical)
+    # Where the adaptive filter's forecast takes "distress now" from: "emote" = EMOTE's calibrated
+    # distress_prob this tick (the filter then contributes what it learned about how fast THIS caller
+    # escalates), or "filter" = the filter's own state posterior.
+    adaptive_anchor_now: str = Field("emote", pattern="^(emote|filter)$")
+    lik_temper: float = Field(1.0, gt=0, le=1)
     initial: list[float] = Field(default_factory=lambda: [0.8, 0.1, 0.1])
     source_rates: str = "prior (no real per-second call dynamics available)"
 

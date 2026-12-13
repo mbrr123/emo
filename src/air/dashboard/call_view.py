@@ -99,7 +99,10 @@ def forecast_bands(r: dict | None) -> dict:
     except (TypeError, ValueError):
         fc = {}
     return {"bands": {h: fc.get(f"band_{h}s") for h in (5, 15, 30)}, "regimes": fc.get("regime_probs") or {},
-            "method": fc.get("method")}
+            "method": fc.get("method"), "cross_check": fc.get("cross_check") or {},
+            "escalation_per_min": fc.get("escalation_per_min"), "escalation_band": fc.get("escalation_band_per_min"),
+            "prior_escalation_per_min": fc.get("prior_escalation_per_min"),
+            "recovery_per_min": fc.get("recovery_per_min"), "s_to_distress_median": fc.get("s_to_distress_median")}
 
 
 def forecast_fig(r: dict | None) -> go.Figure:
@@ -118,9 +121,19 @@ def forecast_fig(r: dict | None) -> go.Figure:
         fig.add_trace(go.Scatter(x=hs, y=ps, mode="lines+markers+text", line={"color": "#c92a2a", "width": 3},
                                  text=[f"{100 * p:.0f}%" for p in ps], textposition="top center",
                                  cliponaxis=False, hoverinfo="skip", showlegend=False))
+    cc = extra["cross_check"]
+    hmm = [cc.get("hmm_p_distress_now"), cc.get("hmm_p_distress_5s"), cc.get("hmm_p_distress_15s"),
+           cc.get("hmm_p_distress_30s")]
+    if all(v is not None for v in hmm):
+        fig.add_trace(go.Scatter(x=hs, y=hmm, mode="lines+markers", name="HMM cross-check",
+                                 line={"color": "#868e96", "width": 1.5, "dash": "dash"}, marker={"size": 5},
+                                 hovertemplate="HMM forward filter: %{y:.0%}<extra></extra>", showlegend=False))
     fig.add_hline(y=0.5, line={"color": "#fa5252", "width": 1, "dash": "dot"})
+    title = "Distress forecast (advisory)"
+    if extra["method"] == "adaptive_pf":
+        title = "Distress forecast · adaptive Monte Carlo"
     fig.update_layout(height=200, margin={"l": 35, "r": 15, "t": 30, "b": 25},
-                      title={"text": "Distress forecast (advisory)", "font": {"size": 14}},
+                      title={"text": title, "font": {"size": 14}},
                       xaxis={"tickvals": hs, "ticktext": ["now", "+5 s", "+15 s", "+30 s"], "range": [-2, 32]},
                       yaxis={"range": [0, 1.08], "tickformat": ".0%"})
     return fig
@@ -132,7 +145,24 @@ def regime_text(r: dict | None) -> str:
     if not reg:
         return ""
     top = max(reg, key=reg.get)
-    return f"most likely trajectory: <b>{_e(top)}</b> ({100 * reg[top]:.0f}%)"
+    out = f"most likely trajectory: <b>{_e(top)}</b> ({100 * reg[top]:.0f}%)"
+    return out + (f"<br>{caller_speed_text(r)}" if caller_speed_text(r) else "")
+
+
+def caller_speed_text(r: dict | None) -> str:
+    """What the adaptive filter has learned about this caller's escalation speed, vs the population prior."""
+    fb = forecast_bands(r)
+    esc, prior = fb["escalation_per_min"], fb["prior_escalation_per_min"]
+    if esc is None or prior is None or fb["method"] != "adaptive_pf":
+        return ""
+    ratio = esc / prior if prior > 0 else 1.0
+    word = "faster than" if ratio > 1.3 else "slower than" if ratio < 0.77 else "about as fast as"
+    band = fb["escalation_band"]
+    txt = (f"this caller escalates <b>{esc:.1f}/min</b>"
+           + (f" ({band[0]:.1f} to {band[1]:.1f})" if band else "") + f", {word} a typical caller ({prior:.1f}/min)")
+    if fb["s_to_distress_median"] is not None:
+        txt += f" · median time to next distress ~{fb['s_to_distress_median']:.0f} s"
+    return txt
 
 
 def gate_card(r: dict | None, watchdog: dict | None = None) -> str:

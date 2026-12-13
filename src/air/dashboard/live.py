@@ -387,7 +387,8 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
     with b:
         st.plotly_chart(cv.forecast_fig(last if show_forecast else {}), width="stretch", key="fc_fore")
         st.markdown(f"<div class='kv'>{cv.regime_text(last) if show_forecast else 'forecast hidden'}<br>"
-                    "Advisory only: it can raise caution through rule 4, never relax it.</div>",
+                    "Advisory only: no safety rule reads it. Red: adaptive Monte Carlo filter (learns this "
+                    "caller's escalation speed); grey dashed: exact HMM forward filter (fixed population rates).</div>",
                     unsafe_allow_html=True)
     with c:
         st.markdown(cv.gate_card(last, stalled), unsafe_allow_html=True)

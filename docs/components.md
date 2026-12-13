@@ -42,29 +42,52 @@ In code: `EmoteTracker.load()` once, then `tracker.update(obs, frontend.window_a
 - **Results** are in [`eval/emote_report.md`](../eval/emote_report.md).
 - **Thresholds** are in `TrackerConfig` (`air/emote/model.py`).
 
-## Forecaster (`air.forecast`), a fallback
+## Forecaster (`air.forecast`), advisory
 
-The Monte Carlo forecast is advisory. EMOTE's detection and the safety controller are the protection;
-the forecast is shown and logged but, under the default `forecast_policy: advisory` in
-`config/safety.yaml`, no controller rule reads it. `GuardedForecaster` only ever sets
-`EmoteState.forecast`, never raises, and switches itself off for the call after 3 failures or slow
-steps. A malformed forecast is ignored rather than treated as a fault.
+Two forecasters run side by side on EMOTE's output, both advisory:
+
+- **Adaptive particle filter** (`AdaptiveParticleForecaster`, the headline). Sequential Monte Carlo over
+  three hidden states (calm, agitated, subdued distress). Each particle also carries its own six
+  transition rates and the sufficient statistics of its own state path (transition counts, time in
+  each state). Every second each particle redraws its rates from its conjugate Gamma posterior
+  (particle learning / Storvik's filter), so the filter learns during the call how fast this caller
+  escalates and how fast they calm down. "Distress now" is EMOTE's calibrated `distress_prob`; the
+  filter adds the caller's learned escalation rate, so
+  P(distress within h) = d + (1 - d) * E[1 - exp(-lambda_caller * h)]. It also reports a 10-90 % band
+  from the posterior of lambda_caller, the learned escalation and recovery rates next to the population
+  prior, and the median time to the next distress episode while calm.
+- **Exact HMM forward filter** (`HmmForwardForecaster`, the cross-check). Same states and observation
+  model, fixed population rates, closed-form forward recursion (no sampling). It is what the particle
+  filter reduces to when every caller has the same dynamics, so where the two disagree the particle
+  filter has learned something about this caller.
+
+`DualForecaster` runs both and returns the particle filter's forecast with the HMM's numbers in
+`Forecast.cross_check`; the dashboard draws the HMM as a grey dashed line.
+
+Isolation is unchanged: under the default `forecast_policy: advisory` in `config/safety.yaml` no
+controller rule reads the forecast. `GuardedForecaster` only ever sets `EmoteState.forecast`, never
+raises, and switches itself off for the call after 3 failures or slow steps. A malformed forecast is
+ignored rather than treated as a fault.
 
 ```bash
 python -m air.forecast.collect --split calib --out data/interim/forecast/calib.parquet  # real EMOTE ticks
-python -m air.forecast.collect --split test  --out data/interim/forecast/test.parquet
+python -m air.forecast.collect --split test  --out data/interim/forecast/test.parquet   # 40 tuning calls
+python -m air.forecast.collect --split test --calls 45 --dynamics-s 180 \
+    --out data/interim/forecast/dynamics.parquet                                        # slow/medium/fast callers
 python -m air.forecast.fit data/interim/forecast/calib.parquet                          # -> config/forecast.yaml
 python -m air.forecast.compare                                                          # -> eval/forecast_report.md
+python -m air.forecast.benchmark                                                        # -> eval/forecast_benchmark.md
 ```
 
-In code: `g = GuardedForecaster(ParticleForecaster(load_params()))`, `g.reset()` per call, then
+In code: `g = GuardedForecaster(DualForecaster(load_params()))`, `g.reset()` per call, then
 `state = g.attach(state)` after EMOTE each tick.
 
 What is real and what is assumed: the observation model (how EMOTE's output looks in each state, the
-per-caller offset, tick-to-tick autocorrelation) is fitted on real EMOTE output from CREMA-D
-calibration actors. The transition rates between states are a stated prior: no reachable dataset
-records how a borrower's state changes second by second in a call. `config/forecast.yaml` records
-the source of each.
+per-caller offset) is fitted on real EMOTE output from CREMA-D calibration actors. The population
+transition rates are a stated prior, and the adaptive filter's per-caller learning has only been
+tested on stitched acted calls whose dynamics we chose (`collect --dynamics-s`). No reachable dataset
+records how a borrower's state changes second by second in a real call. `config/forecast.yaml`
+records the source of each number.
 
 ## HAMILTON
 

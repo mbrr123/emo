@@ -17,7 +17,7 @@ An automated collections agent keeps pushing for payment whether the borrower on
 | Agent | Job | How |
 |---|---|---|
 | **EMOTE** | Reads the caller's state from voice only, once a second | Pretrained wav2vec2 emotion model plus eGeMAPS acoustic features, compared against the caller's own baseline; LightGBM heads give a calibrated distress probability, a public state (calm, agitated, subdued distress, uncertain) and a confidence |
-| **Forecaster** | P(distress) 5, 15 and 30 s ahead | Sequential Monte Carlo (particle) filter; advisory only, behind an isolation guard |
+| **Forecaster** | P(distress) 5, 15 and 30 s ahead, and how fast *this* caller escalates | Adaptive Sequential Monte Carlo: a particle filter over each caller's escalation and recovery rates, learned during the call, with an exact HMM forward filter as cross-check; advisory only, behind an isolation guard |
 | **Safety controller** | Decides what the agent is *allowed* to do | Small deterministic state machine with a watchdog; fails safe to human handoff; never waits on an ML model or an LLM |
 | **HAMILTON** | Picks the next action inside that mask | Deterministic linear ranker over distress, trend, forecast and confidence acts every second. On top, a **tool-using Qwen3 agent** (local) reacts to state, mode and script changes: it calls tools (EMOTE history, forecast, actions tried, a MOCK borrower account and MOCK restructuring policy) and proposes an action, a script line and a concrete restructuring plan. Deterministic validation and the safety mask decide whether the proposal is used |
 | **Briefing agent** | Briefs the human agent on handoff | Qwen3 writes three lines (emotional trajectory, what was tried, what to offer); a deterministic brief is shown at once and stays if the LLM fails |
@@ -32,7 +32,7 @@ flowchart LR
     G --> F["air.audio<br/>VAD, eGeMAPS, speech rate,<br/>quality, personal baseline"]
     F -- Observation --> E["air.emote<br/>wav2vec2 + eGeMAPS heads<br/>distress, state, confidence"]
     E -- distress feedback<br/>freezes the baseline --> F
-    E -- EmoteState --> P["air.forecast<br/>particle filter<br/>(advisory, guarded)"]
+    E -- EmoteState --> P["air.forecast<br/>adaptive particle filter<br/>+ HMM cross-check<br/>(advisory, guarded)"]
     P -- EmoteState + forecast --> S["air.safety<br/>deterministic controller<br/>mode + allowed actions"]
     S -- SafetyDecision --> H["air.hamilton<br/>ranker inside the mask"]
     H -- proposed --> X{"enforce()"}
@@ -87,7 +87,9 @@ Every number links to the report that holds it; each report names the script tha
 | Calm opening kept in normal mode | 33.2% (24.3–44.5%) of calm-opening ticks | same | same |
 | Neutral read speech: share of ticks in normal mode | 61.9%; 17% of calls handed off | LibriSpeech, held-out half of speakers | [calm_calls_report.md](eval/calm_calls_report.md) (`air.evaluation.calm_calls`) |
 | Forecaster changes a safety decision | 0 of 3,447 ticks (on, off, or crashing every tick) | 40 stitched calls | [forecast_report.md](eval/forecast_report.md) (`air.forecast.compare`) |
-| Forecast quality, AUROC at 15 s | 0.640 (persistence baseline 0.705) | same | same |
+| Forecast: new distress episode in a calm caller within 15 s, AUROC | **0.607** (persistence 0.486, HMM 0.527); replicate 0.555 (persistence 0.525, HMM 0.564) | 45 stitched calls with slow / medium / fast callers from test actors; replicate: 45 from calibration actors | [forecast_benchmark.md](eval/forecast_benchmark.md) (`air.forecast.benchmark`) |
+| Forecast: learned vs true caller escalation speed | Spearman rho **0.63**; replicate 0.56 (end of call) | same | same |
+| Forecast: any distress within 15 s, AUROC | 0.615 (persistence 0.678) | 40 stitched calls, identical random dynamics | same |
 
 Brackets are 95% intervals from resampling whole speakers. Detection, forecasting and decision quality are measured separately, and the decision report also replays each call with perfect ("oracle") perception, so the cost of imperfect perception is visible on its own.
 
@@ -115,7 +117,7 @@ Why it is built this way: [docs/design.md](docs/design.md).
 src/air/contracts.py   shared data contract and enforce()
 src/air/audio/         audio front end: VAD, eGeMAPS window, speech rate, quality, adaptive baseline
 src/air/emote/         EMOTE: wav2vec2 encoder, LightGBM heads, training, benchmarks
-src/air/forecast/      particle filter, baselines, isolation guard, fitting
+src/air/forecast/      adaptive particle filter, HMM forward filter, baselines, isolation guard, fitting, benchmark
 src/air/safety/        deterministic safety controller and watchdog loop
 src/air/hamilton/      ranker, Qwen3 agents (agentic.py), tools + MOCK account (tools.py), LLM client
 src/air/pipeline/      end-to-end runner: file, folder, live mic -> JSONL / Parquet per tick
@@ -138,7 +140,7 @@ We would rather you read these here than find them yourself.
 - **"Distress" is a proxy.** The label is acted anger, fear and sadness. Real financial distress may sound different, and anger is not the same as distress; the internal five-way estimate keeps them apart, but the safety rule does not yet.
 - **Calm openings still trigger de-escalation.** Only about a third of calm-opening ticks stay in normal mode on the stitched calls, and 17% of neutral LibriSpeech calls were handed off. The error is in the safe direction (slowing down, not pushing), but it costs collection effectiveness.
 - **Baseline contamination.** 48% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
-- **The forecaster is weaker than a persistence baseline** (AUROC 0.64 vs 0.71 at 15 s). That is why it is advisory: it is shown and logged, and no safety rule reads it. Its transition rates are a stated prior, because no dataset records how a borrower's state changes second by second.
+- **The forecaster's dynamics are not validated on real calls.** It learns each caller's escalation speed (Spearman rho 0.63 and 0.56 in two sets of stitched slow / medium / fast callers), but turning that into better ranking is not robust yet: onset AUROC 0.61 vs 0.49 for persistence in one set, 0.555 vs 0.525 (HMM 0.564) in the replicate, and it loses to persistence where every caller has the same random dynamics (0.62 vs 0.68). We chose the dynamics of all these test sets. It is advisory: no safety rule reads it, and HAMILTON's ranker gives it zero weight because reading it changed 2-4% of actions with no protection gain. The population rates are a stated prior; no dataset records how a borrower's state changes second by second.
 - **Stitched calls are not ground truth for dynamics.** We chose the block order, so they test the loop, not how real callers move between states.
 - **The LLM agents are slow on a laptop CPU and their decisions are not evaluated.** A Qwen3 agent decision takes tens of seconds on a laptop CPU (qwen3:1.7b: ~15 s on 4 idle cloud cores, about twice that on the i5 laptop); the deterministic layer acts meanwhile. The decision-quality report scores the deterministic layer only. The borrower account and restructuring policy the agent reasons over are mock data.
 - **Licences.** openSMILE and the audEERING wav2vec2 model are research / non-commercial only. Fine for a hackathon; replace before any production use.
@@ -148,7 +150,7 @@ We would rather you read these here than find them yourself.
 1. Record and label team role-play calls on the demo set-up, recalibrate on them, and score the locked test set once.
 2. Pilot on consented, real collection calls (with the lender's compliance team) to measure the domain gap directly.
 3. Retrain with telephone-band augmentation and real phone-line noise; separate anger from distress in the safety rule.
-4. Fix baseline contamination by freezing earlier, and learn transition rates for the forecaster from real calls.
+4. Fix baseline contamination by freezing earlier, and set the forecaster's population rate prior from real calls (the per-caller adaptation then starts from a realistic centre).
 
 ## Team
 
