@@ -240,13 +240,15 @@ the supervisor never waits (skipped if the model is busy), and a HAMILTON reques
 request in flight (the stream is closed at the next token, which stops Ollama). So at most one LLM
 request competes with EMOTE at any time, and HAMILTON never queues behind the supervisor.
 
-Measured in the cloud container (4 vCPU, qwen3:1.7b Q8_0, real-time replay of two noisy stitched
-calls with every supervisor action switched on, the worst case): EMOTE's tick p50 was 180 ms with no
-LLM, 185 ms with HAMILTON's agents only (they were idle after the early handoff), and 510-525 ms with
-both agents; p95 was 650-760 ms in both LLM runs, because the gate never lets the two run at once.
-HAMILTON pre-empted the supervisor 2 times and the supervisor was turned away 4 times; one supervisor
-run (about 15 s) proposed a re-anchor that the validator then rejected because the stretch had already
-left the baseline. Safety modes were the same with and without the supervisor. On the i5 laptop,
+Measured in the cloud container (4 vCPU, qwen3:1.7b Q8_0, CREMA-D + MOSEI model, real-time replay
+of two noisy stitched calls with every supervisor action switched on, the worst case): EMOTE's tick
+p50 was 165-169 ms with no LLM and 457-510 ms with both agents; p95 177-188 ms vs 617-681 ms. The gate
+never let the two agents run at once: HAMILTON pre-empted the supervisor once and the supervisor was
+turned away 3 times. Supervisor runs took about 15-18 s; one proposed the fallback (applied, with a
+one-line reason in the trace), one proposed a re-anchor that the validator rejected because the
+stretch had already left the baseline. Safety modes were tick-for-tick the same with and without the
+agents. (On the MELD model, HAMILTON's agents alone gave p50 185 ms and p95 670-760 ms, because they were
+idle after the early handoff.) On the i5 laptop,
 where EMOTE's tick is about 575 ms without the LLM, expect the 700 ms `max_emote_ms` guard to hold the
 supervisor back whenever HAMILTON's agent is running. With the shipped defaults only the
 low-confidence check is on, and it fired about once every four stitched calls, so the supervisor
