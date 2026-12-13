@@ -20,6 +20,7 @@ from pathlib import Path
 
 
 def free_udp_port() -> int:
+    """A free localhost UDP port for the half-duplex control channel."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -28,6 +29,7 @@ def free_udp_port() -> int:
 def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device: int | str | None = None,
                  wav: str | Path | None = None, egemaps_only: bool = False, control_port: int | None = None,
                  python: str | None = None) -> list[str]:
+    """Command line for the ``air.pipeline`` child process the screen starts."""
     cmd = [python or sys.executable, "-m", "air.pipeline"]
     if mic:
         cmd += ["--mic"]
@@ -47,6 +49,7 @@ def pipeline_cmd(*, call_id: str, out_dir: str | Path, mic: bool = True, device:
 
 @dataclass
 class LiveRun:
+    """A running pipeline child process and the JSONL file it writes."""
     call_id: str
     out_dir: Path
     cmd: list[str]

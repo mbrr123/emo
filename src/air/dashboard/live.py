@@ -160,11 +160,12 @@ with st.sidebar:
 
 
 # ------------------------------------------------------------------------------- drawing
-def _fmt(v, f="{:.2f}"):
+def _fmt(v: float | None, f: str = "{:.2f}") -> str:
     return "–" if v is None else f.format(v)
 
 
 def tile(r: dict | None) -> None:
+    """Big EMOTE state tile with confidence and the detailed state."""
     pred = (r or {}).get("pred") or "uncertain"
     conf = (r or {}).get("confidence")
     det = (r or {}).get("detail_top")
@@ -179,6 +180,7 @@ def tile(r: dict | None) -> None:
 
 
 def distress_gauge(r: dict | None) -> go.Figure:
+    """Gauge of the current distress probability."""
     v = (r or {}).get("distress_prob") or 0.0
     fig = go.Figure(go.Indicator(
         mode="gauge+number", value=100 * v, number={"suffix": " %", "font": {"size": 40}},
@@ -191,6 +193,7 @@ def distress_gauge(r: dict | None) -> go.Figure:
 
 
 def av_plane(ticks: list[dict]) -> go.Figure:
+    """Arousal/valence plane with the last 20 seconds as a trail."""
     pts = [r for r in ticks[-20:] if r.get("arousal") is not None and r.get("backend") not in (None, "none")]
     fig = go.Figure()
     for x, y, txt in [(0.5, 0.5, "excited"), (-0.5, 0.5, "agitated"), (-0.5, -0.5, "subdued"), (0.5, -0.5, "calm")]:
@@ -211,6 +214,7 @@ def av_plane(ticks: list[dict]) -> go.Figure:
 
 
 def timeline(ticks: list[dict], show_forecast: bool) -> go.Figure:
+    """Rolling distress timeline, optionally with the advisory forecast."""
     if not ticks:
         return go.Figure().update_layout(height=280)
     t_end = ticks[-1]["t"]
@@ -248,7 +252,8 @@ def timeline(ticks: list[dict], show_forecast: bool) -> go.Figure:
     return fig
 
 
-def bars(names: list[str], vals: list[float], colors: list[str], title: str, labels=None) -> go.Figure:
+def bars(names: list[str], vals: list[float], colors: list[str], title: str, labels: list[str] | None = None) -> go.Figure:
+    """Horizontal probability bars."""
     fig = go.Figure(go.Bar(x=vals, y=labels or names, orientation="h", marker_color=colors,
                            text=[f"{100 * v:.0f}%" for v in vals], textposition="outside"))
     fig.update_layout(height=200, margin={"l": 10, "r": 30, "t": 30, "b": 10}, title={"text": title, "font": {"size": 14}},
@@ -257,6 +262,7 @@ def bars(names: list[str], vals: list[float], colors: list[str], title: str, lab
 
 
 def indicators(r: dict | None) -> go.Figure:
+    """The six acoustic indicators as z-scores against the caller's baseline."""
     r = r or {}
     names, zs, texts, colors = [], [], [], []
     for key, label, unit, fmt in GAUGES:
@@ -280,6 +286,7 @@ def indicators(r: dict | None) -> go.Figure:
 
 
 def status_line(run: LiveRun, ticks: list[dict]) -> None:
+    """Pipeline status: running, stalled, or stopped with its log."""
     last = ticks[-1] if ticks else None
     if not run.alive and not ticks:
         st.error("The pipeline stopped before its first tick. Log:")
@@ -316,6 +323,7 @@ def status_line(run: LiveRun, ticks: list[dict]) -> None:
 
 @st.fragment(run_every=1.0)
 def live_view() -> None:
+    """Main live screen: tails the pipeline's JSONL and redraws once a second."""
     run = _run()
     if run is None:
         st.info("Pick the input on the left and press Start.")
@@ -335,6 +343,7 @@ def live_view() -> None:
 
 
 def full_call(records: list[dict], ticks: list[dict]) -> None:
+    """Full call view: EMOTE, forecast, safety gate and HAMILTON side by side."""
     last = ticks[-1]
     # a watchdog record newer than the last tick means the pipeline stalled and the controller acted alone
     wd = [r for r in records if r.get("kind") == "watchdog"]
@@ -364,6 +373,7 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
 
 
 def emote_detail(ticks: list[dict]) -> None:
+    """EMOTE-only detail panels: state tile, gauge, A/V plane and indicators."""
     last = ticks[-1]
     a, b, c = st.columns([1.2, 1.0, 1.1])
     with a:

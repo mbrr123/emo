@@ -30,6 +30,7 @@ dashboard is not empty, but consumers should check ``baseline_ready``.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -40,6 +41,7 @@ from air.contracts import GAUGES
 
 @dataclass
 class BaselineUpdate:
+    """Result of one baseline step: z-scores against the caller's baseline and why it was or was not updated."""
     gauge_z: dict[str, float | None]
     feature_z: dict[str, float]
     ready: bool
@@ -58,6 +60,11 @@ class _Pending:
 
 
 class AdaptiveBaseline:
+    """Per-call rolling median/MAD baseline that freezes during silence, bad audio and distress.
+
+    Accepted ticks wait a few ticks before they are committed, so the start of a distress episode
+    cannot slip in before EMOTE's feedback arrives (see the module docstring).
+    """
     def __init__(self, cfg: BaselineConfig):
         self.cfg = cfg
         self.reset()
@@ -86,7 +93,7 @@ class AdaptiveBaseline:
         """Feedback from EMOTE: freezes the baseline while distress is suspected."""
         self.distress_prob = p
 
-    def _center_scale(self, rows, key: str, floor: float) -> tuple[float, float] | None:
+    def _center_scale(self, rows: Iterable[dict], key: str, floor: float) -> tuple[float, float] | None:
         vals = np.array([r[key] for r in rows if r.get(key) is not None], dtype=float)
         if vals.size < self.cfg.provisional_min_ticks:
             return None
@@ -134,7 +141,7 @@ class AdaptiveBaseline:
                 scale = np.maximum(np.nan_to_num(mad, nan=1.0), c.feature_scale_floor)
                 x = np.array([features[k] for k in keys])
                 z = np.clip((x - med) / scale, -c.z_clip, c.z_clip)
-                feature_z = {k: float(v) for k, v in zip(keys, z) if np.isfinite(v)}
+                feature_z = {k: float(v) for k, v in zip(keys, z, strict=True) if np.isfinite(v)}
 
         reasons: list[str] = []
         contaminating = False  # reasons that also drop the pending queue

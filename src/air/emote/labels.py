@@ -70,6 +70,7 @@ LOW_INTENSITY_SCALE = 0.6
 
 
 def map_state(emotion: str, high: bool) -> str | None:
+    """Map an acted CREMA-D/RAVDESS emotion and intensity to a public EMOTE state (None = left out)."""
     if emotion == "anger":
         return "agitated"
     if emotion == "fear":
@@ -104,17 +105,20 @@ def map_detail(emotion: str, high: bool) -> str | None:
 
 
 def av_target(emotion: str, high: bool) -> tuple[float, float]:
+    """Circumplex arousal/valence target for an acted category, scaled down for low intensity."""
+    if emotion not in CIRCUMPLEX:  # unlabelled (e.g. MOSEI "ambiguous")
+        return float("nan"), float("nan")
     a, v = CIRCUMPLEX[emotion]
     s = 1.0 if (high or emotion in ("neutral", "calm")) else LOW_INTENSITY_SCALE
     return a * s, v * s
 
 
 def _finish(df: pd.DataFrame) -> pd.DataFrame:
-    df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high)]
-    df["detail"] = [map_detail(e, h) for e, h in zip(df.emotion, df.high)]
+    df["state"] = [map_state(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
+    df["detail"] = [map_detail(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
     df["distress"] = df.state.isin(["agitated", "subdued_distress"]).astype(int)
     df["quiet_distress"] = (df.state == "subdued_distress").astype(int)
-    av = [av_target(e, h) for e, h in zip(df.emotion, df.high)]
+    av = [av_target(e, h) for e, h in zip(df.emotion, df.high, strict=True)]
     df["arousal_target"] = [a for a, _ in av]
     df["valence_target"] = [v for _, v in av]
     return df
@@ -169,6 +173,7 @@ def sample_weight(df: pd.DataFrame) -> np.ndarray:
 
 @dataclass(frozen=True)
 class SpeakerSplit:
+    """Speaker ids in each split; every split is by speaker, never by clip."""
     train: np.ndarray
     calib: np.ndarray
     test: np.ndarray
@@ -198,8 +203,10 @@ def load_meld(root: str | Path, split: str = "test") -> pd.DataFrame:
 
     Only the emotion label and speaker are read. The CSV also holds the spoken words; that column is
     dropped on load and never used. Intensity is not annotated, so every clip counts as "high"
-    (fear -> agitated, disgust -> agitated; sadness -> subdued_distress either way). Test-only: a
-    cross-corpus check, never trained on.
+    (fear -> agitated, disgust -> agitated; sadness -> subdued_distress either way). ``test`` is the
+    development check, ``dev`` is locked (config/demo_holdout.yaml) and ``train`` is trained on. Dialogue
+    ids restart in every split, so non-test clips carry the split in their id. The main cast speaks in
+    every split, so MELD is not speaker-independent: report non-cast speakers separately.
     """
     root = Path(root)
     meta = pd.read_csv(root / f"{split}.csv", usecols=["Speaker", "Emotion", "Dialogue_ID", "Utterance_ID"])
@@ -207,7 +214,59 @@ def load_meld(root: str | Path, split: str = "test") -> pd.DataFrame:
     for spk, emo, dia, utt in meta.itertuples(index=False):
         path = root / split / f"dia{dia}_utt{utt}.flac"
         if path.exists():
-            rows.append({"clip": f"meld_dia{dia}_utt{utt}", "speaker": f"meld_{spk}", "sentence": str(dia),
+            tag = "" if split == "test" else f"{split}_"
+            rows.append({"clip": f"meld_{tag}dia{dia}_utt{utt}", "speaker": f"meld_{spk}", "sentence": str(dia),
                          "emotion": MELD_EMO[emo], "acted_level": "XX", "high": True,
                          "voice_agreement": np.nan, "path": str(path)})
     return _finish(pd.DataFrame(rows))
+
+
+MOSEI_NEG = ("anger", "sad", "fear", "disgust")
+MOSEI_EMO = {"anger": "anger", "sad": "sad", "fear": "fear", "disgust": "disgust"}
+
+
+def mosei_test_video(video: str, frac: float = 0.2) -> bool:
+    """Fixed video-level split for CMU-MOSEI: ~20% of videos (one speaker each) are development test."""
+    import zlib
+
+    return zlib.crc32(video.encode()) % 1000 < frac * 1000
+
+
+def load_mosei(root: str | Path) -> pd.DataFrame:
+    """CMU-MOSEI segments (YouTube monologues: natural, unscripted speech; one speaker per video).
+
+    Read from the ``cairocode/cmu_mosei_wav`` parquet export. Only the video id, the emotion
+    intensities (0-3, mean of annotators who saw video, text and audio) and the audio are read; the
+    transcript columns are never loaded. Clips are written once to ``root/wav``. Labels: distress when
+    the strongest of anger / sadness / fear / disgust is >= 0.67 (at least two of three annotators),
+    calm when all four are 0 (``happy`` if happiness >= 0.67, else ``neutral``); anything in between is
+    left unlabelled. Annotators saw the video too, so these are noisier voice labels than CREMA-D's.
+    """
+    import pyarrow.parquet as pq
+
+    root = Path(root)
+    wav = root / "wav"
+    wav.mkdir(exist_ok=True)
+    cols = ["video", "start_time", "happy", *MOSEI_NEG, "audio"]
+    rows = []
+    for f in sorted(root.glob("train-*.parquet")):
+        pf = pq.ParquetFile(f)
+        for batch in pf.iter_batches(batch_size=256, columns=cols):
+            for r in batch.to_pylist():
+                vid = str(r["video"])
+                clip = f"mosei_{vid}_{r['start_time']:.2f}"
+                path = wav / f"{clip}.wav"
+                if not path.exists():
+                    path.write_bytes(r["audio"]["bytes"])
+                neg = {k: float(r[k]) for k in MOSEI_NEG}
+                top = max(neg, key=neg.get)
+                if neg[top] >= 0.67:
+                    emo = MOSEI_EMO[top]
+                elif neg[top] == 0:
+                    emo = "happy" if float(r["happy"]) >= 0.67 else "neutral"
+                else:
+                    emo = "ambiguous"
+                rows.append({"clip": clip, "speaker": f"mosei_{vid}", "sentence": vid, "emotion": emo,
+                             "acted_level": "XX", "high": True, "voice_agreement": np.nan, "path": str(path)})
+    df = pd.DataFrame(rows).drop_duplicates("clip")
+    return _finish(df)

@@ -13,6 +13,7 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "audio.yaml"
 
 @dataclass
 class VadConfig:
+    """Voice activity detection: backend, hysteresis thresholds, minimum speech and hangover."""
     backend: str = "silero"
     threshold_on: float = 0.5
     threshold_off: float = 0.35
@@ -23,6 +24,7 @@ class VadConfig:
 
 @dataclass
 class SpeechRateConfig:
+    """Syllable-nucleus detection thresholds for the transcript-free speech rate."""
     min_dip_db: float = 2.0
     peak_above_median_db: float = 0.0
     min_peak_gap_s: float = 0.10
@@ -30,6 +32,7 @@ class SpeechRateConfig:
 
 @dataclass
 class QualityConfig:
+    """Audio quality gates (SNR, clipping, dropout) that feed ``audio_reliability``."""
     clip_level: float = 0.99
     digital_silence_rms: float = 1e-5
     snr_good_db: float = 20.0
@@ -42,6 +45,7 @@ class QualityConfig:
 
 @dataclass
 class BaselineConfig:
+    """Adaptive per-call baseline: readiness, window size, freeze rules and contamination guards."""
     ready_voiced_s: float = 10.0
     provisional_min_ticks: int = 3
     max_ticks: int = 60
@@ -67,6 +71,7 @@ class BaselineConfig:
 
 @dataclass
 class FrontEndConfig:
+    """Top-level front end settings (sample rate, 5 s window, 1 s hop) plus the nested sections."""
     sample_rate: int = 16_000
     window_s: float = 5.0
     hop_s: float = 1.0

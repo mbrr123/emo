@@ -49,6 +49,7 @@ class _ChunkedVad:
 
 
 class SileroVad(_ChunkedVad):
+    """Silero VAD on 32 ms chunks (the default backend)."""
     def __init__(self, sample_rate: int = 16_000):
         super().__init__(sample_rate)
         import torch
@@ -87,6 +88,7 @@ class EnergyVad(_ChunkedVad):
 
 
 def make_vad(cfg: VadConfig, sample_rate: int = 16_000) -> _ChunkedVad:
+    """Build the configured VAD; falls back to the energy VAD if torch or the Silero model is missing."""
     if cfg.backend == "energy":
         return EnergyVad(sample_rate, cfg.energy_margin_db)
     try:
@@ -97,6 +99,7 @@ def make_vad(cfg: VadConfig, sample_rate: int = 16_000) -> _ChunkedVad:
 
 @dataclass
 class ChunkDecision:
+    """VAD output for one chunk: start time, speech probability and the hysteresis decision."""
     t0: float  # chunk start, seconds since call start
     prob: float
     speech: bool

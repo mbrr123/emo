@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class HamiltonOutput:
+    """One HAMILTON tick: the ranker's proposal, the enforced action, scores and the latest explanation."""
     t: float
     mode: Mode
     proposed: Action | None  # ranker's choice (None if the ranker failed)
@@ -48,6 +49,10 @@ class HamiltonOutput:
 
 
 class Hamilton:
+    """Deterministic action ranker inside the safety mask, with asynchronous LLM explanations.
+
+    The LLM only describes the chosen action; it never chooses it and is never awaited on the tick.
+    """
     def __init__(
         self,
         config: HamiltonConfig | None = None,

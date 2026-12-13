@@ -100,8 +100,9 @@ def test_forecast_triggers_deescalate_when_policy_allows():
 
 @pytest.mark.parametrize("policy", ["advisory", "deescalate_only"])
 def test_malformed_forecast_is_ignored_not_a_failsafe(policy):
-    from air.contracts import Forecast
     from safety_helpers import state
+
+    from air.contracts import Forecast
 
     sim = Sim(SafetyConfig(forecast_policy=policy))
     sim.step()

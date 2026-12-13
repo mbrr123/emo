@@ -1,0 +1,96 @@
+{
+  "provenance": "LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched into one call per speaker. Public-corpus check of false alarms on neutral speech; not real call data.",
+  "by_prior": {
+    "0.15": {
+      "check": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.9722222222222222,
+        "deescalate_share": 0.027777777777777776,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.5555555555555556,
+        "distress_median": 0.024855003223062083,
+        "distress_p90": 0.13311467835751908,
+        "share_distress_ge_0.4": 0.004629629629629629,
+        "share_distress_ge_0.7": 0.0
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 1.0,
+        "deescalate_share": 0.0,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.687962962962963,
+        "distress_median": 0.013559685905014073,
+        "distress_p90": 0.07854845156128898,
+        "share_distress_ge_0.4": 0.0,
+        "share_distress_ge_0.7": 0.0
+      }
+    },
+    "0.25": {
+      "check": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.8935185185185185,
+        "deescalate_share": 0.10648148148148148,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.46296296296296297,
+        "distress_median": 0.04452664733510288,
+        "distress_p90": 0.20601084668821895,
+        "share_distress_ge_0.4": 0.022222222222222223,
+        "share_distress_ge_0.7": 0.0
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.987037037037037,
+        "deescalate_share": 0.012962962962962963,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.462037037037037,
+        "distress_median": 0.024778961950499008,
+        "distress_p90": 0.13073179630072426,
+        "share_distress_ge_0.4": 0.001851851851851852,
+        "share_distress_ge_0.7": 0.0
+      }
+    },
+    "0.35": {
+      "check": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.8675925925925926,
+        "deescalate_share": 0.13240740740740742,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.22592592592592592,
+        "distress_median": 0.06689329824889795,
+        "distress_p90": 0.2766639855925182,
+        "share_distress_ge_0.4": 0.046296296296296294,
+        "share_distress_ge_0.7": 0.0
+      },
+      "fit": {
+        "calls": 12,
+        "ticks": 1080,
+        "normal_share": 0.937037037037037,
+        "deescalate_share": 0.06296296296296296,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.3074074074074074,
+        "distress_median": 0.038642836002923966,
+        "distress_p90": 0.18336066044442015,
+        "share_distress_ge_0.4": 0.011111111111111112,
+        "share_distress_ge_0.7": 0.0
+      }
+    }
+  },
+  "chosen_prior": 0.35,
+  "chosen_check_half": {
+    "calls": 12,
+    "ticks": 1080,
+    "normal_share": 0.8675925925925926,
+    "deescalate_share": 0.13240740740740742,
+    "calls_handed_off": 0.0,
+    "continue_share": 0.22592592592592592,
+    "distress_median": 0.06689329824889795,
+    "distress_p90": 0.2766639855925182,
+    "share_distress_ge_0.4": 0.046296296296296294,
+    "share_distress_ge_0.7": 0.0
+  }
+}

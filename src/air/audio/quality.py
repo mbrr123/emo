@@ -18,6 +18,7 @@ from air.contracts import QualityFlags
 
 @dataclass
 class QualityResult:
+    """Quality flags for one window plus the combined 0..1 audio reliability."""
     flags: QualityFlags
     reliability: float
     dropout: bool
@@ -68,6 +69,7 @@ def assess(
     voiced_ratio: float,
     cfg: QualityConfig,
 ) -> QualityResult:
+    """Score the window's audio quality; a pause is not bad audio, a dead stream is reliability 0."""
     clip = float(np.mean(np.abs(window) >= cfg.clip_level)) if window.size else 0.0
     hop_rms = float(np.sqrt(np.mean(last_hop.astype(np.float64) ** 2))) if last_hop.size else 0.0
     dropout = hop_rms < cfg.digital_silence_rms

@@ -24,6 +24,7 @@ def _warn(msg: str) -> None:
 
 
 def main() -> int:
+    """Check imports and models, time wav2vec2 and run 12 s of audio through the pipeline."""
     fails = 0
     print(f"Python {sys.version.split()[0]}")
     try:

@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Launch the Streamlit screen on localhost and open the browser."""
     ap = argparse.ArgumentParser(prog="python -m air.dashboard")
     ap.add_argument("--port", type=int, default=8501)
     ap.add_argument("--no-browser", action="store_true")

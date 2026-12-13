@@ -24,6 +24,7 @@ PLAN = ("calm", "agitated", "calm", "subdued_distress", "agitated")
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: build the five locked demo calls from held-out CREMA-D actors."""
     import soundfile as sf
 
     ap = argparse.ArgumentParser()

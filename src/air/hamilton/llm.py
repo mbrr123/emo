@@ -22,6 +22,7 @@ REPLY_SCHEMA: dict[str, Any] = {
 
 
 class LLMBackend(Protocol):
+    """A local LLM that returns a parsed JSON reply."""
     def complete(self, system: str, user: str, timeout_s: float) -> dict[str, Any]:
         """Return the parsed JSON reply. Raise on any error or timeout."""
         ...
@@ -35,6 +36,7 @@ def _strip_think(text: str) -> str:
 
 
 class OllamaBackend:
+    """Ollama ``/api/chat`` with a JSON schema and ``/no_think``."""
     def __init__(self, model: str, base_url: str = "http://127.0.0.1:11434", max_tokens: int = 160,
                  temperature: float = 0.2) -> None:
         self.model, self.base_url = model, base_url.rstrip("/")
@@ -89,6 +91,7 @@ class LlamaCppBackend:
 
 
 def make_backend(kind: str, model: str, base_url: str, max_tokens: int, temperature: float) -> LLMBackend | None:
+    """Build the configured backend, or None to run on templates only."""
     if kind == "ollama":
         return OllamaBackend(model, base_url, max_tokens, temperature)
     if kind == "llamacpp":

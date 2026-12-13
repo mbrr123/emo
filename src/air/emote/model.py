@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from air.contracts import AcousticIndicators, DetailedState, EmoteDetail, EmoteState, EmotionState, Observation
-from air.emote.encoder import REPO, EncoderOutput
+from air.emote.encoder import REPO, EncoderOutput, W2v2Encoder
 from air.emote.features import bz_columns, observation_vector
 
 MODELS_DIR = REPO / "models" / "emote"
@@ -59,6 +59,9 @@ class Bundle:
     # Richer internal head over DETAIL_STATES (calm, stressed, angry, distressed, resigned).
     detail_model: object | None = None
     detail_temperature: float = 1.0
+    # Optional blend of the heads' distress with a pretrained-only (A/D/V logistic) score, see
+    # air.emote.train.fit_blend. Keys: w, coef, z_mu, z_sd, l_sd, platt=(slope, intercept).
+    blend: dict | None = None
 
     # ------------------------------------------------------------------ inputs
     @property
@@ -102,6 +105,12 @@ class Bundle:
         p /= p.sum(axis=1, keepdims=True)
         raw = self.distress_model.predict_proba(X)[:, 1]
         distress = np.clip(self.distress_calibrator.predict(raw), 0.0, 1.0)
+        bl = getattr(self, "blend", None)
+        if bl and adv is not None:
+            pc = np.clip(distress, 1e-4, 1 - 1e-4)
+            sc = (1 - bl["w"]) * np.log(pc / (1 - pc)) / bl["l_sd"] + bl["w"] * (adv @ np.asarray(bl["coef"]) - bl["z_mu"]) / bl["z_sd"]
+            blended = 1.0 / (1.0 + np.exp(-(bl["platt"][0] * sc + bl["platt"][1])))
+            distress = np.where(np.isfinite(blended), blended, distress)
         p_correct = np.clip(self.confidence_calibrator.predict(p.max(axis=1)), 0.0, 1.0)
         if self.backend == "w2v2":
             (sa, ia), (sv, iv) = self.av_linear
@@ -121,6 +130,7 @@ class Bundle:
 
 
 def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
+    """Load a trained head bundle (``emote_w2v2`` or ``emote_egemaps``) from ``models_dir``."""
     import joblib
 
     return joblib.load(Path(models_dir) / f"emote_{backend}.joblib")
@@ -128,13 +138,16 @@ def load_bundle(backend: str, models_dir: str | Path = MODELS_DIR) -> Bundle:
 
 @dataclass
 class TrackerConfig:
+    """EMOTE serving thresholds: abstention, minimum speech, confidence factors and silence decay."""
     abstain_below: float = 0.4  # confidence under this -> state "uncertain"
     min_voiced_ratio: float = 0.15  # less speech than this in the window = no new estimate
     speech_full_at: float = 0.4  # voiced ratio at which the speech factor reaches 1
     reliability_full_at: float = 0.6
     unready_baseline_factor: float = 0.85
     fallback_factor: float = 0.9  # egemaps backend is a little less trusted
-    smooth: float = 0.5  # EMA weight of the newest tick (5 s windows overlap by 4 s)
+    # EMA weight of the newest tick (5 s windows overlap by 4 s). 0.35 (was 0.5): per-second AUROC on the
+    # 40 stitched calls 0.859 -> 0.876, calm intro in normal mode 35% -> 52%, protection unchanged.
+    smooth: float = 0.35
     silence_decay_per_s: float = 0.97
     evidence_top_k: int = 3
     adv_ref_ticks: int = 60  # memory of the caller's own w2v2 A/D/V (accepted baseline ticks only)
@@ -150,9 +163,11 @@ class TrackerConfig:
     # The distress calibrator is fitted on acted corpora where ~65% of clips are distress, so its
     # output carries that base rate: ambiguous neutral speech came out at 0.55-0.8. The tracker
     # shifts the log-odds from the training base rate to this prior (Bayes prior correction; 0.5 =
-    # "no prior either way", which keeps the controller's 0.4 / 0.7 thresholds meaningful).
-    # None disables the shift.
-    distress_prior: float | None = 0.5
+    # "no prior either way"). 0.25 was chosen on half of 24 LibriSpeech neutral calls
+    # (eval/calm_calls_report.md: handed-off calls 33% -> 0-17%) and checked on 40 stitched acted
+    # calls (eval/decision_report.md: false handoff before distress 20% -> 0%, continue-while-
+    # distressed still 0%). A monotonic shift, so AUROC is unchanged. None disables the shift.
+    distress_prior: float | None = 0.25
     # Minimum speech in the window (seconds) before the first estimate of a call. A window with a
     # fraction of a second of speech after silence gave distress 1.0 on the first tick.
     first_estimate_min_speech_s: float = 1.5
@@ -163,7 +178,7 @@ class TrackerConfig:
 class EmoteTracker:
     """Per-call EMOTE. Not thread-safe; one per worker."""
 
-    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder=None,
+    def __init__(self, primary: Bundle | None, fallback: Bundle, encoder: W2v2Encoder | None = None,
                  cfg: TrackerConfig | None = None):
         self.primary, self.fallback, self.encoder = primary, fallback, encoder
         self.cfg = cfg or TrackerConfig()
@@ -236,7 +251,7 @@ class EmoteTracker:
             distress, state = 0.0, EmotionState.UNCERTAIN
         else:
             conf = self._conf
-            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs)}
+            state_probs = {s: float(p) * conf for s, p in zip(STATE_ORDER, self._probs, strict=True)}
             state_probs[EmotionState.UNCERTAIN] = 1.0 - conf
             top = STATE_ORDER[int(np.argmax(self._probs))]
             state = top if conf >= c.abstain_below else EmotionState.UNCERTAIN
@@ -263,7 +278,7 @@ class EmoteTracker:
             return None
         probs, top = {}, None
         if self._detail is not None:
-            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail)}
+            probs = {s: float(p) for s, p in zip(DETAIL_ORDER, self._detail, strict=True)}
             top = DETAIL_ORDER[int(np.argmax(self._detail))]
         dom = None if self._dominance is None else float(np.clip(self._dominance, -1, 1))
         return EmoteDetail(dominance=dom, probs=probs, top=top,

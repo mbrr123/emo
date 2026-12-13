@@ -21,6 +21,7 @@ SR = 16_000
 
 
 def input_devices() -> list[dict]:
+    """Input devices with their host API (sounddevice)."""
     import sounddevice as sd
 
     apis = sd.query_hostapis()
@@ -52,6 +53,7 @@ def record(seconds: float, device: int | str | None = None) -> np.ndarray:
 
 
 def level_report(x: np.ndarray) -> dict:
+    """Level, noise floor and clipping statistics for a recording."""
     x = np.asarray(x, dtype=np.float64)
     frame = int(0.032 * SR)
     n = len(x) // frame
@@ -77,6 +79,7 @@ def speech_share(x: np.ndarray) -> float | None:
 
 
 def verdict(rep: dict, share: float | None) -> list[str]:
+    """Plain-language advice from a level report and the VAD's speech share."""
     msgs = []
     if rep["clipped_pct"] > 0.1:
         msgs.append("CLIPPING: lower the mic input level (Windows Sound > Input > device properties).")
@@ -90,6 +93,7 @@ def verdict(rep: dict, share: float | None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: list devices, run a 5 s mic check, or record a test file."""
     ap = argparse.ArgumentParser(prog="python -m air.dashboard.miccheck")
     ap.add_argument("--list", action="store_true", help="list input devices and exit")
     ap.add_argument("--device", default=None, help="input device index or name (default: system default)")

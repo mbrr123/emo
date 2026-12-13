@@ -10,6 +10,7 @@ from air.pipeline.run import find_audio, run_batch, run_file, run_mic
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: run recordings, folders or the live microphone through the full pipeline."""
     ap = argparse.ArgumentParser(prog="python -m air.pipeline")
     ap.add_argument("audio", nargs="*", help="recordings or folders (sidecars <name>.turns.csv / .labels.csv)")
     ap.add_argument("--mic", action="store_true", help="live microphone")

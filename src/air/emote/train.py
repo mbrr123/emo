@@ -31,6 +31,7 @@ EARLY_CALL_FRACTION = 0.15  # training rows with baseline features blanked, as b
 
 # ---------------------------------------------------------------------------- data
 def load_corpus(data: Path, name: str) -> pd.DataFrame:
+    """Join labels, eGeMAPS rows and wav2vec2 arrays for one corpus."""
     lab = pd.read_csv(data / f"{name}_labels.csv")
     eg = pd.read_parquet(data / f"{name}_egemaps.parquet")
     # the front end's own __bz (from a 3 s clip, so mostly empty) is replaced by add_bz below
@@ -43,7 +44,7 @@ def load_corpus(data: Path, name: str) -> pd.DataFrame:
     df.attrs["emb"] = w["emb"][idx]
     df["corpus"] = name
     if "detail" not in df.columns:  # label tables written before the detail head existed
-        df["detail"] = [map_detail(e, bool(h)) for e, h in zip(df.emotion, df.high)]
+        df["detail"] = [map_detail(e, bool(h)) for e, h in zip(df.emotion, df.high, strict=True)]
     return df
 
 
@@ -54,6 +55,7 @@ def mark_speech(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 
 
 def add_bz(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """Offline baseline z-scores from each actor's neutral clips, with the live formula."""
     ref = df["emotion"] == "neutral"
     bz = offline_baseline_z(df, cols, reference=ref)
     spk, refm = df.speaker.to_numpy(), ref.to_numpy()
@@ -65,8 +67,59 @@ def add_bz(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     return out
 
 
+def subset(df: pd.DataFrame, mask) -> pd.DataFrame:
+    mask = np.asarray(mask)
+    d = df[mask].copy()
+    d.attrs = {k: v[mask] for k, v in df.attrs.items()}
+    return d
+
+
+def concat(*dfs: pd.DataFrame) -> pd.DataFrame:
+    """Row-concatenate frames, keeping the per-row embedding arrays in attrs aligned."""
+    keys = dfs[0].attrs.keys()
+    parts = []
+    for d in dfs:
+        d = d.copy()
+        d.attrs = {}
+        parts.append(d)
+    out = pd.concat(parts, ignore_index=True)
+    out.attrs = {k: np.concatenate([d.attrs[k] for d in dfs]) for k in keys}
+    return out
+
+
+MELD_CAST = {f"meld_{n}" for n in ("Rachel", "Ross", "Chandler", "Monica", "Joey", "Phoebe")}
+
+
+def load_meld_train(path: Path, eg_cols: list[str], calib_frac: float = 0.15):
+    """MELD train features, split by dialogue into train / calibration rows (speakers overlap: the
+    main cast is in every dialogue)."""
+    m = mark_speech(add_bz(load_corpus(path, "meld"), eg_cols), eg_cols)
+    assert not m["clip"].str.contains("meld_dev").any(), "MELD dev is the locked split"
+    dia = m["sentence"].astype(str)
+    rng = np.random.default_rng(SEED)
+    uniq = np.array(sorted(dia.unique()))
+    cal_dia = set(rng.choice(uniq, int(round(calib_frac * len(uniq))), replace=False))
+    is_cal = dia.isin(cal_dia).to_numpy()
+    return subset(m, ~is_cal), subset(m, is_cal)
+
+
+def load_mosei_split(path: Path, eg_cols: list[str], calib_frac: float = 0.15):
+    """CMU-MOSEI features split by video (one speaker each): train / calibration / development test."""
+    from air.emote.labels import mosei_test_video
+
+    m = mark_speech(add_bz(load_corpus(path, "mosei"), eg_cols), eg_cols)
+    vid = m.speaker.str[len("mosei_"):]
+    is_test = vid.map(mosei_test_video).to_numpy(bool)
+    rng = np.random.default_rng(SEED)
+    pool = np.array(sorted(set(vid[~is_test])))
+    cal_v = set(rng.choice(pool, int(round(calib_frac * len(pool))), replace=False))
+    is_cal = vid.isin(cal_v).to_numpy() & ~is_test
+    return subset(m, ~is_test & ~is_cal), subset(m, is_cal), subset(m, is_test)
+
+
 # ---------------------------------------------------------------------------- metrics
 def ccc(y: np.ndarray, p: np.ndarray) -> float:
+    """Lin's concordance correlation coefficient."""
     m = np.isfinite(y) & np.isfinite(p)
     y, p = y[m], p[m]
     vy, vp = y.var(), p.var()
@@ -75,6 +128,7 @@ def ccc(y: np.ndarray, p: np.ndarray) -> float:
 
 
 def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
+    """Expected calibration error over equal-width bins."""
     edges = np.linspace(0, 1, bins + 1)
     idx = np.clip(np.digitize(p, edges) - 1, 0, bins - 1)
     return float(sum(abs(y[idx == b].mean() - p[idx == b].mean()) * (idx == b).mean()
@@ -82,6 +136,7 @@ def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
 
 
 def speaker_bootstrap_auc(y, p, speakers, n: int = 1000, seed: int = SEED) -> tuple[float, float]:
+    """95% AUROC interval from resampling whole speakers."""
     from sklearn.metrics import roc_auc_score
 
     rng = np.random.default_rng(seed)
@@ -96,6 +151,7 @@ def speaker_bootstrap_auc(y, p, speakers, n: int = 1000, seed: int = SEED) -> tu
 
 
 def evaluate(bundle: Bundle, df: pd.DataFrame, X: np.ndarray) -> dict:
+    """Clip-level metrics for one bundle on one corpus."""
     from sklearn.metrics import balanced_accuracy_score, brier_score_loss, confusion_matrix, f1_score, roc_auc_score
 
     res: dict = {"n_clips_total": len(df)}
@@ -165,12 +221,22 @@ def evaluate(bundle: Bundle, df: pd.DataFrame, X: np.ndarray) -> dict:
 
 
 # ---------------------------------------------------------------------------- fitting
+# LightGBM capacity. "strong" (fewer leaves, bigger leaves, more L2, fewer columns per tree) trades a
+# little in-corpus fit for less memorisation of corpus-specific cues.
+REG = {
+    "base": dict(n_estimators=500, num_leaves=15, min_child_samples=20, colsample_bytree=0.4, reg_lambda=1.0),
+    "strong": dict(n_estimators=400, num_leaves=7, min_child_samples=60, colsample_bytree=0.3, reg_lambda=5.0),
+}
+REG_LEVEL = "base"
+BALANCE = False
+BLEND_CORPORA: tuple[str, ...] | None = None  # rows the pretrained A/D/V direction is fitted on
+
+
 def _lgbm_clf(**kw):
     from lightgbm import LGBMClassifier
 
-    return LGBMClassifier(n_estimators=500, learning_rate=0.03, num_leaves=15, min_child_samples=20,
-                          subsample=0.8, subsample_freq=1, colsample_bytree=0.4, reg_lambda=1.0,
-                          random_state=SEED, verbose=-1, **kw)
+    return LGBMClassifier(learning_rate=0.03, subsample=0.8, subsample_freq=1, random_state=SEED,
+                          verbose=-1, **REG[REG_LEVEL], **kw)
 
 
 def _lgbm_reg():
@@ -179,6 +245,15 @@ def _lgbm_reg():
     return LGBMRegressor(n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=20,
                          subsample=0.8, subsample_freq=1, colsample_bytree=0.4, random_state=SEED,
                          verbose=-1)
+
+
+def corpus_weight(df: pd.DataFrame) -> np.ndarray:
+    """Give every corpus (CREMA-D, MELD; augmented copies count with their source) the same total
+    weight, so the larger one does not set the decision boundary alone."""
+    c = df["corpus"].to_numpy()
+    names, counts = np.unique(c, return_counts=True)
+    per = {n: len(c) / (len(names) * k) for n, k in zip(names, counts, strict=True)}
+    return np.array([per[x] for x in c])
 
 
 def _temperature(p: np.ndarray, y: np.ndarray) -> float:
@@ -196,6 +271,7 @@ def _temperature(p: np.ndarray, y: np.ndarray) -> float:
 
 def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
                cal: pd.DataFrame, use_eg: bool = True, use_delta: bool = False) -> tuple[Bundle, callable]:
+    """Fit LightGBM heads on the train split and calibrate on the calibration split."""
     from sklearn.decomposition import PCA
     from sklearn.isotonic import IsotonicRegression
 
@@ -228,7 +304,7 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
         Xtr[np.ix_(blank, base_cols)] = np.nan
     ytr = tr.state[lab_tr].map({s: i for i, s in enumerate(TRAINED_STATES)}).to_numpy()
     ycal = cal.state[lab_cal].map({s: i for i, s in enumerate(TRAINED_STATES)}).to_numpy()
-    w = sample_weight(tr[lab_tr])
+    w = sample_weight(tr[lab_tr]) * (corpus_weight(tr[lab_tr]) if BALANCE else 1.0)
 
     state = _lgbm_clf(class_weight="balanced").fit(Xtr[lab_tr], ytr, sample_weight=w)
     shell.state_model = state
@@ -246,20 +322,26 @@ def fit_bundle(backend: str, use_bz: bool, eg_cols: list[str], tr: pd.DataFrame,
     shell.distress_calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(
         dist.predict_proba(Xcal[lab_cal])[:, 1], cal.distress[lab_cal].to_numpy())
 
+    if backend == "w2v2" and PRETRAINED_BLEND > 0:
+        shell.blend = fit_blend(shell, tr, cal, Xcal, lab_cal, PRETRAINED_BLEND)
+
     if backend == "w2v2":
         # Arousal / valence are the pretrained model's own (MSP-Podcast, natural speech) outputs.
         # A rescale onto the acted circumplex targets is fitted for the report only: it raised CCC on
         # CREMA-D but lowered cross-corpus arousal CCC on RAVDESS, so it is not shipped.
         fits = []
         for col, tgt in (("w2v2_arousal", "arousal_target"), ("w2v2_valence", "valence_target")):
-            s, _ = np.polyfit(tr[col].to_numpy(float), tr[tgt].to_numpy(float), 1)
-            sd_ratio = tr[tgt].std() / tr[col].std()  # CCC rewards matching spread
+            ok = tr[[col, tgt]].notna().all(axis=1)  # MELD: clips the encoder rejected / unlabelled
+            x_, y_ = tr.loc[ok, col].to_numpy(float), tr.loc[ok, tgt].to_numpy(float)
+            s, _ = np.polyfit(x_, y_, 1)
+            sd_ratio = y_.std() / x_.std()  # CCC rewards matching spread
             s = float(np.sign(s) * sd_ratio)
-            fits.append((s, float(tr[tgt].mean() - s * tr[col].mean())))
+            fits.append((s, float(y_.mean() - s * x_.mean())))
         shell.meta_av_rescale = (fits[0], fits[1])
         shell.av_linear = ((1.0, 0.0), (1.0, 0.0))
     else:
-        sp = tr.has_speech.to_numpy()
+        sp = tr.has_speech.to_numpy() & np.isfinite(tr.arousal_target.to_numpy(float)) \
+            & np.isfinite(tr.valence_target.to_numpy(float))  # MOSEI "ambiguous" clips have no target
         shell.av_models = (_lgbm_reg().fit(Xtr[sp], tr.arousal_target.to_numpy()[sp]),
                            _lgbm_reg().fit(Xtr[sp], tr.valence_target.to_numpy()[sp]))
 
@@ -308,7 +390,38 @@ def pretrained_zero_shot(tr: pd.DataFrame, tests: dict[str, pd.DataFrame]) -> di
     return out
 
 
+# Weight of the pretrained-only score in the shipped distress probability. Our heads reach 0.93 AUROC
+# on CREMA-D but generalise worse than the pretrained network alone (RAVDESS 0.68 vs 0.78, MELD real
+# dialogue 0.63 vs 0.67). 0.25 was chosen on RAVDESS + MELD-test (development data, not the locked
+# set): it gives up ~0.03 on CREMA-D and gains ~0.06 on RAVDESS and ~0.03 on MELD.
+PRETRAINED_BLEND = 0.25
+
+
+def fit_blend(shell: Bundle, tr: pd.DataFrame, cal: pd.DataFrame, Xcal: np.ndarray, lab_cal: np.ndarray,
+              w: float) -> dict:
+    """Blend (in standardised log-odds) the heads' calibrated distress with a 3-weight logistic on the
+    pretrained arousal / dominance / valence, then Platt-calibrate the blend on calibration speakers."""
+    from sklearn.linear_model import LogisticRegression
+
+    ok = tr[list(ADV)].notna().all(axis=1) & tr.state.notna() & tr.has_speech
+    if BLEND_CORPORA:
+        ok &= tr.corpus.isin(BLEND_CORPORA)
+    lr = LogisticRegression().fit(tr.loc[ok, list(ADV)].to_numpy(float), tr.distress[ok].to_numpy())
+    adv = cal[list(ADV)].to_numpy(float)[lab_cal]
+    good = np.isfinite(adv).all(axis=1)
+    p = np.clip(shell.distress_calibrator.predict(shell.distress_model.predict_proba(Xcal[lab_cal])[:, 1]), 1e-4, 1 - 1e-4)
+    lg = np.log(p / (1 - p))[good]
+    z = adv[good] @ lr.coef_[0]
+    blend = {"w": float(w), "coef": lr.coef_[0].tolist(), "z_mu": float(z.mean()), "z_sd": float(z.std()),
+             "l_sd": float(lg.std())}
+    sc = (1 - w) * lg / blend["l_sd"] + w * (z - blend["z_mu"]) / blend["z_sd"]
+    platt = LogisticRegression().fit(sc[:, None], cal.distress[lab_cal].to_numpy()[good])
+    blend["platt"] = (float(platt.coef_[0, 0]), float(platt.intercept_[0]))
+    return blend
+
+
 def raw_w2v2_ccc(df: pd.DataFrame, rescale=None) -> dict:
+    """CCC of the pretrained model's own arousal/valence against the circumplex targets."""
     (sa, ia), (sv, iv) = rescale or ((1.0, 0.0), (1.0, 0.0))
     a = np.clip(sa * df.w2v2_arousal.to_numpy() + ia, -1, 1)
     v = np.clip(sv * df.w2v2_valence.to_numpy() + iv, -1, 1)
@@ -328,6 +441,7 @@ SHIPPED = {"w2v2": "w2v2+egemaps+bz+w2v2delta", "egemaps": "egemaps+bz"}
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: train both bundles, evaluate and write ``eval/emote_report.json``."""
     import joblib
 
     ap = argparse.ArgumentParser()
@@ -337,7 +451,32 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--augment", type=Path, default=None,
                     help="dir with phone-band copies of the CREMA-D train/calib actors (air.emote.benchmark.telephone); "
                          "added to training and calibration rows")
+    ap.add_argument("--meld", type=Path, default=None,
+                    help="dir with MELD *train* features (meld_*): natural dialogue added to training; 15%% of its "
+                         "dialogues go to calibration")
+    ap.add_argument("--mosei", type=Path, default=None,
+                    help="dir with CMU-MOSEI features (mosei_*): videos split into train / calibration / test")
+    ap.add_argument("--mosei-test-only", action="store_true", help="report MOSEI test without training on MOSEI")
+    ap.add_argument("--extra-aug", type=Path, default=None,
+                    help="dir with randomly augmented copies (air.emote.augment): training rows only")
+    ap.add_argument("--meld-test", type=Path, default=Path("data/interim/emote_clean"),
+                    help="dir with MELD test features, reported as development data (not locked)")
+    ap.add_argument("--reg", choices=sorted(REG), default="base")
+    ap.add_argument("--blend", type=float, default=None, help="pretrained blend weight (default PRETRAINED_BLEND)")
+    ap.add_argument("--balance", action="store_true", help="equal total weight per corpus")
+    ap.add_argument("--only-shipped", action="store_true", help="fit only the shipped variants")
+    ap.add_argument("--blend-sweep", type=str, default="0.25,0.4,0.55,0.7",
+                    help="also report the shipped w2v2 bundle at these blend weights (heads unchanged)")
+    ap.add_argument("--blend-fit-on", default=None,
+                    help="comma list of corpora the pretrained A/D/V direction is fitted on (default: all training rows)")
+    ap.add_argument("--variant", action="append", default=None, help="fit only these variants (repeatable)")
     a = ap.parse_args(argv)
+    global REG_LEVEL, PRETRAINED_BLEND, BALANCE, BLEND_CORPORA
+    REG_LEVEL = a.reg
+    BLEND_CORPORA = tuple(a.blend_fit_on.split(",")) if a.blend_fit_on else None
+    BALANCE = a.balance
+    if a.blend is not None:
+        PRETRAINED_BLEND = a.blend
 
     crema, rav = load_corpus(a.data, "crema"), load_corpus(a.data, "ravdess")
     eg_cols = [c for c in egemaps_columns(list(crema.columns)) if c in rav.columns]
@@ -350,54 +489,81 @@ def main(argv: list[str] | None = None) -> None:
 
     split = type(split)(train=split.train & ~crema.speaker.isin(holdout.speakers()).to_numpy(),
                         calib=split.calib, test=split.test)
-    keep = (~rav.speaker.isin(holdout.speakers())).to_numpy()
-    attrs = {k: v[keep] for k, v in rav.attrs.items()}
-    rav = rav[keep].copy()
-    rav.attrs = attrs
+    rav = subset(rav, (~rav.speaker.isin(holdout.speakers())).to_numpy())
 
-    def part(mask):
-        d = crema[mask].copy()
-        d.attrs = {k: v[mask] for k, v in crema.attrs.items()}
-        return d
-
-    tr, cal, te = part(split.train), part(split.calib), part(split.test)
+    tr, cal, te = subset(crema, split.train), subset(crema, split.calib), subset(crema, split.test)
     if a.augment is not None:
         aug = mark_speech(add_bz(load_corpus(a.augment, "crema"), eg_cols), eg_cols)
         aug["clip"] = aug["clip"] + "__tel"
-
-        def sub(df, speakers):
-            m = df.speaker.isin(speakers).to_numpy()
-            d = df[m].copy()
-            d.attrs = {k: v[m] for k, v in df.attrs.items()}
-            return d
-
-        def cat(x, y):
-            ax, ay = x.attrs, y.attrs
-            x, y = x.copy(), y.copy()
-            x.attrs = y.attrs = {}
-            d = pd.concat([x, y], ignore_index=True)
-            d.attrs = {k: np.concatenate([ax[k], ay[k]]) for k in ax}
-            return d
-
-        tr = cat(tr, sub(aug, set(tr.speaker)))
-        cal = cat(cal, sub(aug, set(cal.speaker)))
+        tr = concat(tr, subset(aug, aug.speaker.isin(set(tr.speaker)).to_numpy()))
+        cal = concat(cal, subset(aug, aug.speaker.isin(set(cal.speaker)).to_numpy()))
+    if a.meld is not None:
+        mtr, mcal = load_meld_train(a.meld, eg_cols)
+        tr, cal = concat(tr, mtr), concat(cal, mcal)
+    mosei_test = None
+    if a.mosei is not None:
+        motr, mocal, mosei_test = load_mosei_split(a.mosei, eg_cols)
+        if not a.mosei_test_only:
+            tr, cal = concat(tr, motr), concat(cal, mocal)
+    if a.extra_aug is not None:
+        train_ids = set(tr["clip"])
+        for name in ("crema", "meld"):
+            if not (a.extra_aug / f"{name}_labels.csv").exists():
+                continue
+            x = mark_speech(add_bz(load_corpus(a.extra_aug, name), eg_cols), eg_cols)
+            x = subset(x, x["clip"].isin(train_ids).to_numpy())  # never a calibration or test clip
+            x["clip"] = x["clip"] + "__aug"
+            tr = concat(tr, x)
     holdout.assert_clean(tr.speaker.unique())
     holdout.assert_clean(cal.speaker.unique())
+    assert not set(tr.speaker[tr.corpus == "crema"]) & set(te.speaker), "CREMA-D test actor in training"
+    tests = {"crema_test": te, "ravdess": rav}
+    if a.meld_test is not None and (a.meld_test / "meld_labels.csv").exists():
+        mt = mark_speech(add_bz(load_corpus(a.meld_test, "meld"), eg_cols), eg_cols)
+        tests["meld_test"] = mt
+        tests["meld_test_noncast"] = subset(mt, (~mt.speaker.isin(MELD_CAST)).to_numpy())
+    if mosei_test is not None:
+        tests["mosei_test"] = mosei_test
     report: dict = {
         "augmentation": None if a.augment is None else f"phone-band copies from {a.augment} added to train and calibration",
+        "extra_augmentation": None if a.extra_aug is None else f"random-chain copies from {a.extra_aug} (training only)",
+        "meld_train": None if a.meld is None else str(a.meld),
+        "mosei_train": None if (a.mosei is None or a.mosei_test_only) else str(a.mosei),
+        "regularisation": a.reg, "pretrained_blend": PRETRAINED_BLEND, "corpus_balance": a.balance,
+        "blend_fit_on": BLEND_CORPORA,
+        "n_train_rows": int(len(tr)), "n_calib_rows": int(len(cal)),
         "split": {"train_speakers": int(tr.speaker.nunique()), "calib_speakers": int(cal.speaker.nunique()),
                   "test_speakers": int(te.speaker.nunique()), "test_speaker_ids": sorted(te.speaker.unique())},
         "n_egemaps_features": len(eg_cols),
         "pretrained_w2v2_raw": {"crema_test": raw_w2v2_ccc(te), "ravdess": raw_w2v2_ccc(rav)},
-        "pretrained_zero_shot": pretrained_zero_shot(tr, {"crema_test": te, "ravdess": rav}),
+        "pretrained_zero_shot": pretrained_zero_shot(tr, tests),
         "provenance": "acted corpora (CREMA-D, RAVDESS): test evidence only, not real-world validation",
         "variants": {},
     }
     a.models.mkdir(parents=True, exist_ok=True)
     for name, (backend, use_bz, use_eg, use_delta) in VARIANTS.items():
+        if a.only_shipped and name not in SHIPPED.values():
+            continue
+        if a.variant and name not in a.variant:
+            continue
         bundle, X_of = fit_bundle(backend, use_bz, eg_cols, tr, cal, use_eg, use_delta)
-        report["variants"][name] = {"crema_test": evaluate(bundle, te, X_of(te)),
-                                    "ravdess": evaluate(bundle, rav, X_of(rav))}
+        report["variants"][name] = {k: evaluate(bundle, d, X_of(d)) for k, d in tests.items()}
+        if backend == "w2v2" and name == SHIPPED["w2v2"] and a.blend_sweep:
+            lab_cal = (cal.state.notna() & cal.has_speech).to_numpy()
+            Xcal, chosen = X_of(cal), bundle.blend
+            sweep = {}
+            try:
+                for w in (float(x) for x in a.blend_sweep.split(",")):
+                    bundle.blend = fit_blend(bundle, tr, cal, Xcal, lab_cal, w)
+                    sweep[w] = {k: {m: evaluate(bundle, d, X_of(d))[m] for m in ("distress_auroc", "quiet_distress_auroc")}
+                                for k, d in tests.items()}
+                    print("blend", w, {k: round(v["distress_auroc"], 3) for k, v in sweep[w].items()}, flush=True)
+            except Exception as e:  # a report without the sweep beats no report
+                import traceback
+                traceback.print_exc()
+                sweep["error"] = repr(e)
+            report["blend_sweep"] = sweep
+            bundle.blend = chosen
         if name == SHIPPED["w2v2"]:
             resc = bundle.meta["av_rescale_not_shipped"]
             report["w2v2_rescaled_to_proxy_not_shipped"] = {

@@ -28,6 +28,7 @@ class _Cfg(BaseModel):
 
 
 class ActionWeights(_Cfg):
+    """Linear weights for one action's score."""
     bias: float = 0.0
     distress: float = 0.0
     forecast_rise: float = 0.0
@@ -50,6 +51,7 @@ class ActionWeights(_Cfg):
 
 
 class ExplanationConfig(_Cfg):
+    """Local LLM explanation settings (backend, model, timeout)."""
     enabled: bool = True
     backend: Literal["ollama", "llamacpp", "none"] = "ollama"
     model: str = "qwen3:4b"
@@ -63,6 +65,7 @@ class ExplanationConfig(_Cfg):
 
 
 class HamiltonConfig(_Cfg):
+    """HAMILTON ranker configuration loaded from ``config/hamilton.yaml``."""
     recency_tau_s: float = Field(30.0, gt=0)
     missing_state_distress: float = Field(1.0, ge=0, le=1)
     trend_window_s: float = Field(10.0, gt=0)  # temporal context: how far back trend / sustained look
@@ -82,6 +85,7 @@ class HamiltonConfig(_Cfg):
 
 
 def load_config(path: str | Path | None = None) -> HamiltonConfig:
+    """Load and validate ``config/hamilton.yaml`` (or ``path``)."""
     p = Path(path) if path is not None else DEFAULT_PATH
     data = yaml.safe_load(p.read_text()) or {}
     return HamiltonConfig(**data)

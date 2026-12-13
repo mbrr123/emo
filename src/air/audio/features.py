@@ -56,7 +56,7 @@ class LldExtractor:
             abs_t = x_start / self.sr + starts
             keep = abs_t >= hop_start_s - 1e-9
             vals = df.to_numpy(dtype=np.float64)[keep]
-            for t, row in zip(abs_t[keep], vals):
+            for t, row in zip(abs_t[keep], vals, strict=True):
                 self._times.append(float(t))
                 self._rows.append(row)
         self._pos += len(hop)
@@ -97,6 +97,7 @@ def aggregate(columns: list[str], frames: np.ndarray, speech: np.ndarray) -> dic
 
 
 def semitone_to_hz(st: float) -> float:
+    """Convert openSMILE's F0 in semitones above 27.5 Hz back to Hz."""
     return 27.5 * 2 ** (st / 12.0)
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,7 @@ from air.emote.labels import load_crema, load_meld, load_ravdess
 
 
 def telephone(x: np.ndarray, sr: int = 16_000) -> np.ndarray:
+    """Simulate a phone channel: 8 kHz, 300-3400 Hz band-pass, mu-law, back to 16 kHz."""
     from scipy.signal import butter, resample_poly, sosfilt
 
     y = resample_poly(x, 1, 2)  # 8 kHz
@@ -48,7 +50,8 @@ def clean(x: np.ndarray, sr: int = 16_000, max_s: float = 8.0) -> np.ndarray:
 CHANNELS = {"telephone": telephone, "clean": clean}
 
 
-def extract(tables: dict[str, pd.DataFrame], out: Path, channel) -> None:
+def extract(tables: dict[str, pd.DataFrame], out: Path, channel: Callable[[np.ndarray], np.ndarray] | None) -> None:
+    """Extract features for every corpus with the channel applied."""
     out.mkdir(parents=True, exist_ok=True)
     for name, t in tables.items():
         t.drop(columns=["path"]).to_csv(out / f"{name}_labels.csv", index=False)
@@ -57,6 +60,7 @@ def extract(tables: dict[str, pd.DataFrame], out: Path, channel) -> None:
 
 
 def evaluate_bundles(data: Path, models: Path) -> dict:
+    """Score both shipped bundles on the extracted features."""
     import joblib
 
     from air.emote.features import bz_columns
@@ -90,15 +94,16 @@ SHIPPED = {"w2v2": "w2v2+egemaps+bz+w2v2delta", "egemaps": "egemaps+bz"}
 
 
 def render(rep: dict, clean: dict, channel: str) -> str:
+    """Markdown report comparing clean and channel-degraded results."""
     L = [f"# EMOTE under a {channel} channel", "",
          "**Data provenance.** Acted speech (CREMA-D test actors, RAVDESS) passed through a simulated channel. "
          "A stress test of the pretrained model and our heads, not real-world validation.", "",
          "| Backend / corpus | " + " | ".join(k[1] + " clean → " + channel for k in KEYS) + " |",
          "|---|" + "---|" * len(KEYS)]
     for k, r in rep.items():
-        ship, corpus = k.split("/")
         if k.startswith("_"):
             continue
+        ship, corpus = k.split("/")
         c = clean["variants"][SHIPPED[ship]].get(corpus)
         if c is None or channel == "clean":  # no clean reference (e.g. MELD): values only
             L.append(f"| {k} | " + " | ".join(f"{r[m]:.3f}" for m, _ in KEYS) + " |")
@@ -128,6 +133,7 @@ def zero_shot(data: Path, coef: list[float]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: run the channel benchmark and write ``eval/emote_benchmark_<channel>.md``."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--channel", choices=sorted(CHANNELS), default="telephone")
     ap.add_argument("--crema", type=Path, default=Path("data/raw/crema-d"))

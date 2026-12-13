@@ -55,6 +55,12 @@ def _pauses(speech: np.ndarray, frame_s: float, min_pause_s: float = 0.2) -> tup
 
 
 class FrontEnd:
+    """Turns 1 s audio hops into ``Observation`` objects over a rolling 5 s window.
+
+    Per hop: VAD, incremental eGeMAPS LLDs, speech rate, quality flags and the adaptive baseline.
+    EMOTE feeds its distress estimate back through ``set_distress_feedback`` so the baseline freezes
+    while the caller is distressed.
+    """
     def __init__(
         self,
         call_id: str,

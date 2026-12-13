@@ -25,6 +25,7 @@ MIN_SAMPLES = int(0.5 * SAMPLE_RATE)
 
 @dataclass(frozen=True)
 class EncoderOutput:
+    """Pretrained wav2vec2 outputs for one window: dimensional A/D/V and the pooled embedding."""
     arousal: float  # -1..1
     dominance: float
     valence: float
@@ -32,10 +33,12 @@ class EncoderOutput:
 
 
 def onnx_path() -> Path:
+    """Path of the wav2vec2 ONNX file (``AIR_W2V2_ONNX`` overrides the default)."""
     return Path(os.environ.get("AIR_W2V2_ONNX", DEFAULT_ONNX))
 
 
 def available() -> bool:
+    """True if onnxruntime is installed and the ONNX model file exists."""
     try:
         import onnxruntime  # noqa: F401
     except ImportError:
@@ -48,6 +51,7 @@ def _to_pm1(x: float) -> float:
 
 
 class W2v2Encoder:
+    """audEERING wav2vec2 MSP-dim emotion model run through onnxruntime (no torch)."""
     def __init__(self, path: str | Path | None = None, threads: int | None = None):
         import onnxruntime as ort
 

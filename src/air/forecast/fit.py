@@ -22,15 +22,18 @@ _EPS = 1e-4
 
 
 def obs_matrix(df: pd.DataFrame) -> np.ndarray:
+    """Observation matrix [logit(distress), arousal] for ticks."""
     p = df.distress_prob.clip(_EPS, 1 - _EPS).to_numpy()
     return np.column_stack([np.log(p / (1 - p)), df.arousal.to_numpy()])
 
 
 def usable(df: pd.DataFrame, min_reliability: float) -> pd.DataFrame:
+    """Ticks fit for fitting: labelled, baseline ready and reliable audio."""
     return df[df.state_window.notna() & df.baseline_ready & (df.audio_reliability >= min_reliability)].copy()
 
 
 def fit(ticks: pd.DataFrame, base: ForecastParams | None = None) -> tuple[ForecastParams, dict]:
+    """Fit the observation model (per-state emissions and speaker offset); transitions stay a prior."""
     base = base or ForecastParams()
     d = usable(ticks, base.min_reliability)
     Y = obs_matrix(d)
@@ -43,7 +46,7 @@ def fit(ticks: pd.DataFrame, base: ForecastParams | None = None) -> tuple[Foreca
     offsets = dev.groupby(level="speaker").mean()
     spk_cov = np.cov(offsets.to_numpy().T) if len(offsets) > 2 else np.diag([0.3, 0.02])
     # within-speaker residuals around the speaker-state mean
-    d_res = d[["y0", "y1"]].to_numpy() - ss.loc[list(zip(d.speaker, d.state_window))].to_numpy()
+    d_res = d[["y0", "y1"]].to_numpy() - ss.loc[list(zip(d.speaker, d.state_window, strict=True))].to_numpy()
     d[["r0", "r1"]] = d_res
     emissions, info = {}, {"n_ticks": len(d), "n_speakers": int(d.speaker.nunique()), "per_state": {}}
     for s in STATES:
@@ -70,6 +73,7 @@ def fit(ticks: pd.DataFrame, base: ForecastParams | None = None) -> tuple[Foreca
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI: fit on calibration ticks and write ``config/forecast.yaml``."""
     ap = argparse.ArgumentParser()
     ap.add_argument("ticks", type=Path)
     ap.add_argument("--out", type=Path, default=DEFAULT_PATH)

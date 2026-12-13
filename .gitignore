@@ -11,6 +11,8 @@ dist/
 # Datasets and audio stay out of git (download scripts go in data/README.md)
 data/raw/
 data/interim/
+# locked demo-call audio; rebuild with python -m air.evaluation.demo_calls
+data/demo_calls/
 *.wav
 *.flac
 *.mp3

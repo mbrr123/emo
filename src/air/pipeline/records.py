@@ -31,13 +31,17 @@ import math
 import threading
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from air.contracts import GAUGES, EmotionState, Observation, SafetyDecision
+from air.contracts import GAUGES, EmoteState, EmotionState, Observation, SafetyDecision
+
+if TYPE_CHECKING:
+    from air.hamilton.agent import HamiltonOutput
 
 RECORD_SCHEMA = "air.pipeline/1"
 
 
-def _num(x):
+def _num(x: object) -> object:
     if isinstance(x, bool) or x is None:
         return x
     if isinstance(x, (int, float)):
@@ -46,6 +50,7 @@ def _num(x):
 
 
 def decision_fields(d: SafetyDecision) -> dict:
+    """Flat columns for a SafetyDecision."""
     return {
         "mode": d.mode.value,
         "rule": d.rule.value,
@@ -56,9 +61,10 @@ def decision_fields(d: SafetyDecision) -> dict:
     }
 
 
-def build_record(obs: Observation, state, decision: SafetyDecision, ham_out, *, muted_fraction: float,
+def build_record(obs: Observation, state: EmoteState | None, decision: SafetyDecision, ham_out: HamiltonOutput, *, muted_fraction: float,
                  script_step: str | None, label: str | None, backend: str | None,
                  forecaster_active: bool | None, timing: dict[str, float], keep_state_json: bool = True) -> dict:
+    """One flat, JSON-serialisable row for a tick (see the module docstring for the columns)."""
     rec: dict = {
         "kind": "tick", "schema": RECORD_SCHEMA, "call": obs.call_id, "seq": obs.seq, "t": obs.t,
         "wall_time": time.time(),
@@ -109,6 +115,7 @@ def build_record(obs: Observation, state, decision: SafetyDecision, ham_out, *, 
 
 
 def watchdog_record(call_id: str, decision: SafetyDecision, t: float | None) -> dict:
+    """Row written when the watchdog changes the mode while the pipeline produced no tick."""
     return {"kind": "watchdog", "schema": RECORD_SCHEMA, "call": call_id, "t": t, "wall_time": time.time(),
             **decision_fields(decision)}
 
