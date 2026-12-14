@@ -55,8 +55,11 @@ class SafetyConfig(BaseModel):
     # baseline is ready the rules above apply unchanged (first readings spike on calm openings).
     ready_distress_deescalate: float = Field(0.3, ge=0, le=1)
     ready_distress_handoff: float = Field(0.5, ge=0, le=1)
-    ready_instant_k: int = Field(2, ge=1)
-    ready_instant_n: int = Field(3, ge=1)
+    ready_instant_k: int = Field(3, ge=1)
+    ready_instant_n: int = Field(4, ge=1)
+    # per-tick readings must reach this (0.6, MBRR 2026-12-14): 2-of-3 at 0.5 handed off 2 of 8 calm
+    # LibriSpeech calls, 3-of-4 at 0.6 none (1 of 12 acted calls then never handed off)
+    ready_instant_threshold: float = Field(0.6, ge=0, le=1)
     ready_exit_distress: float = Field(0.2, ge=0, le=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)
     exit_dwell_s: float = Field(10.0, ge=0)

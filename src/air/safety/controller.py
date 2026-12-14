@@ -200,7 +200,7 @@ class SafetyController:
                 self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
                 self._agit_hist.append(agitated_vs_baseline(state, cfg))
                 if state.distress_instant is not None:
-                    self._inst_hist.append(state.distress_instant >= cfg.ready_distress_handoff)
+                    self._inst_hist.append(state.distress_instant >= cfg.ready_instant_threshold)
                 if state.audio_reliability < cfg.low_reliability:
                     self._low_rel_since = self._low_rel_since if self._low_rel_since is not None else now
                 else:
@@ -266,7 +266,7 @@ class SafetyController:
                 return _Verdict(
                     Mode.HANDOFF, Rule.DISTRESS,
                     f"Distress {s.distress_prob:.2f} >= {cfg.ready_distress_handoff} and {inst} of last "
-                    f"{len(self._inst_hist)} readings >= {cfg.ready_distress_handoff}",
+                    f"{len(self._inst_hist)} readings >= {cfg.ready_instant_threshold}",
                     {"distress_prob": s.distress_prob, "hits": float(inst)}, cause="model_distress",
                 )
         hits = sum(self._distress_hist)

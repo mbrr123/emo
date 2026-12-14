@@ -258,12 +258,14 @@ def _inst(sim, distress, instant, ready=True):
     return sim.ctl.tick(sim.now)
 
 
-def test_ready_bands_deescalate_from_0_3_and_hand_off_at_0_5_on_two_readings():
+def test_ready_bands_deescalate_from_0_3_and_hand_off_at_0_5_on_three_of_four_readings():
     sim = Sim()
     assert _inst(sim, 0.1, 0.1).mode is Mode.NORMAL
     assert _inst(sim, 0.32, 0.35).mode is Mode.DEESCALATE       # 0.3-0.5 band
-    assert _inst(sim, 0.55, 0.9).mode is Mode.DEESCALATE        # one reading >= 0.5: not yet
-    d = _inst(sim, 0.6, 0.7)                                    # second reading within 3: hand off
+    assert _inst(sim, 0.55, 0.9).mode is Mode.DEESCALATE        # one reading >= 0.6: not yet
+    assert _inst(sim, 0.58, 0.55).mode is Mode.DEESCALATE       # 0.55 < 0.6 does not count
+    assert _inst(sim, 0.6, 0.7).mode is Mode.DEESCALATE         # two of four
+    d = _inst(sim, 0.62, 0.65)                                  # three of last four: hand off
     assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
 
 

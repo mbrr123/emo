@@ -32,12 +32,13 @@ agitation_n: 5
 # Hysteresis: entering a stricter mode is immediate; leaving needs exit_dwell_s
 # continuously below the lower thresholds.
 exit_distress: 0.3
-# Once the caller's baseline is ready (MBRR 2026-12-14): 0.3-0.5 de-escalate, >= 0.5 hand off when 2 of the
-# last 3 per-second readings also reach 0.5 (about 2 s), relax below 0.2. Before that, the rules above.
+# Once the caller's baseline is ready (MBRR 2026-12-14): 0.3-0.5 de-escalate, >= 0.5 hand off when 3 of the
+# last 4 per-second readings reach 0.6 (about 3 s), relax below 0.2. Before that, the rules above.
 ready_distress_deescalate: 0.3
 ready_distress_handoff: 0.5
-ready_instant_k: 2
-ready_instant_n: 3
+ready_instant_k: 3
+ready_instant_n: 4
+ready_instant_threshold: 0.6
 ready_exit_distress: 0.2
 exit_forecast: 0.35
 exit_dwell_s: 10.0
