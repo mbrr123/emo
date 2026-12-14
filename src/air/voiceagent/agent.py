@@ -43,7 +43,8 @@ log = logging.getLogger(__name__)
 # (the collector has no authority to restructure), none of HAMILTON's banned phrases.
 _LLM_BLOCK = re.compile(
     r"\d|emi|instal|plan|extend|extension|waive|reduc|lower|discount|offer|settle|fee|rupee|interest|"
-    r"legal|court|police|must pay|immediately|final notice|consequence", re.I)
+    r"legal|court|police|must pay|immediately|final notice|consequence|"
+    r"option|solution|pay|amount|burden|loan|debt|due|account|money", re.I)
 
 
 def llm_line_ok(text: str | None, max_chars: int = 240) -> bool:

@@ -39,7 +39,7 @@ def test_offer_never_names_a_plan_or_amount(cfg):
     s = Script(cfg)
     for _ in range(4):
         s.next_line("normal", "continue")
-    texts = [s.next_line("deescalate", "offer_restructuring").text for _ in range(cfg.max_offers)]
+    texts = [s.next_line("normal", "offer_restructuring", 0.35).text for _ in range(cfg.max_offers)]
     for t in texts:
         assert not any(ch.isdigit() for ch in t)
         assert "colleague" in t.lower()
@@ -47,7 +47,25 @@ def test_offer_never_names_a_plan_or_amount(cfg):
             assert word not in t.lower()
     assert s.step == "negotiation"
     # past max_offers it falls back to an empathetic line
-    assert s.next_line("deescalate", "offer_restructuring").kind == "gentle"
+    assert s.next_line("normal", "offer_restructuring", 0.35).kind == "gentle"
+    assert s.next_line("deescalate", "offer_restructuring").kind == "gentle"  # never an offer while upset
+
+
+def test_deescalate_never_talks_money_and_resumes_the_script(cfg):
+    """MBRR 2026-12-14: while de-escalating, check in only; the script waits and resumes after."""
+    s = Script(cfg)
+    while s.step != "reminder":
+        s.next_line("normal", "continue")
+    i = (s.step_i, s.line_i)
+    for _ in range(5):
+        ln = s.next_line("deescalate", "slow_down_empathise", 0.45)
+        assert ln.kind == "gentle"
+        low = ln.text.lower()
+        assert not any(ch.isdigit() for ch in low)
+        for w in ("emi", "pay", "amount", "rupee", "overdue", "pending", "date"):
+            assert w not in low, (w, ln.text)
+    assert (s.step_i, s.line_i) == i
+    assert s.next_line("normal", "continue").text.startswith("Thank you for confirming")
 
 
 def test_handoff_line_ends_script(cfg):

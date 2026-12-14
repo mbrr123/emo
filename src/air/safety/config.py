@@ -47,6 +47,17 @@ class SafetyConfig(BaseModel):
     agitation_n: int = Field(5, ge=1)
 
     exit_distress: float = Field(0.3, ge=0, le=1)
+
+    # Once the caller's baseline is ready (MBRR 2026-12-14): de-escalate from ready_distress_deescalate
+    # (0.3), hand off from ready_distress_handoff (0.5) when at least ready_instant_k of the last
+    # ready_instant_n per-tick readings (EmoteState.distress_instant) also reach it, so a single blip held
+    # up by EMOTE's slow fall cannot hand off; relax de-escalation below ready_exit_distress. Before the
+    # baseline is ready the rules above apply unchanged (first readings spike on calm openings).
+    ready_distress_deescalate: float = Field(0.3, ge=0, le=1)
+    ready_distress_handoff: float = Field(0.5, ge=0, le=1)
+    ready_instant_k: int = Field(2, ge=1)
+    ready_instant_n: int = Field(3, ge=1)
+    ready_exit_distress: float = Field(0.2, ge=0, le=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)
     exit_dwell_s: float = Field(10.0, ge=0)
     latch_handoff: bool = True
@@ -63,6 +74,10 @@ class SafetyConfig(BaseModel):
             raise ValueError("exit_forecast must be <= forecast_deescalate (hysteresis band)")
         if self.distress_deescalate > self.distress_handoff:
             raise ValueError("distress_deescalate must be <= distress_handoff")
+        if not self.ready_exit_distress <= self.ready_distress_deescalate <= self.ready_distress_handoff:
+            raise ValueError("need ready_exit_distress <= ready_distress_deescalate <= ready_distress_handoff")
+        if self.ready_instant_k > self.ready_instant_n:
+            raise ValueError("ready_instant_k must be <= ready_instant_n")
         return self
 
 

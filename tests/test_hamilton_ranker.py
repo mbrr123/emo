@@ -83,10 +83,11 @@ def test_rising_distress_moves_away_from_continue():
     assert calm.best is Action.CONTINUE and rising.best is not Action.CONTINUE
 
 
-def test_deescalate_mode_prefers_restructuring_during_payment_talk_unless_just_deescalated():
+def test_deescalate_mode_never_offers_restructuring():
     m = MODE_MASKS[Mode.DEESCALATE]
+    assert Action.OFFER_RESTRUCTURING not in m.allowed
     assert rank(m, extract_features(state(0.4, 0.4), None, "payment_discussion", CFG), CFG).best \
-        is Action.OFFER_RESTRUCTURING
+        is Action.SLOW_DOWN
     assert rank(m, extract_features(state(0.4, 0.4), 0.0, "payment_discussion", CFG), CFG).best \
         is Action.SLOW_DOWN
 

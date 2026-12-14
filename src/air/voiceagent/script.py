@@ -57,6 +57,9 @@ class Script:
 
     GENTLE_IN_NORMAL_AT = 0.3
 
+    # steps whose lines are about money: never spoken (gentle or not) while de-escalating
+    MONEY_STEPS = ("reminder", "payment_discussion", "negotiation", "closing")
+
     def __init__(self, cfg: VoiceAgentConfig, mock: dict[str, Any] | None = None) -> None:
         if mock is None:
             from air.hamilton.tools import load_mock
@@ -118,18 +121,31 @@ class Script:
         step = self.step
         raised = distress is not None and distress >= self.GENTLE_IN_NORMAL_AT
         if (action == "offer_restructuring" and self.offers_made < self.cfg.max_offers
-                and (mode != "normal" or raised)):
+                and mode == "normal" and raised):
             text = self.fmt(self.cfg.offer[min(self.offers_made, len(self.cfg.offer) - 1)])
             self.offers_made += 1
             self._jump("negotiation")
             return Line(text, "offer", step, calm=True)
         if mode == "deescalate" or (action in ("slow_down_empathise", "offer_restructuring") and raised):
+            opener = self.cfg.empathy[self.empathy_i % len(self.cfg.empathy)]
+            if self.in_follow_up or step in self.MONEY_STEPS:
+                # No money talk while the caller is upset: check in, and do not move the script on. It
+                # resumes at the same line once the controller is back to normal.
+                gl = self.cfg.follow_up.gentle
+                gentle = self.fmt(gl[self.follow_i % len(gl)])
+                self.follow_i += 1
+                self.empathy_i += 1
+                return Line(f"{opener} {gentle}", "gentle", step, calm=True, parts=(opener, gentle))
             gl = self.cfg.script[step].gentle
             gentle = self.fmt(gl[min(self.line_i, len(gl) - 1)])
-            opener = self.cfg.empathy[self.empathy_i % len(self.cfg.empathy)]
             self.empathy_i += 1
             self._advance()
             return Line(f"{opener} {gentle}", "gentle", step, calm=True, parts=(opener, gentle))
+        if self.in_follow_up:
+            nl = self.cfg.follow_up.normal
+            text = self.fmt(nl[self.follow_i % len(nl)])
+            self.follow_i += 1
+            return Line(text, "script", step)
         nl = self.cfg.script[step].normal
         text = self.fmt(nl[min(self.line_i, len(nl) - 1)])
         self._advance()

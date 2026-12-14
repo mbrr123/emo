@@ -235,6 +235,10 @@ class EmoteState(_Model):
     state: EmotionState
     state_probs: dict[EmotionState, float] = Field(default_factory=dict)
     distress_prob: float = Field(ge=0.0, le=1.0)
+    # This tick's own (unsmoothed) distress reading; None when the tick produced no new estimate
+    # (silence, agent speaking, too little speech). The safety controller uses it to require more than
+    # a one-second blip before a handoff once distress_prob decays slowly.
+    distress_instant: float | None = Field(default=None, ge=0.0, le=1.0)
     confidence: float = Field(ge=0.0, le=1.0)
     audio_reliability: float = Field(ge=0.0, le=1.0)
     baseline_ready: bool = False
@@ -304,7 +308,9 @@ class ActionMask(_Model):
 MODE_MASKS: dict[Mode, ActionMask] = {
     Mode.NORMAL: ActionMask.of(Action),
     Mode.DEESCALATE: ActionMask.of(
-        [Action.SLOW_DOWN, Action.OFFER_RESTRUCTURING, Action.HUMAN_HANDOFF]
+        # No restructuring offers while the caller is upset (MBRR 2026-12-14: no money talk while
+        # de-escalating; the collector has no authority to negotiate).
+        [Action.SLOW_DOWN, Action.HUMAN_HANDOFF]
     ),
     Mode.HANDOFF: ActionMask.of([Action.HUMAN_HANDOFF]),
 }

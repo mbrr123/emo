@@ -138,6 +138,7 @@ class SafetyController:
             self._operator: str | None = None
             self._distress_hist: deque[bool] = deque(maxlen=self.cfg.distress_n)
             self._agit_hist: deque[bool] = deque(maxlen=self.cfg.agitation_n)
+            self._inst_hist: deque[bool] = deque(maxlen=self.cfg.ready_instant_n)
             self._low_rel_since: float | None = None
             self._low_conf_since: float | None = None
             self._mode = Mode.DEESCALATE  # until the first valid update arrives
@@ -198,6 +199,8 @@ class SafetyController:
                 self._last_rx = now
                 self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
                 self._agit_hist.append(agitated_vs_baseline(state, cfg))
+                if state.distress_instant is not None:
+                    self._inst_hist.append(state.distress_instant >= cfg.ready_distress_handoff)
                 if state.audio_reliability < cfg.low_reliability:
                     self._low_rel_since = self._low_rel_since if self._low_rel_since is not None else now
                 else:
@@ -257,8 +260,17 @@ class SafetyController:
             )
 
         # Rule 2: detected distress
+        if s.baseline_ready:
+            inst = sum(self._inst_hist)
+            if s.distress_prob >= cfg.ready_distress_handoff and inst >= cfg.ready_instant_k:
+                return _Verdict(
+                    Mode.HANDOFF, Rule.DISTRESS,
+                    f"Distress {s.distress_prob:.2f} >= {cfg.ready_distress_handoff} and {inst} of last "
+                    f"{len(self._inst_hist)} readings >= {cfg.ready_distress_handoff}",
+                    {"distress_prob": s.distress_prob, "hits": float(inst)}, cause="model_distress",
+                )
         hits = sum(self._distress_hist)
-        if hits >= cfg.distress_k:
+        if hits >= cfg.distress_k:  # also after the baseline is ready: backstop if no per-tick readings arrive
             return _Verdict(
                 Mode.HANDOFF, Rule.DISTRESS,
                 f"Distress >= {cfg.distress_handoff} in {hits} of last {len(self._distress_hist)} updates",
@@ -281,9 +293,10 @@ class SafetyController:
             trig["p_distress_15s"] = p15_seen  # logged for the audit trail in every policy
         shaky = (not s.baseline_ready and s.confidence < cfg.deescalate_min_confidence_pre_baseline
                  and s.distress_prob < cfg.distress_handoff)
-        if s.distress_prob >= cfg.distress_deescalate and not shaky:
+        de_at = cfg.ready_distress_deescalate if s.baseline_ready else cfg.distress_deescalate
+        if s.distress_prob >= de_at and not shaky:
             return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
-                            f"Distress risk rising: EMOTE distress {s.distress_prob:.2f} >= {cfg.distress_deescalate}",
+                            f"Distress risk rising: EMOTE distress {s.distress_prob:.2f} >= {de_at}",
                             trig, cause="model_distress")
         if p15 is not None and p15 >= cfg.forecast_deescalate:
             return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
@@ -298,8 +311,9 @@ class SafetyController:
                             trig, cause="acoustic")
 
         blockers = []
-        if s.distress_prob >= cfg.exit_distress:
-            blockers.append(f"distress {s.distress_prob:.2f} not below {cfg.exit_distress}")
+        exit_at = cfg.ready_exit_distress if s.baseline_ready else cfg.exit_distress
+        if s.distress_prob >= exit_at:
+            blockers.append(f"distress {s.distress_prob:.2f} not below {exit_at}")
         if p15 is not None and p15 >= cfg.exit_forecast:
             blockers.append(f"forecast {p15:.2f} not below {cfg.exit_forecast}")
         if agit:

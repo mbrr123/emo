@@ -418,7 +418,7 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
     with a:
         st.markdown(cv.emote_card(last), unsafe_allow_html=True)
         st.plotly_chart(distress_gauge(last).update_layout(height=170).update_traces(number={"font": {"size": 30}}), width="stretch", key="fc_gauge")
-        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.distress_deescalate), unsafe_allow_html=True)
+        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.ready_distress_deescalate if last.get("baseline_ready") else SAFETY.distress_deescalate), unsafe_allow_html=True)
     with b:
         st.plotly_chart(cv.forecast_fig(last if show_forecast else {}), width="stretch", key="fc_fore")
         st.markdown(f"<div class='kv'>{cv.regime_text(last) if show_forecast else 'forecast hidden'}<br>"
@@ -468,7 +468,7 @@ def emote_detail(ticks: list[dict]) -> None:
                         f"HAMILTON <b>{last.get('executed')}</b></div>", unsafe_allow_html=True)
     with b:
         st.plotly_chart(distress_gauge(last), width="stretch", key="gauge")
-        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.distress_deescalate), unsafe_allow_html=True)
+        st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.ready_distress_deescalate if last.get("baseline_ready") else SAFETY.distress_deescalate), unsafe_allow_html=True)
         if show_ctrl:
             st.markdown(cv.why_html(last), unsafe_allow_html=True)
     with c:

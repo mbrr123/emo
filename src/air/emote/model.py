@@ -149,6 +149,16 @@ class TrackerConfig:
     # 40 stitched calls 0.859 -> 0.876, calm intro in normal mode 35% -> 52%, protection unchanged.
     smooth: float = 0.35
     silence_decay_per_s: float = 0.97
+    # Rise fast, fall slowly (MBRR 2026-12-14: anger builds in a second, calming down takes time).
+    # Once the caller's baseline is ready, a tick whose distress is above the running value is blended
+    # with weight smooth_rise, one below it with smooth_fall (0.08: from 0.8 it halves in ~8 s and is
+    # below 0.3 after ~12 s of calm speech). State probs and arousal/valence use the same weight, so
+    # the state label decays with the distress. Before the baseline is ready the symmetric ``smooth``
+    # applies, as in AIR1Release1. None disables (symmetric always).
+    smooth_rise: float | None = 0.6
+    smooth_fall: float | None = 0.08
+    # The dashboard's "right now" number: rises instantly, falls with this weight (halves in ~2 s).
+    instant_fall: float = 0.3
     evidence_top_k: int = 3
     adv_ref_ticks: int = 60  # memory of the caller's own w2v2 A/D/V (accepted baseline ticks only)
     adv_ref_min: int = 3
@@ -201,6 +211,7 @@ class EmoteTracker:
         self._probs: np.ndarray | None = None
         self._av: np.ndarray | None = None
         self._distress: float | None = None
+        self._now: float | None = None  # display-only "right now" value (instant rise, quick fall)
         self._detail: np.ndarray | None = None
         self._dominance: float | None = None
         self._conf = 0.0
@@ -248,14 +259,20 @@ class EmoteTracker:
         ov = self.overrides_active(obs.t)
         if enough:
             out, backend = self._infer(obs, None if ov["fallback"] else audio)
-            a = c.smooth if self._probs is not None else 1.0
             probs = out["state_probs"][0]
             av = np.array([out["arousal"][0], out["valence"][0]])
+            d = self._prior_shift(float(out["distress"][0]), backend)
+            if self._probs is None:
+                a = 1.0
+            elif obs.baseline_ready and c.smooth_rise is not None and c.smooth_fall is not None:
+                a = c.smooth_rise if d >= (self._distress or 0.0) else c.smooth_fall
+            else:
+                a = c.smooth
+            self._now = d if self._now is None or d >= self._now else c.instant_fall * d + (1 - c.instant_fall) * self._now
             self._probs = probs if self._probs is None else a * probs + (1 - a) * self._probs
             self._av = av if self._av is None else a * av + (1 - a) * self._av
-            d = self._prior_shift(float(out["distress"][0]), backend)
             top_raw = STATE_ORDER[int(np.argmax(probs))]
-            self.last_raw = {"distress_raw": d, "state_raw": top_raw.value,
+            self.last_raw = {"distress_raw": d, "distress_now": float(self._now), "state_raw": top_raw.value,
                              "p_agitated_raw": float(probs[1]), "p_subdued_raw": float(probs[2])}
             self._distress = d if self._distress is None else a * d + (1 - a) * self._distress
             if "detail_probs" in out:
@@ -303,6 +320,7 @@ class EmoteTracker:
             arousal=float(np.clip(arousal, -1, 1)), valence=float(np.clip(valence, -1, 1)),
             state=state, state_probs=state_probs,
             distress_prob=float(np.clip(distress, 0, 1)),
+            distress_instant=(float(np.clip(self.last_raw["distress_raw"], 0, 1)) if enough and self.last_raw else None),
             confidence=float(np.clip(conf_out, 0, 1)),
             audio_reliability=obs.audio_reliability, baseline_ready=obs.baseline_ready,
             evidence=ev,

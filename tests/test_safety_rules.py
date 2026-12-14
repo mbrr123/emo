@@ -245,3 +245,48 @@ def test_latched_handoff_keeps_its_cause():
     for _ in range(4):
         _agitated(sim, 0.0, distress=0.95)
     assert sim.ctl.latched and sim.ctl.cause[0] == "model_distress"
+
+
+def _inst(sim, distress, instant, ready=True):
+    from safety_helpers import state
+
+    s = state(sim.seq, distress=distress, baseline_ready=ready, p15=None).model_copy(
+        update={"distress_instant": instant})
+    sim.now += 1.0
+    sim.ctl.observe(s, sim.now)
+    sim.seq += 1
+    return sim.ctl.tick(sim.now)
+
+
+def test_ready_bands_deescalate_from_0_3_and_hand_off_at_0_5_on_two_readings():
+    sim = Sim()
+    assert _inst(sim, 0.1, 0.1).mode is Mode.NORMAL
+    assert _inst(sim, 0.32, 0.35).mode is Mode.DEESCALATE       # 0.3-0.5 band
+    assert _inst(sim, 0.55, 0.9).mode is Mode.DEESCALATE        # one reading >= 0.5: not yet
+    d = _inst(sim, 0.6, 0.7)                                    # second reading within 3: hand off
+    assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
+
+
+def test_one_blip_held_up_by_slow_decay_does_not_hand_off():
+    sim = Sim()
+    _inst(sim, 0.1, 0.1)
+    modes = [_inst(sim, 0.62, 0.95).mode]                       # single spike
+    modes += [_inst(sim, p, i).mode for p, i in ((0.58, 0.05), (0.54, 0.02), (0.5, 0.01), (0.46, None))]
+    assert Mode.HANDOFF not in modes and modes[0] is Mode.DEESCALATE
+
+
+def test_before_baseline_ready_release1_rules_still_apply():
+    sim = Sim()
+    assert _inst(sim, 0.6, 0.6, ready=False).mode is Mode.DEESCALATE
+    assert _inst(sim, 0.6, 0.6, ready=False).mode is Mode.DEESCALATE  # 0.5 rule not used yet
+    assert _inst(sim, 0.35, 0.35, ready=False).mode is Mode.DEESCALATE  # held (exit at 0.3, dwell)
+    sim2 = Sim()
+    assert _inst(sim2, 0.35, 0.35, ready=False).mode is Mode.NORMAL     # 0.35 < 0.4 pre-baseline
+
+
+def test_ready_exit_needs_distress_below_0_2():
+    sim = Sim()
+    _inst(sim, 0.35, 0.35)
+    for _ in range(15):
+        d = _inst(sim, 0.25, None)
+    assert d.mode is Mode.DEESCALATE  # 0.25 is inside the 0.2-0.3 hysteresis band

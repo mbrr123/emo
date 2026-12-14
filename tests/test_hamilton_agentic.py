@@ -196,21 +196,27 @@ def prop(action, mode="deescalate", t=60.0, offer=True):
     return AgentProposal(action, "line", o, "why", t, mode, (), 1000.0)
 
 
-def check(p, mode="deescalate", ranker=Action.SLOW_DOWN, conf=0.8, now=65.0):
-    return validate_proposal(p, mode=mode, allowed=MODE_MASKS[Mode(mode)].allowed, ranker=ranker,
+def check(p, mode="deescalate", ranker=Action.SLOW_DOWN, conf=0.8, now=65.0, allowed=None):
+    allowed = MODE_MASKS[Mode(mode)].allowed if allowed is None else allowed
+    return validate_proposal(p, mode=mode, allowed=allowed, ranker=ranker,
                              confidence=conf, now=now, cfg=ACFG)
 
 
 def test_validator_rules():
-    assert check(prop(Action.OFFER_RESTRUCTURING)) == (True, "accepted")  # the one allowed swap
+    # 2026-12-14: no restructuring offers while de-escalating (mask), whatever the model proposes
+    assert not check(prop(Action.OFFER_RESTRUCTURING))[0]
+    assert "mask" in check(prop(Action.OFFER_RESTRUCTURING))[1]
+    # the validator's own offer rules, with a mask that would allow an offer
+    wide = frozenset({Action.SLOW_DOWN, Action.OFFER_RESTRUCTURING, Action.HUMAN_HANDOFF})
+    assert check(prop(Action.OFFER_RESTRUCTURING), allowed=wide) == (True, "accepted")
+    assert "confidence" in check(prop(Action.OFFER_RESTRUCTURING), conf=0.2, allowed=wide)[1]
+    assert not check(prop(Action.OFFER_RESTRUCTURING, offer=False), allowed=wide)[0]
+    assert not check(prop(Action.OFFER_RESTRUCTURING), ranker=Action.HUMAN_HANDOFF, allowed=wide)[0]
     assert check(prop(Action.HUMAN_HANDOFF))[0]  # more careful is always fine
     assert not check(prop(Action.CONTINUE, mode="normal"), mode="normal", ranker=Action.SLOW_DOWN)[0]
     assert "mask" in check(prop(Action.CONTINUE))[1]  # not allowed in deescalate
     assert "stale" in check(prop(Action.SLOW_DOWN, mode="normal"))[1]  # mode moved on
     assert "stale" in check(prop(Action.SLOW_DOWN), now=60 + ACFG.proposal_ttl_s + 1)[1]
-    assert "confidence" in check(prop(Action.OFFER_RESTRUCTURING), conf=0.2)[1]
-    assert not check(prop(Action.OFFER_RESTRUCTURING, offer=False))[0]
-    assert not check(prop(Action.OFFER_RESTRUCTURING), ranker=Action.HUMAN_HANDOFF)[0]  # no swap below handoff
     assert check(None) == (False, "no proposal")
 
 
@@ -249,10 +255,9 @@ def test_validated_agent_proposal_drives_the_action_and_the_line():
     assert out.proposal_source == "ranker"  # nothing waits for the model
     assert h.agent.wait_idle(5)
     out = h.step(dec(Mode.DEESCALATE, 3.0), es(3, 0.55), "payment_discussion")
-    assert out.proposal_source == "agent" and out.executed is Action.OFFER_RESTRUCTURING
-    assert out.suggested_line == "We could lower your EMI to 6587 a month."
-    rec = out.to_record()
-    assert rec["agent_offer_plan"] == "TENURE_EXT_12M" and rec["agent_verdict"] == "accepted"
+    # the model proposed a restructuring offer; de-escalation never allows one, so the ranker's action stands
+    assert out.executed is not Action.OFFER_RESTRUCTURING and out.proposal_source == "ranker"
+    assert out.suggested_line != "We could lower your EMI to 6587 a month."
     assert "secret-call-42" not in json.dumps(h.agent.latest.__dict__, default=str)
     # the mode moves on: the proposal is stale and the ranker is back in charge
     out = h.step(dec(Mode.HANDOFF, 4.0, Rule.DISTRESS), es(4, 0.9), "payment_discussion")

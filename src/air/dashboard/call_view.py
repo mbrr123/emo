@@ -354,7 +354,7 @@ def now_html(r: dict | None, agitation_z: float = 2.0, deescalate_at: float = 0.
     """'Right now' readout: this second's unsmoothed EMOTE estimate next to the smoothed one the safety
     rules read, and loudness / speech rate / pitch relative to the caller's own baseline."""
     r = r or {}
-    raw, sm = r.get("distress_raw"), r.get("distress_prob")
+    raw, sm = r.get("distress_now", r.get("distress_raw")), r.get("distress_prob")
     st_raw = r.get("state_raw")
     if raw is None:
         head = "<i>no new estimate this second (silence, agent speaking or too little speech)</i>"
