@@ -66,7 +66,10 @@ class SafetyConfig(BaseModel):
     # de-escalates, below that normal. Answers with fewer readings keep the previous answer's verdict.
     answer_handoff: float = Field(0.5, ge=0, le=1)
     answer_deescalate: float = Field(0.4, ge=0, le=1)
-    answer_min_readings: int = Field(3, ge=1)
+    answer_min_readings: int = Field(4, ge=1)
+    answer_no_handoff_before_baseline: bool = True   # before the baseline is ready an answer can only de-escalate
+    answer_agitated_share: float = Field(0.5, gt=0, le=1)  # rule 4b per answer: this share of its seconds agitated
+
     exit_forecast: float = Field(0.35, ge=0, le=1)
     exit_dwell_s: float = Field(10.0, ge=0)
     latch_handoff: bool = True

@@ -152,6 +152,7 @@ class SafetyController:
             self.cause: tuple[str, str, float] = ("startup", "Awaiting first EMOTE update", now)
             self._last_decision: SafetyDecision | None = None
             self._answer: tuple[Mode, float, int, str] | None = None  # mode, average, readings, reason
+            self._ans_agit: list[bool] = []  # per scored second of the current answer: voice well above baseline
             self.answers: list[dict] = []
 
     @property
@@ -204,7 +205,10 @@ class SafetyController:
                 self._last_state = state
                 self._last_rx = now
                 self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
-                self._agit_hist.append(agitated_vs_baseline(state, cfg))
+                agit = agitated_vs_baseline(state, cfg)
+                self._agit_hist.append(agit)
+                if not agent_speaking and state.distress_instant is not None:
+                    self._ans_agit.append(agit)
                 if state.distress_instant is not None:
                     self._inst_hist.append(state.distress_instant >= cfg.ready_instant_threshold)
                 if state.audio_reliability < cfg.low_reliability:
@@ -243,11 +247,22 @@ class SafetyController:
         with self._lock:
             v = self.answer_verdict(avg, n)
             cfg = self.cfg
+            agit, self._ans_agit = self._ans_agit, []
+            ready = self._last_state is not None and self._last_state.baseline_ready
             if v is not None:
                 band = {Mode.HANDOFF: f">= {cfg.answer_handoff}", Mode.DEESCALATE:
                         f"{cfg.answer_deescalate}-{cfg.answer_handoff}", Mode.NORMAL: f"< {cfg.answer_deescalate}"}[v]
-                self._answer = (v, float(avg), int(n), f"Last answer averaged distress {avg:.2f} ({band}) "
-                                                        f"over {n} readings")
+                why = f"Last answer averaged distress {avg:.2f} ({band}) over {n} readings"
+                if v is Mode.HANDOFF and not ready and cfg.answer_no_handoff_before_baseline:
+                    # The caller's own baseline is still being learnt: one answer may slow the agent down,
+                    # never end the call (MBRR 2026-12-15 log: handoff on the 2nd answer, baseline not ready).
+                    v, why = Mode.DEESCALATE, why + "; baseline not ready yet, so de-escalate only"
+                if (v is Mode.NORMAL and len(agit) >= cfg.answer_min_readings
+                        and sum(agit) >= cfg.answer_agitated_share * len(agit)):
+                    v = Mode.DEESCALATE
+                    why = (f"Voice well above the caller's baseline in {sum(agit)} of {len(agit)} seconds of the "
+                           f"last answer (distress average {avg:.2f})")
+                self._answer = (v, float(avg), int(n), why)
             self.answers.append({"avg": avg, "n": n, "verdict": None if v is None else v.value})
             if now is not None:
                 self._last_decision = self.tick(now, answer=True)

@@ -1,7 +1,9 @@
 """Per-answer decisions (MBRR 2026-12-15): with the voice agent, the safety mode is set once per borrower
 answer from the average of its per-second distress readings, not by single ticks."""
 
-from safety_helpers import Sim
+from safety_helpers import Sim, state
+
+import air.safety.controller as ctlmod
 
 from air.contracts import Mode, Rule
 from air.voiceagent import TTS, CollectorAgent, NullPlayer, load_config
@@ -31,7 +33,7 @@ def test_answer_average_bands():
     # a calm answer relaxes at once (no exit dwell)
     assert sim.ctl.answer_end(0.2, 4, sim.now) is Mode.NORMAL
     assert sim.step(distress=0.9).mode is Mode.NORMAL
-    assert sim.ctl.answer_end(0.55, 3, sim.now) is Mode.HANDOFF
+    assert sim.ctl.answer_end(0.55, 4, sim.now) is Mode.HANDOFF
     for _ in range(5):
         d = sim.step(distress=0.0)
     assert d.mode is Mode.HANDOFF and d.latched
@@ -41,8 +43,26 @@ def test_short_answer_keeps_previous_decision():
     sim = _sim()
     sim.step()
     sim.ctl.answer_end(0.45, 5, sim.now)
-    assert sim.ctl.answer_end(0.95, 2, sim.now) is Mode.DEESCALATE  # 2 readings: not enough
+    assert sim.ctl.answer_end(0.95, 3, sim.now) is Mode.DEESCALATE  # 3 readings: not enough
     assert sim.ctl.answer_end(None, 0, sim.now) is Mode.DEESCALATE
+
+
+def test_no_handoff_on_an_answer_before_the_baseline_is_ready():
+    sim = _sim()
+    sim.step(baseline_ready=False)
+    assert sim.ctl.answer_end(0.72, 4, sim.now) is Mode.DEESCALATE
+    sim.step(baseline_ready=True)
+    assert sim.ctl.answer_end(0.72, 4, sim.now) is Mode.HANDOFF
+
+
+def test_answer_loud_and_fast_against_baseline_deescalates(monkeypatch):
+    monkeypatch.setattr(ctlmod, "agitated_vs_baseline", lambda s, cfg: True)
+    sim = _sim()
+    for i in range(5):
+        sim.now += 1
+        sim.ctl.observe(state(i).model_copy(update={"distress_instant": 0.05}), sim.now)
+    assert sim.ctl.answer_end(0.05, 5, sim.now) is Mode.DEESCALATE
+    assert "baseline" in sim.ctl.last_decision.reason
 
 
 def test_failsafe_still_applies():
