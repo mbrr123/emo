@@ -91,6 +91,9 @@ script:
 # it keeps asking open follow-up questions (cycled) until a handoff or the operator presses Stop, so the
 # borrower always has a line to react to. close_call: true goes on to the closing step and ends.
 close_call: false
+# Decide handoff / de-escalate once per borrower answer, on that answer's average distress (MBRR 2026-12-15).
+# Thresholds: config/safety.yaml answer_*. false = per-second rules (as in AIR1Release1).
+decide_per_answer: true
 follow_up:
   normal:
     - "I understand. Could you tell me a bit more about what's making the payment difficult right now?"

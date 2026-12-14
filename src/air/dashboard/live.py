@@ -293,14 +293,53 @@ def meter(value: float | None, title: str, state: str | None, bands: tuple[float
     st.markdown(cv.gauge_svg(value, title, state, bands[0], bands[1], note), unsafe_allow_html=True)
 
 
-def two_meters(ticks: list[dict], key: str, height: int = 200) -> None:
-    """Overall (the score the decisions use) and the caller's last 3 seconds, side by side."""
+def this_answer(ticks: list[dict]) -> tuple[float | None, str | None, int, bool]:
+    """Average distress and most common emotion over the caller's current answer: the scored seconds since
+    the agent last spoke. While the agent is speaking, the answer it is replying to. Returns (average,
+    emotion, readings, answer still going)."""
+    i = len(ticks)
+    speaking = bool(ticks) and (ticks[-1].get("muted_fraction") or 0) >= 0.5
+    if speaking:  # skip the agent's line, then take the answer before it
+        while i > 0 and (ticks[i - 1].get("muted_fraction") or 0) >= 0.5:
+            i -= 1
+    j = i
+    while j > 0 and (ticks[j - 1].get("muted_fraction") or 0) < 0.5:
+        j -= 1
+    got = [r for r in ticks[j:i] if r.get("distress_raw") is not None]
+    if not got:
+        return None, None, 0, not speaking
+    avg = sum(r["distress_raw"] for r in got) / len(got)
+    states = [r.get("state_raw") for r in got if r.get("state_raw")]
+    top = max(reversed(states), key=states.count) if states else None
+    return avg, top, len(got), not speaking
+
+
+def two_meters(ticks: list[dict], key: str, height: int = 200, records: list[dict] | None = None) -> None:
+    """Left: the score the decisions use (with the voice agent: this answer's average; otherwise the
+    smoothed overall score). Right: the caller's last 3 seconds."""
     last = ticks[-1]
     bands = bands_for(last)
+    turns = [r for r in (records or []) if r.get("kind") == "agent_turn" and r.get("event") == "borrower_turn_end"
+             and "answer_n" in r]
+    per_answer = bool(records and cv.voice_rows(records))
     m1, m2 = st.columns(2)
     with m1:
-        meter(last.get("distress_prob"), "Overall (drives decisions)", last.get("pred") if last.get("backend") not in (None, "none") else None,
-              bands, f"{key}_overall", height)
+        if per_answer:
+            avg, top, n, going = this_answer(ticks)
+            note = f"{n} reading{'s' if n != 1 else ''}" + (" so far" if going else "")
+            if n and n < SAFETY.answer_min_readings:
+                note += f" (needs {SAFETY.answer_min_readings} to decide)"
+            if turns:
+                tl = turns[-1]
+                a = tl.get("answer_avg")
+                note += (f" · last decided: {'–' if a is None else f'{a:.0%}'} -> "
+                         f"{tl.get('answer_mode') or 'kept'}")
+            meter(avg, "This answer, average (decides)", top, (SAFETY.answer_deescalate, SAFETY.answer_handoff),
+                  f"{key}_answer", height, note)
+        else:
+            meter(last.get("distress_prob"), "Overall (drives decisions)",
+                  last.get("pred") if last.get("backend") not in (None, "none") else None,
+                  bands, f"{key}_overall", height)
     with m2:
         avg, top, age = last3(ticks)
         note = "" if age is None or age < 3 else f"last speech {age:.0f} s ago"
@@ -474,7 +513,7 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
             st.markdown(cv.brief_html(last), unsafe_allow_html=True)
         with v2:
             st.markdown(cv.conversation_html(records), unsafe_allow_html=True)
-    two_meters(ticks, "fc", height=190)
+    two_meters(ticks, "fc", height=190, records=records)
     a, b, c, d = st.columns([1, 1, 1.05, 1.25])
     with a:
         st.markdown(cv.emote_card(last), unsafe_allow_html=True)

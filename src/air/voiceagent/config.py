@@ -68,6 +68,9 @@ class VoiceAgentConfig(_Cfg):
     max_offers: int = Field(2, ge=0, le=5)
     script: dict[str, StepLines]
     close_call: bool = False
+    # MBRR 2026-12-15: decide handoff / de-escalate once per answer, on the answer's average distress
+    # (thresholds in config/safety.yaml answer_*). false = per-tick rules, as in AIR1Release1.
+    decide_per_answer: bool = True
     follow_up: StepLines
     empathy: list[str] = Field(min_length=1)
     offer: list[str] = Field(min_length=1)

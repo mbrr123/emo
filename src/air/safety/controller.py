@@ -123,6 +123,10 @@ class SafetyController:
     def __init__(self, config: SafetyConfig | None = None, call_id: str | None = None, now: float = 0.0):
         self.cfg = config or load_config()
         self._lock = threading.RLock()
+        # Per-answer decisions (MBRR 2026-12-15): once a voice agent drives the call, the distress rules
+        # (2, 4, 4b) read the average of the caller's per-second readings over each whole answer instead of
+        # single ticks. Without an agent (file replay, evaluation) the tick rules apply unchanged.
+        self.per_answer = False
         self.reset(call_id, now)
 
     # ------------------------------------------------------------------ lifecycle
@@ -147,6 +151,8 @@ class SafetyController:
             self._relax_since: float | None = None
             self.cause: tuple[str, str, float] = ("startup", "Awaiting first EMOTE update", now)
             self._last_decision: SafetyDecision | None = None
+            self._answer: tuple[Mode, float, int, str] | None = None  # mode, average, readings, reason
+            self.answers: list[dict] = []
 
     @property
     def mode(self) -> Mode:
@@ -214,13 +220,47 @@ class SafetyController:
         except Exception as exc:  # pragma: no cover - defensive
             self._fault = self._fault or f"observe() error: {exc!r}"
 
+    def enable_per_answer(self, on: bool = True) -> None:
+        """Decide distress per answer (see ``answer_end``) instead of per tick."""
+        with self._lock:
+            self.per_answer = bool(on)
+
+    def answer_verdict(self, avg: float | None, n: int) -> Mode | None:
+        """The mode one answer's average distress maps to, or None if it had too few readings."""
+        cfg = self.cfg
+        if avg is None or n < cfg.answer_min_readings or not math.isfinite(avg):
+            return None
+        if avg >= cfg.answer_handoff:
+            return Mode.HANDOFF
+        if avg >= cfg.answer_deescalate:
+            return Mode.DEESCALATE
+        return Mode.NORMAL
+
+    def answer_end(self, avg: float | None, n: int, now: float | None = None) -> Mode:
+        """The caller finished an answer: ``avg`` of its ``n`` per-second distress readings. Sets the
+        distress verdict until the next answer and returns the mode the call is in after it. An answer
+        with fewer than ``answer_min_readings`` readings keeps the previous answer's verdict."""
+        with self._lock:
+            v = self.answer_verdict(avg, n)
+            cfg = self.cfg
+            if v is not None:
+                band = {Mode.HANDOFF: f">= {cfg.answer_handoff}", Mode.DEESCALATE:
+                        f"{cfg.answer_deescalate}-{cfg.answer_handoff}", Mode.NORMAL: f"< {cfg.answer_deescalate}"}[v]
+                self._answer = (v, float(avg), int(n), f"Last answer averaged distress {avg:.2f} ({band}) "
+                                                        f"over {n} readings")
+            self.answers.append({"avg": avg, "n": n, "verdict": None if v is None else v.value})
+            if now is not None:
+                self._last_decision = self.tick(now, answer=True)
+            return self._mode
+
     # ------------------------------------------------------------------ evaluation
 
-    def tick(self, now: float) -> SafetyDecision:
-        """Evaluate the rules at time ``now``. Never raises."""
+    def tick(self, now: float, answer: bool = False) -> SafetyDecision:
+        """Evaluate the rules at time ``now``. Never raises. ``answer``: called at the end of an answer, so
+        a per-answer verdict takes effect at once (no exit dwell)."""
         with self._lock:
             try:
-                decision = self._step(now)
+                decision = self._step(now, answer)
             except Exception as exc:
                 self._fault = self._fault or f"controller error: {exc!r}"
                 decision = self._commit(
@@ -258,6 +298,9 @@ class SafetyController:
                 f"Audio unreliable for {now - self._low_rel_since:.0f} s",
                 {"audio_reliability": s.audio_reliability, "low_for_s": now - self._low_rel_since}, cause="fault",
             )
+
+        if self.per_answer:
+            return self._answer_rules(now, s)
 
         # Rule 2: detected distress
         if s.baseline_ready:
@@ -321,7 +364,29 @@ class SafetyController:
         return _Verdict(Mode.NORMAL, Rule.NORMAL, "No risk indicators", trig, clear=not blockers,
                         blockers=tuple(blockers))
 
-    def _step(self, now: float) -> SafetyDecision:
+    def _answer_rules(self, now: float, s: EmoteState) -> _Verdict:
+        """Rules 2-4 in per-answer mode: the last finished answer's average sets the mode. Rule 3 (sustained
+        low confidence) still runs per tick."""
+        cfg = self.cfg
+        if self._answer is not None and self._answer[0] is Mode.HANDOFF:
+            _, avg, n, why = self._answer
+            return _Verdict(Mode.HANDOFF, Rule.DISTRESS, why, {"answer_avg": avg, "answer_n": float(n)},
+                            cause="model_distress")
+        if self._low_conf_since is not None and now - self._low_conf_since >= cfg.low_confidence_for_s:
+            return _Verdict(
+                Mode.HANDOFF, Rule.LOW_CONFIDENCE,
+                f"Confidence < {cfg.low_confidence} for {now - self._low_conf_since:.0f} s",
+                {"confidence": s.confidence, "low_for_s": now - self._low_conf_since}, cause="low_confidence",
+            )
+        if self._answer is None:
+            return _Verdict(Mode.NORMAL, Rule.NORMAL, "No answer scored yet", clear=True)
+        mode, avg, n, why = self._answer
+        trig = {"answer_avg": avg, "answer_n": float(n)}
+        if mode is Mode.DEESCALATE:
+            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK, why, trig, cause="model_distress")
+        return _Verdict(Mode.NORMAL, Rule.NORMAL, why, trig, clear=True)
+
+    def _step(self, now: float, answer: bool = False) -> SafetyDecision:
         if self._latched:
             return self._commit(now, _Verdict(Mode.HANDOFF, Rule.LATCHED, "Handoff latched for this call"))
 
@@ -330,7 +395,9 @@ class SafetyController:
             # First real data: take the rule result directly, no exit dwell from the startup hold.
             self._awaiting_first = False
             return self._commit(now, v, force=True)
-        return self._commit(now, v)
+        # Per-answer: the last answer's verdict applies at once in both directions (no exit dwell); it only
+        # changes when an answer ends, so it cannot flicker between answers.
+        return self._commit(now, v, force=self.per_answer)
 
     def _commit(self, now: float, v: _Verdict, force: bool = False) -> SafetyDecision:
         cur = self._mode

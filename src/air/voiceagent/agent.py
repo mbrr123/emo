@@ -61,6 +61,9 @@ class _Hooks:
     agent_end: Callable[[], None]
     call_time: Callable[[], float]          # current capture position in call seconds
     write: Callable[[dict], None]           # append a record to the call's JSONL
+    # Per-answer decisions: (average distress, readings, call time) -> the call's mode after this answer
+    # (SafetyController.answer_end). None: act on the latest tick's mode, as before.
+    answer_end: Callable[[float | None, int, float], str] | None = None
 
 
 class CollectorAgent:
@@ -88,6 +91,7 @@ class CollectorAgent:
         self.listen_since = 0.0
         self.speech_ticks = 0
         self.speech_started: float | None = None
+        self.readings: list[tuple[float, str | None]] = []  # (distress_raw, state_raw) heard in this answer
         self.last_rec: dict | None = None
         self.reprompts = 0
         self.turn = 0
@@ -116,8 +120,9 @@ class CollectorAgent:
         return time.perf_counter() - t0
 
     def attach(self, agent_start: Callable[[], None], agent_end: Callable[[], None], call_time: Callable[[], float],
-               write: Callable[[dict], None]) -> None:
-        self.hooks = _Hooks(agent_start, agent_end, call_time, write)
+               write: Callable[[dict], None],
+               answer_end: Callable[[float | None, int, float], str] | None = None) -> None:
+        self.hooks = _Hooks(agent_start, agent_end, call_time, write, answer_end)
 
     def on_record(self, rec: dict) -> None:
         """Called on the pipeline thread for each tick; never blocks."""
@@ -196,6 +201,8 @@ class CollectorAgent:
         t = float(rec.get("t") or 0.0)
         if t <= self.listen_since:
             return  # tick still covers our own line or the hold-off
+        if rec.get("distress_raw") is not None:
+            self.readings.append((float(rec["distress_raw"]), rec.get("state_raw")))
         if rec.get("is_speech"):
             self.speech_ticks += 1
             if self.speech_started is None:
@@ -211,6 +218,7 @@ class CollectorAgent:
             if spoke < tc.min_turn_speech_s:  # a cough, a click, room noise: keep listening
                 self._write({"kind": "agent_turn", "t": t, "event": "ignored_blip", "speech_s": round(spoke, 2)})
                 self.speech_ticks, self.speech_started = 0, None
+                self.readings = []
                 return
             self._borrower_turn_end(rec)
         elif self.speech_ticks == 0 and t - self.listen_since >= self.cfg.turns.reprompt_after_s:
@@ -222,14 +230,42 @@ class CollectorAgent:
                 self._say(self.script.next_line(rec.get("mode", "normal"), rec.get("executed"),
                                                 rec.get("distress_prob")), rec)
 
+    def answer_summary(self) -> tuple[float | None, int, str | None]:
+        """Average distress, number of readings and most common per-second state of the current answer."""
+        if not self.readings:
+            return None, 0, None
+        avg = sum(d for d, _ in self.readings) / len(self.readings)
+        counts: dict[str, int] = {}
+        for _, st in self.readings:
+            if st:
+                counts[st] = counts.get(st, 0) + 1
+        # most common; ties go to the state heard last
+        label = max(reversed([st for _, st in self.readings if st]), key=lambda k: counts[k], default=None)
+        return avg, len(self.readings), label
+
     def _borrower_turn_end(self, rec: dict) -> None:
         t = float(rec.get("t") or 0.0)
         spoke = max(0.0, t - (rec.get("silence_run_s") or 0.0) - (self.speech_started or t))
+        avg, n, label = self.answer_summary()
+        self.readings = []
+        decided = None
+        if self.hooks is not None and self.hooks.answer_end is not None:
+            try:
+                decided = self.hooks.answer_end(avg, n, t)
+            except Exception:  # noqa: BLE001 - fall back to the tick's mode
+                log.exception("answer_end failed")
         self._write({"kind": "agent_turn", "t": t, "event": "borrower_turn_end", "turn": self.turn,
                      "speech_s": round(spoke, 2), "speech_ticks": self.speech_ticks,
+                     "answer_avg": None if avg is None else round(avg, 3), "answer_n": n, "answer_state": label,
+                     "answer_mode": decided,
                      "distress_prob": rec.get("distress_prob"), "pred": rec.get("pred"), "mode": rec.get("mode"),
                      "executed": rec.get("executed")})
         self.reprompts = 0
+        if decided is not None:
+            action = {"handoff": "human_handoff", "deescalate": "slow_down_empathise"}.get(decided)
+            rec = {**rec, "mode": decided, "executed": action, "distress_prob": avg}
+            if decided == "handoff" and self.handoff_seen_wall is None:
+                self.handoff_seen_wall = time.monotonic()
         self._say(self._choose(rec), rec)
 
     def _choose(self, rec: dict) -> Line:

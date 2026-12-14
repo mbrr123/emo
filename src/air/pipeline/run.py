@@ -456,7 +456,15 @@ def run_mic(call_id: str = "live", out_dir: str | Path | None = "runs", seconds:
     live = LiveCall(call_id, out_dir, max_seconds=seconds, **kw)
     if voice_agent is not None:
         voice_agent.call_id = call_id
-        voice_agent.attach(live.agent_start, live.agent_end, live.call_time, live.sink.write)
+        ctl = live.pipeline.controller
+        if getattr(voice_agent.cfg, "decide_per_answer", False):
+            ctl.enable_per_answer(True)
+
+            def answer_end(avg: float | None, n: int, _t: float) -> str:
+                return ctl.answer_end(avg, n, live.pipeline.now(live.call_time())).value
+        else:
+            answer_end = None
+        voice_agent.attach(live.agent_start, live.agent_end, live.call_time, live.sink.write, answer_end)
     with live:
         if voice_agent is not None:
             voice_agent.start()
