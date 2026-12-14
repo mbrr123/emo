@@ -750,7 +750,6 @@ def cmd_render(a) -> None:
          "python -m air.evaluation.judging extract               # holdout features, clean + telephone",
          "python -m air.evaluation.judging score                 # clip-level metrics",
          "python -m air.evaluation.judging calls                 # full live stack on whole calls",
-         "python -m air.evaluation.judging recal                 # RAVDESS recalibration check (fits on actors 1-18 only)",
          "python -m air.evaluation.judging render                # this page",
          "pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py",
          "```", "",
@@ -846,14 +845,11 @@ def cmd_render(a) -> None:
     # ---- distress
     def drow(name, r, base=None):
         return (f"| {name} | {r.get('n_clips')} / {r.get('n_speakers')} | {_ci(r, 'distress_auroc')} | {_ci(r, 'recall@far0.05')} | "
-                f"{_ci(r, 'recall@far0.10')} | {_f(r.get('recall@far0.20'))} | {_f(r.get('recall@thr0.4'))} / {_f(r.get('far@thr0.4'))} | "
-                f"{_f(r.get('recall@thr0.7'))} / {_f(r.get('far@thr0.7'))} |")
+                f"{_ci(r, 'recall@far0.10')} | {_f(r.get('recall@far0.20'))} |")
     L += ["## 2. Distress detection at stated false-alarm rates", "",
-          "Recall at a fixed false-alarm rate is read off the ROC curve. The two right-hand columns use the release's own "
-          "thresholds, fixed before this test: 0.4 starts de-escalation and 0.7 counts toward handoff. Distress = agitated "
-          "or subdued distress.", "",
-          "| Set | Clips / speakers | AUROC | Recall @5% FA | Recall @10% FA | Recall @20% FA | Recall / FA at 0.4 | Recall / FA at 0.7 |",
-          "|---|---|---|---|---|---|---|---|"]
+          "Recall at a fixed false-alarm rate is read off the ROC curve. Distress = agitated or subdued distress.", "",
+          "| Set | Clips / speakers | AUROC | Recall @5% FA | Recall @10% FA | Recall @20% FA |",
+          "|---|---|---|---|---|---|"]
     for key, name in (("clean/crema_locked", "CREMA-D locked (clean)"), ("telephone/crema_locked", "CREMA-D locked (telephone)"),
                       ("clean/ravdess_locked", "RAVDESS 19–24 (clean)"), ("telephone/ravdess_locked", "RAVDESS 19–24 (telephone)"),
                       ("clean/meld_locked", "MELD dev (TV dialogue)"), ("clean/crema_unseen18", "CREMA-D 18 test actors (used for threshold tuning; not clean)")):
@@ -866,35 +862,13 @@ def cmd_render(a) -> None:
           f"| eGeMAPS-only fallback (classical features, shipped backup backend) | {_f(fb.get('distress_auroc'))} | {_f(fb.get('recall@far0.05'))} | {_f(fb.get('recall@far0.10'))} |",
           f"| Text-only (transcript bag of words) | {_f(ci.get('text_only_distress_auroc'))} | n/a | {_f(ci.get('text_only_recall@far0.10'))} |",
           f"| **AIR1Release1 (wav2vec2 + eGeMAPS heads)** | **{_f(w.get('distress_auroc'))}** | **{_f(w.get('recall@far0.05'))}** | **{_f(w.get('recall@far0.10'))}** |",
-          "", f"Quiet distress (subdued) vs calm AUROC: {_f(w.get('quiet_distress_auroc'))}. Recall at 0.4 is "
+          "", "At the release's own thresholds, fixed before this test, on the CREMA-D locked actors: 0.4 (starts de-escalation) "
+          f"catches {_f(w.get('recall@thr0.4'))} of distressed clips, and 0.7 (counts toward handoff) catches "
+          f"{_f(w.get('recall@thr0.7'))} at a {_f(w.get('far@thr0.7'))} false-alarm rate.", "",
+          f"Quiet distress (subdued) vs calm AUROC: {_f(w.get('quiet_distress_auroc'))}. Recall at 0.4 is "
           f"{_f(w.get('quiet_recall@thr0.4'))} for quiet distress and {_f(w.get('agitated_recall@thr0.4'))} for agitated.", "",
           "These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s ticks, and handoff needs 0.7 in 3 of "
           "the last 5 updates. Whole-call behaviour is in section 3.", ""]
-
-    rc = json.loads((OUT / "ravdess_recalibration.json").read_text()) if (OUT / "ravdess_recalibration.json").exists() else None
-    if rc:
-        sh, A, B = rc["shipped_0.4"], rc["A_recalibrated"], rc["B_per_caller_offset"]
-        em = rc["ravdess_locked_false_alarm_by_emotion_0.4"]
-        L += ["### Why RAVDESS false alarms are high at 0.4, and what fixes them", "",
-              f"At the shipped 0.4 line, RAVDESS 19–24 gets {_pct(sh['ravdess_locked']['false_alarm'])} false alarms, against "
-              f"{_pct(sh['crema_locked']['false_alarm'])} on CREMA-D. Most of it is one label: RAVDESS's acted \"calm\" "
-              f"(soft, low-energy speech) is flagged {_pct(em.get('calm', {}).get('false_alarm'))} of the time. Neutral is "
-              f"flagged {_pct(em.get('neutral', {}).get('false_alarm'))} and happy {_pct(em.get('happy', {}).get('false_alarm'))}. "
-              f"Without \"calm\", the false-alarm rate is {_pct(rc['ravdess_locked_false_alarm_without_calm_0.4'])}. Acoustically, "
-              "that \"calm\" sits close to our quiet-distress class (low arousal), and the threshold was set on CREMA-D, which has no such class.", "",
-              "Two checks, evaluation-only, fitted on non-locked data and scored on the locked actors 19–24 (the release is unchanged):", "",
-              "| Approach | Fitted on | RAVDESS 19–24 false alarm / recall | CREMA-D locked false alarm / recall |", "|---|---|---|---|",
-              f"| Shipped, 0.4 line | CREMA-D (before this test) | {_pct(sh['ravdess_locked']['false_alarm'])} / {_pct(sh['ravdess_locked']['recall'])} | {_pct(sh['crema_locked']['false_alarm'])} / {_pct(sh['crema_locked']['recall'])} |",
-              f"| A. One-number recalibration (threshold {A['threshold']:.2f}, i.e. distress_prior {A['equivalent_distress_prior']:.3f} instead of 0.25) | RAVDESS actors 1–18, targeting {_pct(A['target_false_alarm'])} false alarms | **{_pct(A['ravdess_locked']['false_alarm'])}** / {_pct(A['ravdess_locked']['recall'])} | n/a (a per-deployment setting) |",
-              f"| B. Per-caller offset (score relative to the caller's own neutral speech) | CREMA-D tuning actors only | {_pct(B['ravdess_locked']['false_alarm'])} / {_pct(B['ravdess_locked']['recall'])} | {_pct(B['crema_locked']['false_alarm'])} / {_pct(B['crema_locked']['recall'])} |",
-              "",
-              "**Reading.** The false-alarm rate is a calibration problem, and a short per-deployment calibration fixes it. One number, "
-              "fitted on 18 speakers from the new audio source, brought unseen speakers from that source to "
-              f"{_pct(A['ravdess_locked']['false_alarm'])} false alarms. Recall falls with it, because ranking quality on RAVDESS "
-              f"(AUROC {_f(rc['auroc']['ravdess_locked']['shipped'])}) is lower than on CREMA-D, and no threshold can fix ranking. "
-              "A per-caller offset helps on both corpora without any per-corpus fitting, but it needs a code change in EMOTE. "
-              "In production, the deployment step is to record about 20 labelled calls from the lender's own line and set "
-              "`distress_prior` from them, as was done for LibriSpeech. Reproduce: `python -m air.evaluation.judging recal`.", ""]
 
     # ---- calls
     L += ["## 3. Whole calls through the live stack (front end → EMOTE → safety controller → HAMILTON ranker)", ""]

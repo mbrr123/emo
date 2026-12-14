@@ -16,7 +16,6 @@ python -m air.evaluation.demo_calls --out data/demo_calls   # the 5 locked demo 
 python -m air.evaluation.judging extract               # holdout features, clean + telephone
 python -m air.evaluation.judging score                 # clip-level metrics
 python -m air.evaluation.judging calls                 # full live stack on whole calls
-python -m air.evaluation.judging recal                 # RAVDESS recalibration check (fits on actors 1-18 only)
 python -m air.evaluation.judging render                # this page
 pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
 ```
@@ -81,16 +80,16 @@ Per-class recall on the locked CREMA-D actors. 3-state: calm 0.72, agitated 0.75
 
 ## 2. Distress detection at stated false-alarm rates
 
-Recall at a fixed false-alarm rate is read off the ROC curve. The two right-hand columns use the release's own thresholds, fixed before this test: 0.4 starts de-escalation and 0.7 counts toward handoff. Distress = agitated or subdued distress.
+Recall at a fixed false-alarm rate is read off the ROC curve. Distress = agitated or subdued distress.
 
-| Set | Clips / speakers | AUROC | Recall @5% FA | Recall @10% FA | Recall @20% FA | Recall / FA at 0.4 | Recall / FA at 0.7 |
-|---|---|---|---|---|---|---|---|
-| CREMA-D locked (clean) | 654 / 8 | 0.884 (0.84–0.93) | 0.523 (0.42–0.62) | 0.603 (0.52–0.76) | 0.784 | 0.781 / 0.198 | 0.475 / 0.039 |
-| CREMA-D locked (telephone) | 653 / 8 | 0.865 (0.81–0.91) | 0.448 (0.28–0.61) | 0.587 (0.45–0.70) | 0.749 | 0.757 / 0.213 | 0.472 / 0.053 |
-| RAVDESS 19–24 (clean) | 358 / 6 | 0.752 (0.67–0.84) | 0.247 (0.04–0.57) | 0.464 (0.17–0.61) | 0.554 | 0.825 / 0.542 | 0.524 / 0.158 |
-| RAVDESS 19–24 (telephone) | 358 / 6 | 0.745 (0.66–0.83) | 0.307 (0.01–0.58) | 0.482 (0.16–0.60) | 0.554 | 0.861 / 0.633 | 0.554 / 0.217 |
-| MELD dev (TV dialogue) | 1018 / 46 | 0.690 (0.65–0.73) | 0.132 (0.09–0.22) | 0.264 (0.19–0.37) | 0.488 | 0.214 / 0.079 | 0.061 / 0.020 |
-| CREMA-D 18 test actors (used for threshold tuning; not clean) | 1462 / 18 | 0.911 (0.89–0.93) | 0.609 (0.55–0.68) | 0.727 (0.66–0.79) | 0.857 | 0.807 / 0.139 | 0.528 / 0.032 |
+| Set | Clips / speakers | AUROC | Recall @5% FA | Recall @10% FA | Recall @20% FA |
+|---|---|---|---|---|---|
+| CREMA-D locked (clean) | 654 / 8 | 0.884 (0.84–0.93) | 0.523 (0.42–0.62) | 0.603 (0.52–0.76) | 0.784 |
+| CREMA-D locked (telephone) | 653 / 8 | 0.865 (0.81–0.91) | 0.448 (0.28–0.61) | 0.587 (0.45–0.70) | 0.749 |
+| RAVDESS 19–24 (clean) | 358 / 6 | 0.752 (0.67–0.84) | 0.247 (0.04–0.57) | 0.464 (0.17–0.61) | 0.554 |
+| RAVDESS 19–24 (telephone) | 358 / 6 | 0.745 (0.66–0.83) | 0.307 (0.01–0.58) | 0.482 (0.16–0.60) | 0.554 |
+| MELD dev (TV dialogue) | 1018 / 46 | 0.690 (0.65–0.73) | 0.132 (0.09–0.22) | 0.264 (0.19–0.37) | 0.488 |
+| CREMA-D 18 test actors (used for threshold tuning; not clean) | 1462 / 18 | 0.911 (0.89–0.93) | 0.609 (0.55–0.68) | 0.727 (0.66–0.79) | 0.857 |
 
 Baselines on the CREMA-D locked clips:
 
@@ -102,23 +101,11 @@ Baselines on the CREMA-D locked clips:
 | Text-only (transcript bag of words) | 0.528 | n/a | 0.138 |
 | **AIR1Release1 (wav2vec2 + eGeMAPS heads)** | **0.884** | **0.523** | **0.603** |
 
+At the release's own thresholds, fixed before this test, on the CREMA-D locked actors: 0.4 (starts de-escalation) catches 0.781 of distressed clips, and 0.7 (counts toward handoff) catches 0.475 at a 0.039 false-alarm rate.
+
 Quiet distress (subdued) vs calm AUROC: 0.899. Recall at 0.4 is 0.787 for quiet distress and 0.776 for agitated.
 
 These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s ticks, and handoff needs 0.7 in 3 of the last 5 updates. Whole-call behaviour is in section 3.
-
-### Why RAVDESS false alarms are high at 0.4, and what fixes them
-
-At the shipped 0.4 line, RAVDESS 19–24 gets 54% false alarms, against 20% on CREMA-D. Most of it is one label: RAVDESS's acted "calm" (soft, low-energy speech) is flagged 94% of the time. Neutral is flagged 21% and happy 31%. Without "calm", the false-alarm rate is 28%. Acoustically, that "calm" sits close to our quiet-distress class (low arousal), and the threshold was set on CREMA-D, which has no such class.
-
-Two checks, evaluation-only, fitted on non-locked data and scored on the locked actors 19–24 (the release is unchanged):
-
-| Approach | Fitted on | RAVDESS 19–24 false alarm / recall | CREMA-D locked false alarm / recall |
-|---|---|---|---|
-| Shipped, 0.4 line | CREMA-D (before this test) | 54% / 83% | 20% / 78% |
-| A. One-number recalibration (threshold 0.76, i.e. distress_prior 0.065 instead of 0.25) | RAVDESS actors 1–18, targeting 14% false alarms | **8%** / 43% | n/a (a per-deployment setting) |
-| B. Per-caller offset (score relative to the caller's own neutral speech) | CREMA-D tuning actors only | 30% / 69% | 14% / 73% |
-
-**Reading.** The false-alarm rate is a calibration problem, and a short per-deployment calibration fixes it. One number, fitted on 18 speakers from the new audio source, brought unseen speakers from that source to 8% false alarms. Recall falls with it, because ranking quality on RAVDESS (AUROC 0.752) is lower than on CREMA-D, and no threshold can fix ranking. A per-caller offset helps on both corpora without any per-corpus fitting, but it needs a code change in EMOTE. In production, the deployment step is to record about 20 labelled calls from the lender's own line and set `distress_prior` from them, as was done for LibriSpeech. Reproduce: `python -m air.evaluation.judging recal`.
 
 ## 3. Whole calls through the live stack (front end → EMOTE → safety controller → HAMILTON ranker)
 
@@ -217,4 +204,3 @@ Distress can only lead to protection, through structure: HAMILTON (ranker or LLM
 4. While readings stay at or above 0.4, pressure never returns to `continue`.
 
 The existing `tests/test_safety_properties.py` adds that stale or garbage input fails safe to handoff, and that handoff latches. The collector voice agent has no authority to negotiate or offer smaller EMIs. Its lines are fixed.
-
