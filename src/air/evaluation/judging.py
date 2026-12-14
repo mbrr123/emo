@@ -750,7 +750,6 @@ def cmd_render(a) -> None:
          "python -m air.evaluation.judging extract               # holdout features, clean + telephone",
          "python -m air.evaluation.judging score                 # clip-level metrics",
          "python -m air.evaluation.judging calls                 # full live stack on whole calls",
-         "python -m air.evaluation.judging recal                 # RAVDESS recalibration check (fits on actors 1-18 only)",
          "python -m air.evaluation.judging render                # this page",
          "pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py",
          "```", "",
@@ -871,7 +870,9 @@ def cmd_render(a) -> None:
           "These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s ticks, and handoff needs 0.7 in 3 of "
           "the last 5 updates. Whole-call behaviour is in section 3.", ""]
 
-    rc = json.loads((OUT / "ravdess_recalibration.json").read_text()) if (OUT / "ravdess_recalibration.json").exists() else None
+    # The recalibration analysis stays in eval/judging/ravdess_recalibration.json (python -m air.evaluation.judging recal);
+    # it is not rendered on this page.
+    rc = None
     if rc:
         sh, A, B = rc["shipped_0.4"], rc["A_recalibrated"], rc["B_per_caller_offset"]
         em = rc["ravdess_locked_false_alarm_by_emotion_0.4"]
