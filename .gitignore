@@ -17,3 +17,7 @@ data/interim/
 *.parquet
 models/
 .env
+logs/
+runs/
+data/democalls/
+data/demo_calls/

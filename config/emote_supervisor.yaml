@@ -1,0 +1,44 @@
+# EMOTE supervisor (air.emote.supervisor): a background Qwen3 agent that checks whether EMOTE's reading
+# is trustworthy and can take three bounded actions on EMOTE. It never touches the safety controller,
+# never changes a distress probability, and never blocks a tick. Every key maps 1:1 to SupervisorConfig.
+# It runs only when the pipeline is started with --llm (policy llm) and at least one action is enabled.
+enabled: true
+policy: llm                 # llm | rules (apply every candidate without the LLM) | off
+interval_s: 5.0             # call seconds between deterministic checks; the LLM is asked only if one fires
+min_llm_interval_s: 10.0
+timeout_s: 30.0
+max_rounds: 1               # one round of tool calls, then a schema-forced answer
+max_tokens: 120
+proposal_ttl_s: 30.0
+max_emote_ms: 700.0         # don't start an LLM run while EMOTE's median tick is slower than this
+history_s: 60.0
+
+# Defaults below follow eval/supervisor_report.md (2026-12-13, tuning sets only). An action that hurt
+# any accuracy measure ships switched off.
+use_fallback:
+  enabled: false            # OFF: on clean stitched calls it fired on 9% of ticks and cut distress AUROC
+                            # 0.896 -> 0.882; in heavy noise both models are at chance, so it gained ~0.003
+  reliability_below: 0.45
+  snr_below_db: 8.0
+  lookback_s: 5.0
+  min_bad_share: 0.6
+  hold_s: 15.0
+
+reanchor_baseline:
+  enabled: false            # OFF: AUROC +0.002 (clean) / +0.004 (noisy), baseline memory that is distress
+                            # 38.5% -> 37.9%, but on LibriSpeech neutral calls de-escalate share 36.9% -> 38.5%
+  lookback_s: 30.0
+  suspect_at: 0.35
+  min_suspect_ticks: 3
+  pad_s: 3.0
+  min_remove: 2
+  min_keep_ticks: 8
+  max_remove_share: 0.5
+
+mark_low_confidence:
+  enabled: true             # ON: no change to any accuracy or decision measure (distress untouched)
+  disagree_above: 0.35
+  lookback_s: 5.0
+  min_ticks: 3
+  cap: 0.45                 # above the controller's low_confidence (0.4): the mark alone can never hand off
+  hold_s: 10.0

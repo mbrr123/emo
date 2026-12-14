@@ -1,0 +1,68 @@
+emissions:
+  calm:
+    mean:
+    - -1.3458
+    - -0.2307
+    cov:
+    - - 0.46926
+      - -0.01904
+    - - -0.01904
+      - 0.02574
+    n_ticks: 322
+  agitated:
+    mean:
+    - -0.2183
+    - -0.0936
+    cov:
+    - - 0.32372
+      - 0.03776
+    - - 0.03776
+      - 0.0413
+    n_ticks: 299
+  subdued_distress:
+    mean:
+    - 0.5551
+    - -0.4366
+    cov:
+    - - 0.61294
+      - -0.04729
+    - - -0.04729
+      - 0.0223
+    n_ticks: 291
+speaker_cov:
+- - 0.17791
+  - -0.01585
+- - -0.01585
+  - 0.0227
+ar_phi: 0.8466
+source_emissions: fitted on 912 real EMOTE ticks from 13 CREMA-D calibration actors
+  (stitched calls, live front end + EMOTE)
+rates:
+- - 0.0
+  - 0.008333333333333333
+  - 0.008333333333333333
+- - 0.02
+  - 0.0
+  - 0.02
+- - 0.0125
+  - 0.0125
+  - 0.0
+rate_gamma_shape: 2.0
+rate_prior_shape: 0.5
+adaptive_use_ar: false
+adaptive_particles: 200
+adaptive_log_sd: 1.0
+adaptive_shrink: 0.98
+adaptive_anchor_now: emote
+lik_temper: 1.0
+initial:
+- 0.8
+- 0.1
+- 0.1
+source_rates: prior (no real per-second call dynamics available)
+n_particles: 1000
+min_reliability: 0.3
+horizons_s:
+- 5.0
+- 15.0
+- 30.0

@@ -17,6 +17,7 @@ class Overrun(RuntimeError):
 
 
 class RingBuffer:
+    """Thread-safe float32 ring buffer shared by the file replayer and the microphone callback."""
     def __init__(self, capacity: int):
         if capacity <= 0:
             raise ValueError("capacity must be positive")

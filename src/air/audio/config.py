@@ -13,6 +13,7 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "audio.yaml"
 
 @dataclass
 class VadConfig:
+    """Voice activity detection: backend, hysteresis thresholds, minimum speech and hangover."""
     backend: str = "silero"
     threshold_on: float = 0.5
     threshold_off: float = 0.35
@@ -23,6 +24,7 @@ class VadConfig:
 
 @dataclass
 class SpeechRateConfig:
+    """Syllable-nucleus detection thresholds for the transcript-free speech rate."""
     min_dip_db: float = 2.0
     peak_above_median_db: float = 0.0
     min_peak_gap_s: float = 0.10
@@ -30,6 +32,7 @@ class SpeechRateConfig:
 
 @dataclass
 class QualityConfig:
+    """Audio quality gates (SNR, clipping, dropout) that feed ``audio_reliability``."""
     clip_level: float = 0.99
     digital_silence_rms: float = 1e-5
     snr_good_db: float = 20.0
@@ -42,6 +45,7 @@ class QualityConfig:
 
 @dataclass
 class BaselineConfig:
+    """Adaptive per-call baseline: readiness, window size, freeze rules and contamination guards."""
     ready_voiced_s: float = 10.0
     provisional_min_ticks: int = 3
     max_ticks: int = 60
@@ -51,6 +55,10 @@ class BaselineConfig:
     outlier_count: int = 2
     max_atypical_ticks: int = 20
     external_distress_prob: float = 0.5
+    # Contamination guards (see air.audio.baseline):
+    commit_delay_ticks: int = 3  # an accepted tick waits this many ticks before it joins the baseline
+    distress_release_ticks: int = 3  # stay frozen this many ticks after distress feedback drops
+    reanchor_max_distress: float = 0.3  # re-anchor only if EMOTE stayed below this the whole time
     z_clip: float = 6.0
     scale_floor: dict[str, float] = field(
         default_factory=lambda: {
@@ -63,6 +71,7 @@ class BaselineConfig:
 
 @dataclass
 class FrontEndConfig:
+    """Top-level front end settings (sample rate, 5 s window, 1 s hop) plus the nested sections."""
     sample_rate: int = 16_000
     window_s: float = 5.0
     hop_s: float = 1.0

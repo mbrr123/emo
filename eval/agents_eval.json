@@ -1,0 +1,57 @@
+{
+  "calls": 40,
+  "tick_s": 0.75,
+  "load": 1,
+  "threads": 3,
+  "ranker_only": {
+    "ticks": 3447,
+    "calls": 40,
+    "pressure_on_distress": 0.0,
+    "restructuring_share": 0.04235567159849144,
+    "median_s_to_protect": 0.0,
+    "calm_intro_continue_share": 0.1213529614573007,
+    "calm_intro_normal_mode_share": 0.34126265344261764,
+    "false_handoff_calls": 0.025,
+    "calls_with_handoff": 0.925,
+    "median_first_handoff_s": 35.0,
+    "action_switches_per_min": 2.1911286205725524
+  },
+  "llm_agent": {
+    "ticks": 3447,
+    "calls": 40,
+    "pressure_on_distress": 0.0,
+    "restructuring_share": 0.010153756890049319,
+    "median_s_to_protect": 0.0,
+    "calm_intro_continue_share": 0.1213529614573007,
+    "calm_intro_normal_mode_share": 0.34126265344261764,
+    "false_handoff_calls": 0.025,
+    "calls_with_handoff": 0.925,
+    "median_first_handoff_s": 35.0,
+    "action_switches_per_min": 1.6596650546286835
+  },
+  "agent": {
+    "ticks": 3447,
+    "agree_with_ranker": 0.9672178706121265,
+    "ticks_agent_in_control": 0.1288076588337685,
+    "ticks_differ": 113,
+    "ticks_differ_more_careful": 112,
+    "ticks_differ_less_careful": 1,
+    "proposals": 31,
+    "proposals_ever_accepted": 30,
+    "first_verdicts": {
+      "accepted": 30,
+      "stale": 1
+    },
+    "status_counts": {
+      "idle": 40,
+      "thinking": 39,
+      "cancelled": 35,
+      "proposed": 3
+    },
+    "agent_latency_s_median": 16.74631836899971,
+    "agent_latency_s_p90": 17.499721639400015,
+    "agent_latency_n": 3,
+    "offer_while_distressed_ticks": 14,
+    "calls_with_brief": 37
+  }
+}

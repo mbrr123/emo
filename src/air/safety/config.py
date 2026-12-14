@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -11,6 +12,7 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "safety.yaml"
 
 
 class SafetyConfig(BaseModel):
+    """Safety controller thresholds, validated so that the hysteresis bands are consistent."""
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     stale_after_s: float = Field(2.5, gt=0)
@@ -25,8 +27,24 @@ class SafetyConfig(BaseModel):
     low_confidence: float = Field(0.4, ge=0, le=1)
     low_confidence_for_s: float = Field(15.0, ge=0)
 
+    # How the Monte Carlo forecast may influence the mode. "advisory" (default): never; it is shown
+    # and logged only, so the controller's decisions are identical with or without a forecaster.
+    # "deescalate_only": a high forecast may also enter / hold DEESCALATE (never relax a mode).
+    forecast_policy: Literal["advisory", "deescalate_only"] = "advisory"
     forecast_deescalate: float = Field(0.5, ge=0, le=1)
     distress_deescalate: float = Field(0.4, ge=0, le=1)
+    # Before the personal baseline is ready, a distress reading EMOTE itself is unsure of (confidence
+    # below this) under distress_handoff does not trigger rule 4. Readings at or above distress_handoff
+    # always de-escalate, and rule 2 (handoff) never looks at confidence.
+    deescalate_min_confidence_pre_baseline: float = Field(0.35, ge=0, le=1)
+    # Rule 4b: voice far above the caller's own baseline (agitation the model may score as calm). Once the
+    # baseline is ready, an update counts if at least ``agitation_min_gauges`` of loudness, speech rate and
+    # pitch are ``agitation_z`` or more above it; ``agitation_k`` of the last ``agitation_n`` -> DEESCALATE.
+    # It can only make the mode stricter (never a handoff on its own; set agitation_k > agitation_n to disable).
+    agitation_z: float = Field(2.0, gt=0)
+    agitation_min_gauges: int = Field(2, ge=1, le=3)
+    agitation_k: int = Field(3, ge=1)
+    agitation_n: int = Field(5, ge=1)
 
     exit_distress: float = Field(0.3, ge=0, le=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)
@@ -49,6 +67,7 @@ class SafetyConfig(BaseModel):
 
 
 def load_config(path: str | Path | None = None) -> SafetyConfig:
+    """Load ``config/safety.yaml`` (or ``path``); defaults if the file is absent."""
     p = Path(path) if path is not None else DEFAULT_PATH
     if not p.exists():
         if path is not None:

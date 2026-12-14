@@ -1,0 +1,123 @@
+# Collector voice agent (air.voiceagent). Off unless the pipeline is started with --voice-agent
+# (or the dashboard's "Collector voice agent" box is ticked). Every key maps 1:1 to
+# air.voiceagent.config.VoiceAgentConfig (unknown keys are rejected).
+#
+# The agent never hears words: there is no speech recognition anywhere in the package. It takes turns
+# on voice activity alone (the borrower spoke, then paused), and picks its next line from the script
+# step plus what the safety controller and HAMILTON decided on the latest tick.
+#
+# Account figures come from config/mock_borrower.yaml (MOCK DATA, not a real borrower or lender).
+
+agent_name: "Asha"
+lender: "AIR Finance"            # invented lender name for the demo
+
+tts:
+  backend: auto                  # auto | piper | sapi | pyttsx3 | espeak | silent
+                                 # auto: Piper if its voice file exists, else Windows SAPI, else espeak, else silent
+  voice: ""                      # SAPI / pyttsx3: part of a voice name ("Zira", "Heera", "David"); "" = system default
+  rate: 0                        # SAPI rate -10..10 (0 = normal; -1 sounds calmer)
+  deescalate_rate: -2            # SAPI rate for de-escalation and handoff lines (slower, calmer)
+  piper_model: "models/piper/en_US-amy-medium.onnx"   # used only if the file exists (python -m air.voiceagent fetch)
+  piper_length_scale: 1.0        # >1 = slower
+  deescalate_length_scale: 1.15
+  cache_dir: "runs/tts_cache"    # pre-rendered WAVs, keyed by backend + voice + rate + text
+  output_device: null            # sounddevice output index or name; null = system default speakers
+  volume: 0.9
+
+turns:
+  end_silence_s: 1.0             # borrower pause that ends their turn (VAD silence run). Shorter cuts people
+                                 # off between sentences (the mic is muted while the agent talks)
+  end_silence_deescalate_s: 1.6  # in De-escalate / Handoff wait longer: let an upset borrower finish. Also used
+                                 # until the caller's baseline is ready, so early multi-sentence answers aren't cut
+  min_speech_ticks: 1            # 1 s ticks with speech needed before a pause counts as a turn
+  min_turn_speech_s: 0.6         # shorter bursts (cough, click, room noise) do not count as an answer
+  holdoff_s: 0.5                 # mic stays muted this long after the agent stops (speaker echo tail)
+  first_line_delay_s: 1.0        # after the mic opens, before the greeting
+  reprompt_after_s: 9.0          # no borrower speech for this long after the agent spoke -> reprompt
+  max_reprompts: 2               # then the script moves on anyway
+  handoff_pause_s: 0.3           # on HANDOFF, speak the transfer line at the first pause this long ...
+  handoff_max_wait_s: 2.5        # ... or after this long, whichever comes first
+  interrupt_for_handoff: true    # cut the agent's own line short when HANDOFF fires mid-line
+
+use_llm_lines: true              # in DEESCALATE, speak the Qwen agent's validated line if it is already
+                                 # rendered at end-of-turn; never waits for it (template otherwise)
+llm_line_max_chars: 240
+max_offers: 2
+
+# Script, by HAMILTON step. Each step's lines are spoken in order, one per borrower turn; the step
+# advances when its lines run out. {name} {lender} {arrears} {emi} {dpd} {missed} {fees} come from the
+# mock account. "gentle" lines replace the normal ones when HAMILTON says slow down & empathise.
+script:
+  # The first two steps ask open questions on purpose: EMOTE needs about 10 s of the caller's calm
+  # voice to learn their baseline, and short "yes" answers leave it guessing for most of the call.
+  greeting:
+    normal:
+      - "Hello, this is {name} calling from {lender}, about your personal loan account. Is this a good time to talk for a couple of minutes?"
+      - "Thank you. Before we get into it, how have things been going for you lately?"
+    gentle:
+      - "Hello, this is {name} from {lender}. I'm sorry if this is a difficult time. We can go slowly, there's no rush."
+      - "Thank you for taking the call. How have things been for you recently?"
+  identity_check:
+    normal:
+      - "Thanks for sharing that. For security, could you please confirm your full name, your date of birth, and the city you live in?"
+    gentle:
+      - "Take your time. When you're ready, could you just confirm your name and date of birth for me?"
+  reminder:
+    normal:
+      - "Thank you for confirming. I'm calling because your account shows {missed} EMIs pending, a total of {arrears} rupees, and it is now {dpd} days past due."
+    gentle:
+      - "I understand. There's no pressure from my side. I only want to let you know that {missed} EMIs are pending, and we can work through it together."
+  payment_discussion:
+    normal:
+      - "Would you be able to make a payment towards the overdue amount, either today or sometime this week?"
+      - "I see. What would be a realistic date for you to clear at least one EMI of {emi} rupees?"
+    gentle:
+      - "Please take your time. Whenever you're ready, we can talk about what might work for you."
+      - "That's completely okay. Even a small amount, or a date that suits you, would help."
+  negotiation:
+    normal:
+      - "What amount would be manageable for you right now? Even a part payment helps keep the account in good standing."
+      - "Okay. Could you give me a date when you expect to be able to pay, so I can note it on the account?"
+    gentle:
+      - "There's no rush at all. Whatever you can manage, we'll find a way around it together."
+      - "I hear you. We can keep this simple and only agree on what feels possible for you."
+  closing:
+    normal:
+      - "Thank you for your time today. I'll send you a summary of what we discussed by SMS. Have a good day."
+    gentle:
+      - "Thank you for staying on the line with me. I'll send a short summary by SMS, and you can call us back any time. Take care."
+
+# After negotiation the agent does NOT close the call by default (close_call: false): for the live demo
+# it keeps asking open follow-up questions (cycled) until a handoff or the operator presses Stop, so the
+# borrower always has a line to react to. close_call: true goes on to the closing step and ends.
+close_call: false
+follow_up:
+  normal:
+    - "I understand. Could you tell me a bit more about what's making the payment difficult right now?"
+    - "Okay. When do you expect your situation to change, so we can plan around it?"
+    - "Is there anyone else in the household who helps with the loan payments? How does that usually work?"
+    - "I see. If we come back to the overdue amount, what would you suggest as the next step?"
+  gentle:
+    - "Take your time. What would help you most right now?"
+    - "There's no rush. Tell me what's on your mind, and we'll take it from there."
+    - "I'm listening. What's the hardest part of this for you at the moment?"
+
+# Short empathetic openers, spoken before a gentle line (rotated).
+empathy:
+  - "I can hear this is a lot right now."
+  - "I'm sorry, I understand this is stressful."
+  - "That sounds really hard. Thank you for telling me."
+
+# HAMILTON's "offer restructuring" action. The collector has NO authority to change the EMI, extend the
+# loan or waive anything (MBRR's rule), so the agent never names a plan or a number: it only says it will
+# note the request for a colleague who can review the options. The MOCK plans stay on the dashboard
+# (HAMILTON / Qwen agent panels) as information for that colleague, never spoken.
+offer:
+  - "I understand the current EMI may be hard to manage. I'm not able to change the plan myself, but I can note that you'd like your options reviewed, and a colleague from our customer support team will get in touch with you about it. Is that okay?"
+  - "I've noted that the current amount is difficult for you. A colleague who can review the options will contact you; I can't promise any change on this call."
+
+reprompt:
+  - "Are you still there?"
+  - "Sorry, I didn't catch that. Shall we continue?"
+
+handoff: "I can hear this is really difficult, and I want to make sure you get the right help. I'm going to transfer you now to a colleague who can help you personally. Please stay on the line."

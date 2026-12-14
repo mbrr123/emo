@@ -38,6 +38,7 @@ def _resonator(x: np.ndarray, freq: float, bw: float, sr: int) -> np.ndarray:
 
 
 def voiced(seg: Segment, rng: np.random.Generator, sr: int = SR) -> np.ndarray:
+    """Synthesise one voiced segment (glottal pulse train through a simple vocal tract) for tests."""
     n = int(round(seg.dur * sr))
     src = np.zeros(n)
     t = 0.0

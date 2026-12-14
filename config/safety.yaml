@@ -17,8 +17,17 @@ low_confidence: 0.4
 low_confidence_for_s: 15.0
 
 # Rule 4: rising risk -> de-escalate
+# The Monte Carlo forecast is advisory by default: shown and logged, never used for the mode.
+# Set deescalate_only to let a high forecast also trigger / hold DEESCALATE (it can never relax a mode).
+forecast_policy: advisory
 forecast_deescalate: 0.5      # forecast P(distress within 15 s) at or above this, or
 distress_deescalate: 0.4      # current distress_prob at or above this
+deescalate_min_confidence_pre_baseline: 0.35  # before the baseline is ready, ignore rule-4 readings (below distress_handoff) EMOTE is unsure of
+# Rule 4b: agitation against the caller's own baseline (loud + fast speech the model can score as calm).
+agitation_z: 2.0              # z above baseline on ...
+agitation_min_gauges: 2       # ... at least this many of loudness, speech rate, pitch ...
+agitation_k: 3                # ... in k of the last n updates -> DEESCALATE (never a handoff on its own)
+agitation_n: 5
 
 # Hysteresis: entering a stricter mode is immediate; leaving needs exit_dwell_s
 # continuously below the lower thresholds.

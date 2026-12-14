@@ -1,0 +1,170 @@
+[
+ {
+  "start": 0.0,
+  "end": 2.47,
+  "sentence": "Don't forget a jacket",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 2.97,
+  "end": 5.04,
+  "sentence": "It's eleven o'clock",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 5.54,
+  "end": 8.41,
+  "sentence": "I'm on my way to the meeting",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 8.91,
+  "end": 11.74,
+  "sentence": "I think I have a doctor's appointment",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 12.24,
+  "end": 14.51,
+  "sentence": "I think I've seen this before",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 15.01,
+  "end": 17.98,
+  "sentence": "I would like a new alarm clock",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 18.48,
+  "end": 21.45,
+  "sentence": "I wonder what this is about",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 21.95,
+  "end": 24.82,
+  "sentence": "Maybe tomorrow it will be cold",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 25.32,
+  "end": 28.32,
+  "sentence": "The airplane is almost full",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 28.82,
+  "end": 31.39,
+  "sentence": "That is exactly what happened",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 31.89,
+  "end": 34.43,
+  "sentence": "The surface is slick",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 34.93,
+  "end": 37.63,
+  "sentence": "We'll stop in a couple of minutes",
+  "emotion": "NEU",
+  "label": "calm"
+ },
+ {
+  "start": 38.13,
+  "end": 40.8,
+  "sentence": "Don't forget a jacket",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 41.3,
+  "end": 44.47,
+  "sentence": "It's eleven o'clock",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 44.97,
+  "end": 47.07,
+  "sentence": "I'm on my way to the meeting",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 47.57,
+  "end": 50.71,
+  "sentence": "I think I have a doctor's appointment",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 51.21,
+  "end": 54.41,
+  "sentence": "I think I've seen this before",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 54.91,
+  "end": 58.38,
+  "sentence": "I would like a new alarm clock",
+  "emotion": "ANG",
+  "label": "agitated"
+ },
+ {
+  "start": 58.88,
+  "end": 61.72,
+  "sentence": "I wonder what this is about",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ },
+ {
+  "start": 62.22,
+  "end": 65.09,
+  "sentence": "Maybe tomorrow it will be cold",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ },
+ {
+  "start": 65.59,
+  "end": 68.36,
+  "sentence": "The airplane is almost full",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ },
+ {
+  "start": 68.86,
+  "end": 71.89,
+  "sentence": "That is exactly what happened",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ },
+ {
+  "start": 72.39,
+  "end": 74.53,
+  "sentence": "The surface is slick",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ },
+ {
+  "start": 75.03,
+  "end": 77.63,
+  "sentence": "We'll stop in a couple of minutes",
+  "emotion": "SAD",
+  "label": "subdued_distress"
+ }
+]

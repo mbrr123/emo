@@ -14,8 +14,13 @@ Rules, in priority order (thresholds in config/safety.yaml):
    ``distress_n`` EMOTE updates.
 3. Uncertainty -> HANDOFF: confidence < ``low_confidence`` for ``low_confidence_for_s`` once the
    personal baseline is ready.
-4. Rising risk -> DEESCALATE: forecast P(distress in 15 s) >= ``forecast_deescalate`` or
-   distress_prob >= ``distress_deescalate``.
+4. Rising risk -> DEESCALATE: distress_prob >= ``distress_deescalate`` (before the baseline is ready, only
+   if confidence >= ``deescalate_min_confidence_pre_baseline``), or, only when
+   ``forecast_policy`` is ``deescalate_only``, forecast P(distress in 15 s) >= ``forecast_deescalate``.
+
+The Monte Carlo forecast is a fallback, not an input to protection. Under the default
+``forecast_policy: advisory`` no rule reads it, so every decision is identical with the forecaster on,
+off or broken. A malformed forecast is ignored (never a fail-safe), because the forecast is optional.
 5. Otherwise NORMAL.
 
 Hysteresis: a stricter mode is entered on the tick it is triggered. A less strict mode is only
@@ -52,6 +57,10 @@ class _Verdict:
     reason: str
     triggers: dict[str, float] = field(default_factory=dict)
     clear: bool = False  # True when below the lower (exit) thresholds
+    # What drove the verdict, for the dashboard's "why": fault | startup | model_distress | low_confidence |
+    # forecast | acoustic | operator | none. Display only, never used in a decision.
+    cause: str = "none"
+    blockers: tuple[str, ...] = ()  # NORMAL verdicts: what keeps it inside the hysteresis band
 
 
 def _finite_in(x: object, lo: float, hi: float) -> bool:
@@ -77,12 +86,35 @@ def validate_state(state: object) -> str | None:
             return f"{name} invalid ({getattr(state, name, None)!r})"
     if not isinstance(getattr(state, "seq", None), int):
         return "seq missing"
-    fc = state.forecast
-    if fc is not None:
-        for name in ("p_distress_5s", "p_distress_15s", "p_distress_30s"):
-            if not _finite_in(getattr(fc, name, None), 0.0, 1.0):
-                return f"forecast.{name} invalid ({getattr(fc, name, None)!r})"
     return None
+
+
+AGITATION_GAUGES = ("loudness", "speech_rate", "f0")
+
+
+def agitated_vs_baseline(state: EmoteState, cfg) -> bool:
+    """Loudness / speech rate / pitch at least ``agitation_z`` above the caller's own baseline on enough
+    gauges. Only once the baseline is ready; missing indicators count as not agitated."""
+    ind = getattr(state, "indicators", None)
+    if not state.baseline_ready or ind is None:
+        return False
+    hits = 0
+    for g in AGITATION_GAUGES:
+        z = getattr(getattr(ind, g, None), "z", None)
+        if z is not None and z >= cfg.agitation_z:
+            hits += 1
+    return hits >= cfg.agitation_min_gauges
+
+
+def usable_forecast_p15(state: EmoteState) -> float | None:
+    """P(distress within 15 s) if the forecast is present and well-formed, else None (ignored)."""
+    fc = getattr(state, "forecast", None)
+    if fc is None:
+        return None
+    for name in ("p_distress_5s", "p_distress_15s", "p_distress_30s"):
+        if not _finite_in(getattr(fc, name, None), 0.0, 1.0):
+            return None
+    return float(fc.p_distress_15s)
 
 
 class SafetyController:
@@ -103,13 +135,16 @@ class SafetyController:
             self._last_state: EmoteState | None = None
             self._last_rx: float | None = None
             self._fault: str | None = None
+            self._operator: str | None = None
             self._distress_hist: deque[bool] = deque(maxlen=self.cfg.distress_n)
+            self._agit_hist: deque[bool] = deque(maxlen=self.cfg.agitation_n)
             self._low_rel_since: float | None = None
             self._low_conf_since: float | None = None
             self._mode = Mode.DEESCALATE  # until the first valid update arrives
             self._awaiting_first = True
             self._latched = False
             self._relax_since: float | None = None
+            self.cause: tuple[str, str, float] = ("startup", "Awaiting first EMOTE update", now)
             self._last_decision: SafetyDecision | None = None
 
     @property
@@ -132,8 +167,20 @@ class SafetyController:
             if self._fault is None:
                 self._fault = str(reason) or "unspecified fault"
 
-    def observe(self, state: object, now: float) -> None:
-        """Record one EMOTE update. Never raises; bad input becomes a fault."""
+    def request_handoff(self, reason: str = "operator") -> None:
+        """A person (the demo operator / a supervisor listening in) asks for a handoff. Like a fault it
+        can only make the call stricter; it is logged under rule 1 with its own reason."""
+        with self._lock:
+            if self._operator is None:
+                self._operator = str(reason) or "operator"
+
+    def observe(self, state: object, now: float, agent_speaking: bool = False) -> None:
+        """Record one EMOTE update. Never raises; bad input becomes a fault.
+
+        ``agent_speaking``: the borrower's mic was muted for this update because the assistant was
+        talking (half-duplex). EMOTE's confidence decays while it hears nothing, so those seconds do not
+        count towards rule 3's sustained-low-confidence timer (a long agent line would otherwise hand
+        off a calm caller). Every other rule is unchanged."""
         try:
             with self._lock:
                 problem = validate_state(state)
@@ -150,11 +197,14 @@ class SafetyController:
                 self._last_state = state
                 self._last_rx = now
                 self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
+                self._agit_hist.append(agitated_vs_baseline(state, cfg))
                 if state.audio_reliability < cfg.low_reliability:
                     self._low_rel_since = self._low_rel_since if self._low_rel_since is not None else now
                 else:
                     self._low_rel_since = None
-                if state.baseline_ready and state.confidence < cfg.low_confidence:
+                if agent_speaking:
+                    self._low_conf_since = None
+                elif state.baseline_ready and state.confidence < cfg.low_confidence:
                     self._low_conf_since = self._low_conf_since if self._low_conf_since is not None else now
                 else:
                     self._low_conf_since = None
@@ -180,25 +230,30 @@ class SafetyController:
         cfg = self.cfg
         s = self._last_state
 
-        # Rule 1: fail-safe
+        # Rule 1: fail-safe (and a person asking for a handoff)
+        if self._operator is not None:
+            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"Handoff requested by {self._operator}",
+                            {"operator": 1.0}, cause="operator")
         if self._fault is not None:
-            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"Critical failure: {self._fault}")
+            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"Critical failure: {self._fault}", cause="fault")
         if s is None or self._last_rx is None:
             waited = now - self._started_at
             if waited > cfg.startup_grace_s:
                 return _Verdict(
                     Mode.HANDOFF, Rule.FAILSAFE, "No EMOTE update since call start",
-                    {"waited_s": waited},
+                    {"waited_s": waited}, cause="fault",
                 )
-            return _Verdict(Mode.DEESCALATE, Rule.FAILSAFE, "Awaiting first EMOTE update", {"waited_s": waited})
+            return _Verdict(Mode.DEESCALATE, Rule.FAILSAFE, "Awaiting first EMOTE update", {"waited_s": waited},
+                            cause="startup")
         stale = now - self._last_rx
         if stale > cfg.stale_after_s:
-            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"EMOTE stale for {stale:.1f} s", {"stale_s": stale})
+            return _Verdict(Mode.HANDOFF, Rule.FAILSAFE, f"EMOTE stale for {stale:.1f} s", {"stale_s": stale},
+                            cause="fault")
         if self._low_rel_since is not None and now - self._low_rel_since >= cfg.low_reliability_for_s:
             return _Verdict(
                 Mode.HANDOFF, Rule.FAILSAFE,
                 f"Audio unreliable for {now - self._low_rel_since:.0f} s",
-                {"audio_reliability": s.audio_reliability, "low_for_s": now - self._low_rel_since},
+                {"audio_reliability": s.audio_reliability, "low_for_s": now - self._low_rel_since}, cause="fault",
             )
 
         # Rule 2: detected distress
@@ -207,7 +262,7 @@ class SafetyController:
             return _Verdict(
                 Mode.HANDOFF, Rule.DISTRESS,
                 f"Distress >= {cfg.distress_handoff} in {hits} of last {len(self._distress_hist)} updates",
-                {"distress_prob": s.distress_prob, "hits": float(hits)},
+                {"distress_prob": s.distress_prob, "hits": float(hits)}, cause="model_distress",
             )
 
         # Rule 3: sustained low confidence
@@ -215,19 +270,42 @@ class SafetyController:
             return _Verdict(
                 Mode.HANDOFF, Rule.LOW_CONFIDENCE,
                 f"Confidence < {cfg.low_confidence} for {now - self._low_conf_since:.0f} s",
-                {"confidence": s.confidence, "low_for_s": now - self._low_conf_since},
+                {"confidence": s.confidence, "low_for_s": now - self._low_conf_since}, cause="low_confidence",
             )
 
         # Rule 4: rising risk
-        p15 = s.forecast.p_distress_15s if s.forecast is not None else None
+        p15_seen = usable_forecast_p15(s)
+        p15 = p15_seen if cfg.forecast_policy == "deescalate_only" else None
         trig = {"distress_prob": s.distress_prob}
-        if p15 is not None:
-            trig["p_distress_15s"] = p15
-        if s.distress_prob >= cfg.distress_deescalate or (p15 is not None and p15 >= cfg.forecast_deescalate):
-            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK, "Distress risk rising", trig)
+        if p15_seen is not None:
+            trig["p_distress_15s"] = p15_seen  # logged for the audit trail in every policy
+        shaky = (not s.baseline_ready and s.confidence < cfg.deescalate_min_confidence_pre_baseline
+                 and s.distress_prob < cfg.distress_handoff)
+        if s.distress_prob >= cfg.distress_deescalate and not shaky:
+            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
+                            f"Distress risk rising: EMOTE distress {s.distress_prob:.2f} >= {cfg.distress_deescalate}",
+                            trig, cause="model_distress")
+        if p15 is not None and p15 >= cfg.forecast_deescalate:
+            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
+                            f"Distress risk rising: forecast P(distress in 15 s) {p15:.2f} >= {cfg.forecast_deescalate}",
+                            trig, cause="forecast")
 
-        clear = s.distress_prob < cfg.exit_distress and (p15 is None or p15 < cfg.exit_forecast)
-        return _Verdict(Mode.NORMAL, Rule.NORMAL, "No risk indicators", trig, clear=clear)
+        agit = sum(self._agit_hist)
+        if agit >= cfg.agitation_k:
+            trig["agitated_updates"] = float(agit)
+            return _Verdict(Mode.DEESCALATE, Rule.RISING_RISK,
+                            f"Voice well above caller's baseline in {agit} of last {len(self._agit_hist)} updates",
+                            trig, cause="acoustic")
+
+        blockers = []
+        if s.distress_prob >= cfg.exit_distress:
+            blockers.append(f"distress {s.distress_prob:.2f} not below {cfg.exit_distress}")
+        if p15 is not None and p15 >= cfg.exit_forecast:
+            blockers.append(f"forecast {p15:.2f} not below {cfg.exit_forecast}")
+        if agit:
+            blockers.append(f"voice above baseline in {agit} recent updates")
+        return _Verdict(Mode.NORMAL, Rule.NORMAL, "No risk indicators", trig, clear=not blockers,
+                        blockers=tuple(blockers))
 
     def _step(self, now: float) -> SafetyDecision:
         if self._latched:
@@ -244,6 +322,12 @@ class SafetyController:
         cur = self._mode
         if force or MODE_STRICTNESS[v.mode] >= MODE_STRICTNESS[cur]:
             # Stricter (or equal): apply immediately and reset the exit dwell.
+            if v.rule is Rule.LATCHED:
+                pass  # keep what started the handoff on screen
+            elif v.mode is not cur or v.cause != self.cause[0]:
+                self.cause = (v.cause, v.reason, now)
+            else:
+                self.cause = (v.cause, v.reason, self.cause[2])
             self._mode = v.mode
             self._relax_since = None
             rule, reason, trig = v.rule, v.reason, v.triggers
@@ -259,10 +343,17 @@ class SafetyController:
             if self._relax_since is not None and held >= self.cfg.exit_dwell_s:
                 self._mode = v.mode
                 self._relax_since = None
+                self.cause = (v.cause, v.reason, now)
                 rule, reason, trig = v.rule, v.reason, v.triggers
             else:
                 rule = Rule.HOLD
-                reason = f"Holding {cur.value}: below exit thresholds for {held:.0f}/{self.cfg.exit_dwell_s:.0f} s"
+                why = self.cause[1]
+                if self._relax_since is None:
+                    wait = "; ".join(v.blockers) or "inside the hysteresis band"
+                    reason = f"Holding {cur.value} (started by: {why}). Not relaxing yet: {wait}"
+                else:
+                    reason = (f"Holding {cur.value} (started by: {why}). Calm for {held:.0f}/"
+                              f"{self.cfg.exit_dwell_s:.0f} s before relaxing")
                 trig = {**v.triggers, "held_s": held}
 
         if self._mode is Mode.HANDOFF and self.cfg.latch_handoff:

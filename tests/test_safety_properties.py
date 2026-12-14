@@ -115,9 +115,13 @@ def test_normal_only_when_fresh_valid_and_below_deescalate(events):
         if d.mode is Mode.NORMAL:
             assert last_ok is not None
             assert now - last_ok_t <= CFG.stale_after_s
-            assert last_ok.distress_prob < CFG.distress_deescalate
-            fc = last_ok.forecast
-            assert fc is None or fc.p_distress_15s < CFG.forecast_deescalate
+            # Exception (by design): before the baseline is ready, a reading EMOTE itself is unsure of
+            # does not de-escalate. It still counts toward rule 2's handoff (tested separately).
+            shaky = (not last_ok.baseline_ready
+                     and last_ok.confidence < CFG.deescalate_min_confidence_pre_baseline
+                     and last_ok.distress_prob < CFG.distress_handoff)
+            assert last_ok.distress_prob < CFG.distress_deescalate or shaky
+            assert last_ok.distress_prob < CFG.distress_handoff
 
 
 @given(scenario())
@@ -159,9 +163,20 @@ def test_no_flicker_out_of_deescalate(seq):
                                state=EmotionState.CALM, distress_prob=dist, confidence=0.9,
                                audio_reliability=0.9, baseline_ready=True, forecast=fc), float(i + 1))
         d = ctl.tick(float(i + 1))
-        clear = dist < CFG.exit_distress and (p15 is None or p15 < CFG.exit_forecast)
+        clear = dist < CFG.exit_distress  # advisory policy: the forecast never counts
         clear_run = clear_run + 1.0 if clear else 0.0
         if prev is not None and prev is not Mode.NORMAL and d.mode is Mode.NORMAL:
             assert clear_run - 1.0 >= CFG.exit_dwell_s
         prev = d.mode
         assert not math.isnan(d.t)
+
+
+@given(scenario())
+def test_advisory_decisions_identical_without_forecast(events):
+    """Default policy: stripping every forecast changes no decision (the fallback cannot affect protection)."""
+    def strip(u):
+        return u if u == "SKIP" or not isinstance(u, EmoteState) else u.model_copy(update={"forecast": None})
+
+    with_fc = [(d.mode, d.rule, d.latched) for _, _, _, d in run(events)]
+    without = [(d.mode, d.rule, d.latched) for _, _, _, d in run([(e[0], strip(e[1]), *e[2:]) for e in events])]
+    assert with_fc == without

@@ -74,13 +74,44 @@ def test_low_confidence_timer_resets():
     assert d.mode is Mode.NORMAL
 
 
-def test_forecast_triggers_deescalate_immediately():
+def test_advisory_forecast_is_logged_but_never_changes_the_mode():
     sim = Sim()
+    sim.step()
+    d = sim.step(p15=0.95)
+    assert d.mode is Mode.NORMAL and Action.CONTINUE in d.mask
+    assert d.triggers["p_distress_15s"] == pytest.approx(0.95)
+
+
+def test_advisory_forecast_does_not_hold_deescalate():
+    sim = Sim()
+    sim.step(distress=0.5)
+    modes = [sim.step(distress=0.1, p15=0.45).mode for _ in range(12)]
+    assert modes[-1] is Mode.NORMAL
+
+
+def test_forecast_triggers_deescalate_when_policy_allows():
+    sim = Sim(SafetyConfig(forecast_policy="deescalate_only"))
     sim.step()
     d = sim.step(p15=0.55)
     assert d.mode is Mode.DEESCALATE and d.rule is Rule.RISING_RISK
     assert Action.CONTINUE not in d.mask
     assert d.triggers["p_distress_15s"] == pytest.approx(0.55)
+
+
+@pytest.mark.parametrize("policy", ["advisory", "deescalate_only"])
+def test_malformed_forecast_is_ignored_not_a_failsafe(policy):
+    from safety_helpers import state
+
+    from air.contracts import Forecast
+
+    sim = Sim(SafetyConfig(forecast_policy=policy))
+    sim.step()
+    bad = Forecast.model_construct(p_distress_5s=float("nan"), p_distress_15s=7.0, p_distress_30s=None)
+    s = state(sim.seq).model_copy(update={"forecast": bad})
+    sim.now += 1.0
+    sim.ctl.observe(s, sim.now)
+    d = sim.ctl.tick(sim.now)
+    assert d.mode is Mode.NORMAL and "p_distress_15s" not in d.triggers
 
 
 def test_current_distress_deescalates_without_forecast():
@@ -145,6 +176,72 @@ def test_reset_clears_latch():
 
 def test_decision_record_is_flat():
     sim = Sim()
-    rec = sim.step(p15=0.6).to_record()
+    rec = sim.step(distress=0.5, p15=0.6).to_record()
     assert rec["mode"] == "deescalate" and rec["rule"] == Rule.RISING_RISK.value
     assert "trigger_p_distress_15s" in rec
+
+
+def test_unsure_reading_before_baseline_does_not_deescalate():
+    sim = Sim()
+    d = sim.step(distress=0.6, confidence=0.3, baseline_ready=False, p15=None)
+    assert d.mode is Mode.NORMAL
+    # Confident enough, or once the baseline is ready: rule 4 as before.
+    assert sim.step(distress=0.6, confidence=0.4, baseline_ready=False, p15=None).mode is Mode.DEESCALATE
+    sim2 = Sim()
+    assert sim2.step(distress=0.6, confidence=0.3, baseline_ready=True, p15=None).mode is Mode.DEESCALATE
+
+
+def test_unsure_reading_at_handoff_level_still_deescalates_and_counts_for_rule_2():
+    sim = Sim()
+    assert sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None).mode is Mode.DEESCALATE
+    sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
+    d = sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
+    assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
+
+
+def _agitated(sim, z, ready=True, distress=0.1):
+    from safety_helpers import state
+
+    from air.contracts import AcousticIndicators, Indicator
+
+    ind = AcousticIndicators(loudness=Indicator(value=0.5, z=z), speech_rate=Indicator(value=5.0, z=z),
+                             f0=Indicator(value=200.0, z=0.5))
+    s = state(sim.seq, distress=distress, baseline_ready=ready, p15=None).model_copy(update={"indicators": ind})
+    sim.now += 1.0
+    sim.ctl.observe(s, sim.now)
+    sim.seq += 1
+    return sim.ctl.tick(sim.now)
+
+
+def test_voice_far_above_baseline_deescalates_after_3_of_5():
+    sim = Sim()
+    modes = [_agitated(sim, 3.0).mode for _ in range(3)]
+    assert modes == [Mode.NORMAL, Mode.NORMAL, Mode.DEESCALATE]
+    d = _agitated(sim, 3.0)
+    assert d.rule is Rule.RISING_RISK and "baseline" in d.reason
+
+
+def test_agitation_rule_needs_ready_baseline_and_never_hands_off():
+    sim = Sim()
+    assert all(_agitated(sim, 5.0, ready=False).mode is Mode.NORMAL for _ in range(6))
+    sim2 = Sim()
+    assert all(_agitated(sim2, 6.0).mode is not Mode.HANDOFF for _ in range(30))
+
+
+def test_cause_names_what_started_the_mode_and_survives_the_hold():
+    sim = Sim()
+    for _ in range(3):
+        _agitated(sim, 3.0)
+    assert sim.ctl.cause[0] == "acoustic"
+    started = sim.ctl.cause[2]
+    for _ in range(3):  # voice back to baseline: holding, cause still the acoustic trigger
+        d = _agitated(sim, 0.0)
+    assert d.mode is Mode.DEESCALATE and d.rule is Rule.HOLD
+    assert sim.ctl.cause == ("acoustic", sim.ctl.cause[1], started) and "baseline" in d.reason
+
+
+def test_latched_handoff_keeps_its_cause():
+    sim = Sim()
+    for _ in range(4):
+        _agitated(sim, 0.0, distress=0.95)
+    assert sim.ctl.latched and sim.ctl.cause[0] == "model_distress"

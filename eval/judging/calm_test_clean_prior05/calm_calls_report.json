@@ -1,0 +1,44 @@
+{
+  "provenance": "LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched into one call per speaker. Public-corpus check of false alarms on neutral speech; not real call data.",
+  "by_prior": {
+    "0.5": {
+      "check": {
+        "calls": 20,
+        "ticks": 1800,
+        "normal_share": 0.8488888888888889,
+        "deescalate_share": 0.10277777777777777,
+        "calls_handed_off": 0.05,
+        "continue_share": 0.22444444444444445,
+        "distress_median": 0.07297641836012417,
+        "distress_p90": 0.23703371794003716,
+        "share_distress_ge_0.4": 0.029444444444444443,
+        "share_distress_ge_0.7": 0.0016666666666666668
+      },
+      "fit": {
+        "calls": 20,
+        "ticks": 1800,
+        "normal_share": 0.7216666666666667,
+        "deescalate_share": 0.2783333333333333,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.13,
+        "distress_median": 0.08882379638954857,
+        "distress_p90": 0.29064167365160304,
+        "share_distress_ge_0.4": 0.03777777777777778,
+        "share_distress_ge_0.7": 0.0022222222222222222
+      }
+    }
+  },
+  "chosen_prior": 0.5,
+  "chosen_check_half": {
+    "calls": 20,
+    "ticks": 1800,
+    "normal_share": 0.8488888888888889,
+    "deescalate_share": 0.10277777777777777,
+    "calls_handed_off": 0.05,
+    "continue_share": 0.22444444444444445,
+    "distress_median": 0.07297641836012417,
+    "distress_p90": 0.23703371794003716,
+    "share_distress_ge_0.4": 0.029444444444444443,
+    "share_distress_ge_0.7": 0.0016666666666666668
+  }
+}
