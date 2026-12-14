@@ -64,8 +64,8 @@ class SafetyConfig(BaseModel):
     # Per-answer decisions (MBRR 2026-12-15, used when a voice agent runs the call): average the caller's
     # per-second distress readings over each answer; >= answer_handoff hands off, >= answer_deescalate
     # de-escalates, below that normal. Answers with fewer readings keep the previous answer's verdict.
-    answer_handoff: float = Field(0.6, ge=0, le=1)
-    answer_deescalate: float = Field(0.5, ge=0, le=1)
+    answer_handoff: float = Field(0.5, ge=0, le=1)
+    answer_deescalate: float = Field(0.4, ge=0, le=1)
     answer_min_readings: int = Field(3, ge=1)
     exit_forecast: float = Field(0.35, ge=0, le=1)
     exit_dwell_s: float = Field(10.0, ge=0)

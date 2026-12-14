@@ -40,9 +40,9 @@ ready_instant_k: 3
 ready_instant_n: 4
 ready_instant_threshold: 0.6
 ready_exit_distress: 0.4
-# With the voice agent (MBRR 2026-12-15): decide once per answer on the average of its per-second readings.
-answer_handoff: 0.6
-answer_deescalate: 0.5
+# With the voice agent (MBRR 2026-12-15, levels 40/50 chosen 01:28 IST). decide once per answer on the average of its per-second readings.
+answer_handoff: 0.5
+answer_deescalate: 0.4
 answer_min_readings: 3        # shorter answers ("yes", "okay") keep the previous answer's decision
 exit_forecast: 0.35
 exit_dwell_s: 10.0

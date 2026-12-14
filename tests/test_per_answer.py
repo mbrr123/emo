@@ -24,14 +24,14 @@ def test_single_high_ticks_do_not_change_mode_between_answers():
 def test_answer_average_bands():
     sim = _sim()
     sim.step(distress=0.2)
-    assert sim.ctl.answer_end(0.3, 5, sim.now) is Mode.NORMAL
-    assert sim.ctl.answer_end(0.55, 5, sim.now) is Mode.DEESCALATE
+    assert sim.ctl.answer_end(0.2, 5, sim.now) is Mode.NORMAL
+    assert sim.ctl.answer_end(0.45, 5, sim.now) is Mode.DEESCALATE
     d = sim.step(distress=0.2)
     assert d.mode is Mode.DEESCALATE and d.rule is Rule.RISING_RISK
     # a calm answer relaxes at once (no exit dwell)
     assert sim.ctl.answer_end(0.2, 4, sim.now) is Mode.NORMAL
     assert sim.step(distress=0.9).mode is Mode.NORMAL
-    assert sim.ctl.answer_end(0.65, 3, sim.now) is Mode.HANDOFF
+    assert sim.ctl.answer_end(0.55, 3, sim.now) is Mode.HANDOFF
     for _ in range(5):
         d = sim.step(distress=0.0)
     assert d.mode is Mode.HANDOFF and d.latched
@@ -40,7 +40,7 @@ def test_answer_average_bands():
 def test_short_answer_keeps_previous_decision():
     sim = _sim()
     sim.step()
-    sim.ctl.answer_end(0.55, 5, sim.now)
+    sim.ctl.answer_end(0.45, 5, sim.now)
     assert sim.ctl.answer_end(0.95, 2, sim.now) is Mode.DEESCALATE  # 2 readings: not enough
     assert sim.ctl.answer_end(None, 0, sim.now) is Mode.DEESCALATE
 
