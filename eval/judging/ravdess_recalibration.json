@@ -1,0 +1,65 @@
+{
+  "shipped_0.4": {
+    "ravdess_1_18": {
+      "false_alarm": 0.5877437325905293,
+      "recall": 0.8493975903614458
+    },
+    "ravdess_locked": {
+      "false_alarm": 0.5416666666666666,
+      "recall": 0.8253012048192772
+    },
+    "crema_locked": {
+      "false_alarm": 0.19806763285024154,
+      "recall": 0.7813333333333333
+    }
+  },
+  "A_recalibrated": {
+    "target_false_alarm": 0.13948497854077252,
+    "threshold": 0.7613116934364244,
+    "equivalent_distress_prior": 0.06513368376349349,
+    "ravdess_1_18": {
+      "false_alarm": 0.1392757660167131,
+      "recall": 0.4497991967871486
+    },
+    "ravdess_locked": {
+      "false_alarm": 0.08333333333333333,
+      "recall": 0.43373493975903615
+    }
+  },
+  "B_per_caller_offset": {
+    "threshold_logodds": 2.0157429339573376,
+    "ravdess_locked": {
+      "false_alarm": 0.3,
+      "recall": 0.6927710843373494
+    },
+    "crema_locked": {
+      "false_alarm": 0.14009661835748793,
+      "recall": 0.7253333333333334
+    }
+  },
+  "auroc": {
+    "ravdess_locked": {
+      "shipped": 0.751656626506024,
+      "per_caller_offset": 0.7383032128514057
+    },
+    "crema_locked": {
+      "shipped": 0.8839162640901772,
+      "per_caller_offset": 0.8904219001610305
+    }
+  },
+  "ravdess_locked_false_alarm_by_emotion_0.4": {
+    "calm": {
+      "n": 48,
+      "false_alarm": 0.9375
+    },
+    "happy": {
+      "n": 48,
+      "false_alarm": 0.3125
+    },
+    "neutral": {
+      "n": 24,
+      "false_alarm": 0.20833333333333334
+    }
+  },
+  "ravdess_locked_false_alarm_without_calm_0.4": 0.2777777777777778
+}

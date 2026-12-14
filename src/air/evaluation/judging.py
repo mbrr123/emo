@@ -600,6 +600,85 @@ def demo_calls(folder: Path) -> dict:
 
 
 
+# ---------------------------------------------------------------------------- cross-corpus calibration
+def _logodds(p):
+    p = np.clip(np.asarray(p, float), 1e-4, 1 - 1e-4)
+    return np.log(p / (1 - p))
+
+
+def _with_speaker_offset(d: pd.DataFrame) -> pd.DataFrame:
+    """Labelled speech clips plus ``lo_rel``: distress log-odds minus the median of the same speaker's
+    *other* neutral clips (an offline stand-in for "relative to this caller's calm opening")."""
+    d = d[d.has_speech & d.state.notna() & d.w2v2_distress.notna()].copy()
+    lo = _logodds(d.w2v2_distress)
+    off = np.full(len(d), np.nan)
+    spk, emo = d.speaker.to_numpy(), d.emotion.to_numpy()
+    for s in np.unique(spk):
+        idx = np.flatnonzero(spk == s)
+        ref = idx[emo[idx] == "neutral"]
+        for i in idx:
+            o = ref[ref != i]
+            if len(o) >= 2:
+                off[i] = np.median(lo[o])
+    d["lo_rel"] = lo - off
+    return d
+
+
+def cmd_recal(a) -> None:
+    """Can the RAVDESS false-alarm problem be fixed without retraining? Two evaluation-only checks, both
+    fitted on non-locked data only:
+
+    A. One-number recalibration: pick the threshold on RAVDESS actors 1-18 that gives the false-alarm
+       rate the release has on its own tuning actors (CREMA-D 18 test actors at 0.4); score actors 19-24.
+       Expressed as the release's own knob, this is a different ``distress_prior``.
+    B. Per-caller offset: subtract each speaker's median neutral-clip log-odds; one threshold, fitted on
+       the CREMA-D tuning actors, applied unchanged to RAVDESS.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    from air.emote.labels import load_ravdess
+
+    cal_dir = DATA / "ravdess_cal" / "clean"
+    if not (cal_dir / "ravdess_egemaps.parquet").exists():
+        r = load_ravdess(a.ravdess)
+        r = r[~r.speaker.isin(holdout.speakers())]
+        holdout.assert_clean(r.speaker.unique())
+        from air.emote.benchmark import CHANNELS, extract
+
+        extract({"ravdess": r}, cal_dir, CHANNELS["clean"])
+    cal = _with_speaker_offset(predict_corpus(cal_dir, "ravdess", a.models))
+    te = _with_speaker_offset(pd.read_parquet(OUT / "pred_clean_ravdess.parquet"))
+    cr = _with_speaker_offset(pd.read_parquet(OUT / "pred_clean_crema.parquet"))
+    crl, cru = cr[cr.subset == "locked"], cr[cr.subset == "unseen18"]
+
+    def fr(d, col, thr):
+        d = d[d[col].notna()]
+        y, p = d.distress.to_numpy(), d[col].to_numpy()
+        return {"false_alarm": float((p[y == 0] >= thr).mean()), "recall": float((p[y == 1] >= thr).mean())}
+
+    out: dict = {"shipped_0.4": {k: fr(d, "w2v2_distress", 0.4) for k, d in
+                                 (("ravdess_1_18", cal), ("ravdess_locked", te), ("crema_locked", crl))}}
+    target = fr(cru, "w2v2_distress", 0.4)["false_alarm"]
+    thr_a = float(np.quantile(cal.w2v2_distress[cal.distress == 0], 1 - target))
+    z = math.log(thr_a / (1 - thr_a)) - math.log(0.4 / 0.6)
+    out["A_recalibrated"] = {"target_false_alarm": target, "threshold": thr_a,
+                             "equivalent_distress_prior": float(0.25 / (0.25 + 0.75 * math.exp(z))),
+                             "ravdess_1_18": fr(cal, "w2v2_distress", thr_a),
+                             "ravdess_locked": fr(te, "w2v2_distress", thr_a)}
+    thr_b = float(np.quantile(cru.lo_rel[(cru.distress == 0) & cru.lo_rel.notna()], 1 - target))
+    out["B_per_caller_offset"] = {"threshold_logodds": thr_b, "ravdess_locked": fr(te, "lo_rel", thr_b),
+                                  "crema_locked": fr(crl, "lo_rel", thr_b)}
+    out["auroc"] = {k: {"shipped": float(roc_auc_score(d.distress, d.w2v2_distress)),
+                        "per_caller_offset": float(roc_auc_score(d[d.lo_rel.notna()].distress, d.lo_rel.dropna()))}
+                    for k, d in (("ravdess_locked", te), ("crema_locked", crl))}
+    neg = te[te.distress == 0]
+    out["ravdess_locked_false_alarm_by_emotion_0.4"] = {
+        k: {"n": int(len(g)), "false_alarm": float((g.w2v2_distress >= 0.4).mean())} for k, g in neg.groupby("emotion")}
+    out["ravdess_locked_false_alarm_without_calm_0.4"] = float((neg[neg.emotion != "calm"].w2v2_distress >= 0.4).mean())
+    (OUT / "ravdess_recalibration.json").write_text(json.dumps(out, indent=2))
+    print(json.dumps(out, indent=2))
+
+
 # ---------------------------------------------------------------------------- report
 def _f(x, nd: int = 3) -> str:
     if x is None or (isinstance(x, float) and not math.isfinite(x)):
@@ -671,6 +750,7 @@ def cmd_render(a) -> None:
          "python -m air.evaluation.judging extract               # holdout features, clean + telephone",
          "python -m air.evaluation.judging score                 # clip-level metrics",
          "python -m air.evaluation.judging calls                 # full live stack on whole calls",
+         "python -m air.evaluation.judging recal                 # RAVDESS recalibration check (fits on actors 1-18 only)",
          "python -m air.evaluation.judging render                # this page",
          "pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py",
          "```", "",
@@ -790,6 +870,31 @@ def cmd_render(a) -> None:
           f"{_f(w.get('quiet_recall@thr0.4'))} for quiet distress and {_f(w.get('agitated_recall@thr0.4'))} for agitated.", "",
           "These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s ticks, and handoff needs 0.7 in 3 of "
           "the last 5 updates. Whole-call behaviour is in section 3.", ""]
+
+    rc = json.loads((OUT / "ravdess_recalibration.json").read_text()) if (OUT / "ravdess_recalibration.json").exists() else None
+    if rc:
+        sh, A, B = rc["shipped_0.4"], rc["A_recalibrated"], rc["B_per_caller_offset"]
+        em = rc["ravdess_locked_false_alarm_by_emotion_0.4"]
+        L += ["### Why RAVDESS false alarms are high at 0.4, and what fixes them", "",
+              f"At the shipped 0.4 line, RAVDESS 19–24 gets {_pct(sh['ravdess_locked']['false_alarm'])} false alarms, against "
+              f"{_pct(sh['crema_locked']['false_alarm'])} on CREMA-D. Most of it is one label: RAVDESS's acted \"calm\" "
+              f"(soft, low-energy speech) is flagged {_pct(em.get('calm', {}).get('false_alarm'))} of the time. Neutral is "
+              f"flagged {_pct(em.get('neutral', {}).get('false_alarm'))} and happy {_pct(em.get('happy', {}).get('false_alarm'))}. "
+              f"Without \"calm\", the false-alarm rate is {_pct(rc['ravdess_locked_false_alarm_without_calm_0.4'])}. Acoustically, "
+              "that \"calm\" sits close to our quiet-distress class (low arousal), and the threshold was set on CREMA-D, which has no such class.", "",
+              "Two checks, evaluation-only, fitted on non-locked data and scored on the locked actors 19–24 (the release is unchanged):", "",
+              "| Approach | Fitted on | RAVDESS 19–24 false alarm / recall | CREMA-D locked false alarm / recall |", "|---|---|---|---|",
+              f"| Shipped, 0.4 line | CREMA-D (before this test) | {_pct(sh['ravdess_locked']['false_alarm'])} / {_pct(sh['ravdess_locked']['recall'])} | {_pct(sh['crema_locked']['false_alarm'])} / {_pct(sh['crema_locked']['recall'])} |",
+              f"| A. One-number recalibration (threshold {A['threshold']:.2f}, i.e. distress_prior {A['equivalent_distress_prior']:.3f} instead of 0.25) | RAVDESS actors 1–18, targeting {_pct(A['target_false_alarm'])} false alarms | **{_pct(A['ravdess_locked']['false_alarm'])}** / {_pct(A['ravdess_locked']['recall'])} | n/a (a per-deployment setting) |",
+              f"| B. Per-caller offset (score relative to the caller's own neutral speech) | CREMA-D tuning actors only | {_pct(B['ravdess_locked']['false_alarm'])} / {_pct(B['ravdess_locked']['recall'])} | {_pct(B['crema_locked']['false_alarm'])} / {_pct(B['crema_locked']['recall'])} |",
+              "",
+              "**Reading.** The false-alarm rate is a calibration problem, and a short per-deployment calibration fixes it. One number, "
+              "fitted on 18 speakers from the new audio source, brought unseen speakers from that source to "
+              f"{_pct(A['ravdess_locked']['false_alarm'])} false alarms. Recall falls with it, because ranking quality on RAVDESS "
+              f"(AUROC {_f(rc['auroc']['ravdess_locked']['shipped'])}) is lower than on CREMA-D, and no threshold can fix ranking. "
+              "A per-caller offset helps on both corpora without any per-corpus fitting, but it needs a code change in EMOTE. "
+              "In production, the deployment step is to record about 20 labelled calls from the lender's own line and set "
+              "`distress_prior` from them, as was done for LibriSpeech. Reproduce: `python -m air.evaluation.judging recal`.", ""]
 
     # ---- calls
     L += ["## 3. Whole calls through the live stack (front end → EMOTE → safety controller → HAMILTON ranker)", ""]
@@ -946,12 +1051,15 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--meld", type=Path, default=Path("data/raw/meld"))
         p.add_argument("--models", type=Path, default=Path("models/emote"))
     sub.add_parser("render")
+    rc = sub.add_parser("recal")
+    rc.add_argument("--ravdess", type=Path, default=Path("data/raw/ravdess"))
+    rc.add_argument("--models", type=Path, default=Path("models/emote"))
     c = sub.add_parser("calls")
     c.add_argument("--sets", nargs="+", default=["demo", "libri"])
     c.add_argument("--libri", type=Path, default=Path("data/raw/librispeech/LibriSpeech/test-clean"))
     c.add_argument("--demo", type=Path, default=Path("data/demo_calls"))
     a = ap.parse_args(argv)
-    {"extract": cmd_extract, "score": cmd_score, "calls": cmd_calls, "render": cmd_render}[a.cmd](a)
+    {"extract": cmd_extract, "score": cmd_score, "calls": cmd_calls, "render": cmd_render, "recal": cmd_recal}[a.cmd](a)
 
 
 if __name__ == "__main__":
