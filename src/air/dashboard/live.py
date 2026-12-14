@@ -267,6 +267,63 @@ def distress_gauge(r: dict | None) -> go.Figure:
     return fig
 
 
+def bands_for(r: dict | None) -> tuple[float, float]:
+    """(de-escalate, handoff) levels the safety controller uses for this tick."""
+    if (r or {}).get("baseline_ready"):
+        return SAFETY.ready_distress_deescalate, SAFETY.ready_distress_handoff
+    return SAFETY.distress_deescalate, SAFETY.distress_handoff
+
+
+def last3(ticks: list[dict], n: int = 3) -> tuple[float | None, str | None, float | None]:
+    """Average distress of the caller's last ``n`` scored seconds (silence and agent speech are not
+    scored), the emotion seen most in them, and how many seconds ago the newest was."""
+    got = [r for r in ticks if r.get("distress_raw") is not None][-n:]
+    if not got:
+        return None, None, None
+    avg = sum(r["distress_raw"] for r in got) / len(got)
+    states = [r.get("state_raw") for r in got if r.get("state_raw")]
+    top = max(reversed(states), key=states.count) if states else None  # ties: the most recent
+    return avg, top, ticks[-1]["t"] - got[-1]["t"]
+
+
+def meter(value: float | None, title: str, state: str | None, bands: tuple[float, float], key: str,
+          height: int = 200, note: str = "") -> None:
+    """A distress gauge coloured by the controller's bands, with the emotion type under it."""
+    de, ho = bands
+    v = value or 0.0
+    col = "#c92a2a" if v >= ho else "#f08c00" if v >= de else "#2e9e5b"
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number", value=100 * v, number={"suffix": " %", "font": {"size": 30}},
+        title={"text": title, "font": {"size": 15}},
+        gauge={"axis": {"range": [0, 100]}, "bar": {"color": col},
+               "steps": [{"range": [0, 100 * de], "color": "#ebfbee"}, {"range": [100 * de, 100 * ho], "color": "#fff4e6"},
+                         {"range": [100 * ho, 100], "color": "#fff5f5"}]}))
+    fig.update_layout(height=height, margin={"l": 30, "r": 30, "t": 45, "b": 0})
+    st.plotly_chart(fig, width="stretch", key=key)
+    lab = STATE_LABEL.get(state, state) if state else "no reading yet"
+    st.markdown(f"<div style='text-align:center;margin-top:-10px'><span style='background:{STATE_COLOR.get(state, '#868e96')};"
+                f"color:white;border-radius:10px;padding:2px 12px;font-weight:600'>{lab}</span>"
+                + (f"<div class='kv' style='opacity:.75'>{note}</div>" if note else "") + "</div>", unsafe_allow_html=True)
+
+
+def two_meters(ticks: list[dict], key: str, height: int = 200) -> None:
+    """Overall (the score the decisions use) and the caller's last 3 seconds, side by side."""
+    last = ticks[-1]
+    bands = bands_for(last)
+    m1, m2 = st.columns(2)
+    with m1:
+        meter(last.get("distress_prob"), "Overall (drives decisions)", last.get("pred") if last.get("backend") not in (None, "none") else None,
+              bands, f"{key}_overall", height)
+    with m2:
+        avg, top, age = last3(ticks)
+        note = "" if age is None or age < 3 else f"last speech {age:.0f} s ago"
+        meter(avg, "Last 3 s of speech", top, bands, f"{key}_last3", height, note)
+    st.markdown(f"<div class='kv' style='text-align:center;opacity:.75'>green normal · orange de-escalate from "
+                f"{bands[0]:.0%} · red handoff zone from {bands[1]:.0%}"
+                + ("" if last.get("baseline_ready") else " (warm-up levels until the baseline is ready)") + "</div>",
+                unsafe_allow_html=True)
+
+
 def av_plane(ticks: list[dict]) -> go.Figure:
     """Arousal/valence plane with the last 20 seconds as a trail."""
     pts = [r for r in ticks[-20:] if r.get("arousal") is not None and r.get("backend") not in (None, "none")]
@@ -430,10 +487,10 @@ def full_call(records: list[dict], ticks: list[dict]) -> None:
             st.markdown(cv.brief_html(last), unsafe_allow_html=True)
         with v2:
             st.markdown(cv.conversation_html(records), unsafe_allow_html=True)
+    two_meters(ticks, "fc", height=190)
     a, b, c, d = st.columns([1, 1, 1.05, 1.25])
     with a:
         st.markdown(cv.emote_card(last), unsafe_allow_html=True)
-        st.plotly_chart(distress_gauge(last).update_layout(height=170).update_traces(number={"font": {"size": 30}}), width="stretch", key="fc_gauge")
         st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.ready_distress_deescalate if last.get("baseline_ready") else SAFETY.distress_deescalate), unsafe_allow_html=True)
     with b:
         st.plotly_chart(cv.forecast_fig(last if show_forecast else {}), width="stretch", key="fc_fore")
@@ -483,7 +540,7 @@ def emote_detail(ticks: list[dict]) -> None:
             st.markdown(f"<div class='kv'>safety mode <b>{last.get('mode')}</b> ({last.get('rule')}) · "
                         f"HAMILTON <b>{last.get('executed')}</b></div>", unsafe_allow_html=True)
     with b:
-        st.plotly_chart(distress_gauge(last), width="stretch", key="gauge")
+        two_meters(ticks, "ed", height=170)
         st.markdown(cv.now_html(last, SAFETY.agitation_z, SAFETY.ready_distress_deescalate if last.get("baseline_ready") else SAFETY.distress_deescalate), unsafe_allow_html=True)
         if show_ctrl:
             st.markdown(cv.why_html(last), unsafe_allow_html=True)

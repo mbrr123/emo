@@ -116,31 +116,32 @@ def test_malformed_forecast_is_ignored_not_a_failsafe(policy):
 
 def test_current_distress_deescalates_without_forecast():
     sim = Sim()
-    d = sim.step(distress=0.45, p15=None)
+    d = sim.step(distress=0.45, p15=None, baseline_ready=False)  # release-1 band before the baseline
     assert d.mode is Mode.DEESCALATE
+    assert Sim().step(distress=0.55, p15=None).mode is Mode.DEESCALATE  # 0.5-0.6 band once ready
 
 
 def test_exit_needs_10s_below_lower_thresholds():
     sim = Sim()
-    sim.step(distress=0.5)
+    sim.step(distress=0.5, baseline_ready=False)
     # In the hysteresis band (0.3..0.4): never relaxes.
     for _ in range(30):
-        d = sim.step(distress=0.35)
+        d = sim.step(distress=0.35, baseline_ready=False)
         assert d.mode is Mode.DEESCALATE
     # Below exit thresholds: holds for 10 s, then relaxes.
-    modes = [sim.step(distress=0.1).mode for _ in range(12)]
+    modes = [sim.step(distress=0.1, baseline_ready=False).mode for _ in range(12)]
     assert modes[:10] == [Mode.DEESCALATE] * 10
     assert modes[11] is Mode.NORMAL
 
 
 def test_exit_dwell_restarts_on_band_value():
     sim = Sim()
-    sim.step(distress=0.5)
+    sim.step(distress=0.5, baseline_ready=False)
     for _ in range(8):
-        sim.step(distress=0.1)
-    sim.step(distress=0.35)
+        sim.step(distress=0.1, baseline_ready=False)
+    sim.step(distress=0.35, baseline_ready=False)
     for _ in range(9):
-        d = sim.step(distress=0.1)
+        d = sim.step(distress=0.1, baseline_ready=False)
     assert d.mode is Mode.DEESCALATE and d.rule is Rule.HOLD
 
 
@@ -258,22 +259,22 @@ def _inst(sim, distress, instant, ready=True):
     return sim.ctl.tick(sim.now)
 
 
-def test_ready_bands_deescalate_from_0_3_and_hand_off_at_0_5_on_three_of_four_readings():
+def test_ready_bands_deescalate_from_0_5_and_hand_off_at_0_6_on_three_of_four_readings():
     sim = Sim()
     assert _inst(sim, 0.1, 0.1).mode is Mode.NORMAL
-    assert _inst(sim, 0.32, 0.35).mode is Mode.DEESCALATE       # 0.3-0.5 band
-    assert _inst(sim, 0.55, 0.9).mode is Mode.DEESCALATE        # one reading >= 0.6: not yet
+    assert _inst(sim, 0.45, 0.45).mode is Mode.NORMAL           # below 0.5: normal
+    assert _inst(sim, 0.52, 0.9).mode is Mode.DEESCALATE        # 0.5-0.6 band; one reading >= 0.6
     assert _inst(sim, 0.58, 0.55).mode is Mode.DEESCALATE       # 0.55 < 0.6 does not count
-    assert _inst(sim, 0.6, 0.7).mode is Mode.DEESCALATE         # two of four
-    d = _inst(sim, 0.62, 0.65)                                  # three of last four: hand off
+    assert _inst(sim, 0.62, 0.7).mode is Mode.DEESCALATE        # two of four
+    d = _inst(sim, 0.64, 0.65)                                  # three of last four, smoothed >= 0.6
     assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
 
 
 def test_one_blip_held_up_by_slow_decay_does_not_hand_off():
     sim = Sim()
     _inst(sim, 0.1, 0.1)
-    modes = [_inst(sim, 0.62, 0.95).mode]                       # single spike
-    modes += [_inst(sim, p, i).mode for p, i in ((0.58, 0.05), (0.54, 0.02), (0.5, 0.01), (0.46, None))]
+    modes = [_inst(sim, 0.7, 0.95).mode]                        # single spike
+    modes += [_inst(sim, p, i).mode for p, i in ((0.68, 0.05), (0.65, 0.02), (0.62, 0.01), (0.6, None))]
     assert Mode.HANDOFF not in modes and modes[0] is Mode.DEESCALATE
 
 
@@ -286,9 +287,9 @@ def test_before_baseline_ready_release1_rules_still_apply():
     assert _inst(sim2, 0.35, 0.35, ready=False).mode is Mode.NORMAL     # 0.35 < 0.4 pre-baseline
 
 
-def test_ready_exit_needs_distress_below_0_2():
+def test_ready_exit_needs_distress_below_0_4():
     sim = Sim()
-    _inst(sim, 0.35, 0.35)
+    _inst(sim, 0.55, 0.55)
     for _ in range(15):
-        d = _inst(sim, 0.25, None)
-    assert d.mode is Mode.DEESCALATE  # 0.25 is inside the 0.2-0.3 hysteresis band
+        d = _inst(sim, 0.45, None)
+    assert d.mode is Mode.DEESCALATE  # 0.45 is inside the 0.4-0.5 hysteresis band

@@ -120,7 +120,8 @@ def test_normal_only_when_fresh_valid_and_below_deescalate(events):
             shaky = (not last_ok.baseline_ready
                      and last_ok.confidence < CFG.deescalate_min_confidence_pre_baseline
                      and last_ok.distress_prob < CFG.distress_handoff)
-            assert last_ok.distress_prob < CFG.distress_deescalate or shaky
+            de_at = CFG.ready_distress_deescalate if last_ok.baseline_ready else CFG.distress_deescalate
+            assert last_ok.distress_prob < de_at or shaky
             assert last_ok.distress_prob < CFG.distress_handoff
 
 
