@@ -350,11 +350,33 @@ def _bar(v: float | None, lo: float, hi: float, color: str, mark: float | None =
             f"<div style='width:{w:.0f}%;height:10px;background:{color};border-radius:5px'></div>{tick}</div>")
 
 
+def gauge_svg(value: float | None, title: str, state: str | None, de: float, ho: float, note: str = "") -> str:
+    """Semicircle distress gauge as inline SVG (renders with the rest of the page each tick, no chart
+    animation lag), coloured by the controller's bands, with the emotion type under it."""
+    v = max(0.0, min(1.0, value or 0.0))
+    col = "#c92a2a" if v >= ho else "#f08c00" if v >= de else "#2e9e5b"
+    arc = "M 10 60 A 50 50 0 0 1 110 60"
+
+    def seg(a: float, b: float, c: str, w: int) -> str:
+        return (f"<path d='{arc}' pathLength='100' fill='none' stroke='{c}' stroke-width='{w}' "
+                f"stroke-dasharray='0 {100 * a:.1f} {100 * (b - a):.1f} 200'/>")
+    bands = seg(0, de, "#d3f9d8", 14) + seg(de, ho, "#ffe8cc", 14) + seg(ho, 1, "#ffe3e3", 14)
+    bar = seg(0, v, col, 8) if v > 0 else ""
+    num = "–" if value is None else f"{100 * v:.0f}%"
+    lab = STATE_LABEL.get(state, state) if state else "no reading yet"
+    return (f"<div style='text-align:center'><div style='font-size:0.95rem;color:#495057'>{_e(title)}</div>"
+            f"<svg viewBox='0 0 120 70' style='width:100%;max-width:260px'>{bands}{bar}"
+            f"<text x='60' y='58' text-anchor='middle' font-size='18' font-weight='600' fill='{col}'>{num}</text></svg>"
+            f"<div><span style='background:{STATE_COLOR.get(state, '#868e96')};color:white;border-radius:10px;"
+            f"padding:2px 12px;font-weight:600'>{_e(lab)}</span></div>"
+            + (f"<div class='kv' style='opacity:.75'>{_e(note)}</div>" if note else "") + "</div>")
+
+
 def now_html(r: dict | None, agitation_z: float = 2.0, deescalate_at: float = 0.4) -> str:
     """'Right now' readout: this second's unsmoothed EMOTE estimate next to the smoothed one the safety
     rules read, and loudness / speech rate / pitch relative to the caller's own baseline."""
     r = r or {}
-    raw, sm = r.get("distress_now", r.get("distress_raw")), r.get("distress_prob")
+    raw, sm = r.get("distress_raw"), r.get("distress_prob")
     st_raw = r.get("state_raw")
     if raw is None:
         head = "<i>no new estimate this second (silence, agent speaking or too little speech)</i>"
@@ -363,9 +385,9 @@ def now_html(r: dict | None, agitation_z: float = 2.0, deescalate_at: float = 0.
                 f"{_e(STATE_LABEL.get(st_raw, st_raw))}</b>")
     rows = [f"<div class='kv' style='margin-bottom:4px'><b>Right now</b> · {head}</div>",
             "<table style='width:100%;font-size:0.8rem;border-collapse:collapse;line-height:1.1'>",
-            f"<tr><td style='width:34%;white-space:nowrap'>distress now</td><td style='width:14%'><b>{_fmt(raw)}</b></td>"
+            f"<tr><td style='width:34%;white-space:nowrap'>this second</td><td style='width:14%'><b>{_fmt(raw)}</b></td>"
             f"<td>{_bar(raw, 0, 1, '#ff8787', deescalate_at)}</td></tr>",
-            f"<tr><td style='white-space:nowrap'>smoothed</td><td><b>{_fmt(sm)}</b></td><td>{_bar(sm, 0, 1, '#c92a2a', deescalate_at)}</td></tr>"]
+            f"<tr><td style='white-space:nowrap'>Overall</td><td><b>{_fmt(sm)}</b></td><td>{_bar(sm, 0, 1, '#c92a2a', deescalate_at)}</td></tr>"]
     ready = bool(r.get("baseline_ready"))
     for key, name in NOW_GAUGES:
         z = r.get(f"{key}__z")

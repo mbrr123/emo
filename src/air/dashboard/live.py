@@ -288,22 +288,9 @@ def last3(ticks: list[dict], n: int = 3) -> tuple[float | None, str | None, floa
 
 def meter(value: float | None, title: str, state: str | None, bands: tuple[float, float], key: str,
           height: int = 200, note: str = "") -> None:
-    """A distress gauge coloured by the controller's bands, with the emotion type under it."""
-    de, ho = bands
-    v = value or 0.0
-    col = "#c92a2a" if v >= ho else "#f08c00" if v >= de else "#2e9e5b"
-    fig = go.Figure(go.Indicator(
-        mode="gauge+number", value=100 * v, number={"suffix": " %", "font": {"size": 30}},
-        title={"text": title, "font": {"size": 15}},
-        gauge={"axis": {"range": [0, 100]}, "bar": {"color": col},
-               "steps": [{"range": [0, 100 * de], "color": "#ebfbee"}, {"range": [100 * de, 100 * ho], "color": "#fff4e6"},
-                         {"range": [100 * ho, 100], "color": "#fff5f5"}]}))
-    fig.update_layout(height=height, margin={"l": 30, "r": 30, "t": 45, "b": 0})
-    st.plotly_chart(fig, width="stretch", key=key)
-    lab = STATE_LABEL.get(state, state) if state else "no reading yet"
-    st.markdown(f"<div style='text-align:center;margin-top:-10px'><span style='background:{STATE_COLOR.get(state, '#868e96')};"
-                f"color:white;border-radius:10px;padding:2px 12px;font-weight:600'>{lab}</span>"
-                + (f"<div class='kv' style='opacity:.75'>{note}</div>" if note else "") + "</div>", unsafe_allow_html=True)
+    """A distress gauge coloured by the controller's bands, with the emotion type under it (inline SVG, so
+    it refreshes in the same render as the numbers below it)."""
+    st.markdown(cv.gauge_svg(value, title, state, bands[0], bands[1], note), unsafe_allow_html=True)
 
 
 def two_meters(ticks: list[dict], key: str, height: int = 200) -> None:
