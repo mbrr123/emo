@@ -24,8 +24,8 @@ pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
 
 | Success metric | Our value | Test set | Baseline value |
 |---|---|---|---|
-| CCC arousal | 0.333 (0.25–0.44) (w2v2 backend); 0.601 (eGeMAPS backend) | CREMA-D locked, 8 actors, 654 clips | loudness vs own calm voice 0.503; constant 0.000 |
-| CCC valence | 0.195 (0.15–0.24) (w2v2); 0.306 (eGeMAPS) | same | constant 0.000 |
+| CCC arousal | 0.333 (0.25–0.44) on CREMA-D; 0.787 RAVDESS; 0.384 MELD; mean 0.501 (w2v2, the live output) | CREMA-D locked (654 clips), RAVDESS 19–24, MELD dev | eGeMAPS backend 0.601 on CREMA-D but mean 0.450; loudness 0.503; constant 0 |
+| CCC valence | 0.195 (0.15–0.24) on CREMA-D; 0.193 RAVDESS; 0.314 MELD; mean 0.234 (w2v2) | same | eGeMAPS backend 0.306 on CREMA-D but mean 0.172; constant 0 |
 | UAR, 3 states (calm / agitated / subdued distress) | 0.747 (0.70–0.79) | same | chance 0.333; eGeMAPS-only 0.653 |
 | UAR, 5 detailed states | 0.531 (0.49–0.58) | same | chance 0.200; eGeMAPS-only 0.481 |
 | Distress recall at 5% false alarms | **0.523 (0.42–0.62)** | same | chance 0.050; voice-change heuristic 0.136 |
@@ -62,6 +62,21 @@ EMOTE also outputs `uncertain` (an abstention when confidence is low), which is 
 Per-class recall on the locked CREMA-D actors. 3-state: calm 0.72, agitated 0.75, subdued_distress 0.76. 5-state: calm 0.73, stressed 0.24, angry 0.83, distressed 0.39, resigned 0.46. Stressed (high-intensity fear) is mostly confused with angry. Both sit inside agitated, so the protective decision does not change.
 
 **CCC caveat.** The w2v2 backend reports the pretrained encoder's own arousal/valence (fitted on rated MSP-Podcast dimensions), rescaled linearly. The eGeMAPS backend has regressors trained on our circumplex proxy targets, so it matches the proxy better (higher CCC) while ranking distress worse. With proxy targets, CCC measures agreement with the proxy, not with rated affect.
+
+**CCC on every locked set, and why the w2v2 output is the one we ship.** The eGeMAPS backend wins only on CREMA-D, the corpus its arousal/valence regressors were trained on. On RAVDESS and on natural speech (MELD) it falls apart, while the pretrained w2v2 output holds up. We also tried a fixed linear blend of both backends and a linear rescale of w2v2, fitted on the 18 CREMA-D test actors (not the locked set). Both mostly learn CREMA-D's proxy targets. The blend lifts CREMA-D arousal and valence and the cross-corpus valence mean a little, but it cuts MELD valence from 0.31 to 0.17 and MELD arousal from 0.38 to 0.18. MELD is the only natural-speech set, and natural speech is the deployment case. The rescale lowers the arousal mean. Neither is adopted, and the release is unchanged.
+
+| Dimension | Locked set | w2v2 (shipped live output) | eGeMAPS backend | Blend (ablation) | w2v2 rescaled (ablation) |
+|---|---|---|---|---|---|
+| arousal | crema_locked | 0.333 | 0.601 | 0.572 | 0.474 |
+| arousal | crema_locked_telephone | 0.334 | 0.611 | 0.564 | 0.368 |
+| arousal | ravdess_locked | 0.787 | 0.621 | 0.578 | 0.457 |
+| arousal | meld_locked | 0.384 | 0.128 | 0.176 | 0.198 |
+| arousal | **mean over CREMA-D, RAVDESS, MELD** | **0.501** | 0.450 | 0.442 | 0.376 |
+| valence | crema_locked | 0.195 | 0.306 | 0.352 | 0.141 |
+| valence | crema_locked_telephone | 0.136 | 0.293 | 0.328 | 0.104 |
+| valence | ravdess_locked | 0.193 | 0.180 | 0.262 | 0.144 |
+| valence | meld_locked | 0.314 | 0.031 | 0.174 | 0.280 |
+| valence | **mean over CREMA-D, RAVDESS, MELD** | **0.234** | 0.172 | 0.263 | 0.188 |
 
 ## 2. Distress detection at stated false-alarm rates
 

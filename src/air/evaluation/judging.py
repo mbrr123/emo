@@ -463,8 +463,42 @@ def cmd_score(a) -> None:
         res["fairness_crema"] = fairness(preds[("clean", "crema")], a.crema / "VideoDemographics.csv")
     if ("clean", "ravdess") in preds:
         res["fairness_ravdess_sex"] = ravdess_gender(preds[("clean", "ravdess")])
+    if ("clean", "crema") in preds:
+        res["ccc_blend_ablation"] = ccc_blend_ablation(preds)
     (OUT / "results.json").write_text(json.dumps(res, indent=2, default=_json))
     print("wrote", OUT / "results.json")
+
+
+def ccc_blend_ablation(preds: dict) -> dict:
+    """Could a fixed linear blend / rescale of the two shipped backends' arousal and valence raise CCC?
+    Fitted on the 18 CREMA-D test actors (never trained on; not the locked set), scored on every locked set.
+    Evaluation-only: not part of the release."""
+    c = preds[("clean", "crema")]
+    fit = c[c.has_speech & (c.subset == "unseen18")]
+    sets = {"crema_locked": ("clean", "crema", "locked"), "crema_locked_telephone": ("telephone", "crema", "locked"),
+            "ravdess_locked": ("clean", "ravdess", None), "meld_locked": ("clean", "meld", None)}
+    out: dict = {}
+    for dim in ("arousal", "valence"):
+        f = fit[fit[f"w2v2_{dim}"].notna()]
+        Xb = np.c_[f[f"w2v2_{dim}"], f[f"egemaps_{dim}"], np.ones(len(f))]
+        b = np.linalg.lstsq(Xb, f[f"{dim}_target"], rcond=None)[0]
+        Xr = np.c_[f[f"w2v2_{dim}"], np.ones(len(f))]
+        br = np.linalg.lstsq(Xr, f[f"{dim}_target"], rcond=None)[0]
+        out[dim] = {"blend_coef_w2v2_egemaps_icpt": b.tolist(), "rescale_coef": br.tolist()}
+        for name, (ch, corpus, sub) in sets.items():
+            if (ch, corpus) not in preds:
+                continue
+            d = preds[(ch, corpus)]
+            d = d[d.has_speech & d[f"{dim}_target"].notna() & d[f"w2v2_{dim}"].notna()]
+            if sub:
+                d = d[d.subset == sub]
+            y = d[f"{dim}_target"].to_numpy(float)
+            bl = np.clip(np.c_[d[f"w2v2_{dim}"], d[f"egemaps_{dim}"], np.ones(len(d))] @ b, -1, 1)
+            rs = np.clip(np.c_[d[f"w2v2_{dim}"], np.ones(len(d))] @ br, -1, 1)
+            out[dim][name] = {"w2v2": ccc(y, d[f"w2v2_{dim}"].to_numpy(float)),
+                              "egemaps": ccc(y, d[f"egemaps_{dim}"].to_numpy(float)),
+                              "blend": ccc(y, bl), "w2v2_rescaled": ccc(y, rs)}
+    return out
 
 
 def _json(o):
@@ -642,8 +676,8 @@ def cmd_render(a) -> None:
          "```", "",
          "## Results summary (one row per success metric)", "",
          "| Success metric | Our value | Test set | Baseline value |", "|---|---|---|---|",
-         f"| CCC arousal | {_ci(w, 'ccc_arousal')} (w2v2 backend); {_f(fb.get('ccc_arousal'))} (eGeMAPS backend) | CREMA-D locked, 8 actors, {w.get('n_clips')} clips | loudness vs own calm voice {_f(b.get('loudness_ccc_arousal'))}; constant 0.000 |",
-         f"| CCC valence | {_ci(w, 'ccc_valence')} (w2v2); {_f(fb.get('ccc_valence'))} (eGeMAPS) | same | constant 0.000 |",
+         f"| CCC arousal | {_ci(w, 'ccc_arousal')} on CREMA-D; {_f(rav.get('ccc_arousal'))} RAVDESS; {_f(meld.get('ccc_arousal'))} MELD; mean {_f(np.mean([w.get('ccc_arousal', np.nan), rav.get('ccc_arousal', np.nan), meld.get('ccc_arousal', np.nan)]))} (w2v2, the live output) | CREMA-D locked ({w.get('n_clips')} clips), RAVDESS 19–24, MELD dev | eGeMAPS backend {_f(fb.get('ccc_arousal'))} on CREMA-D but mean {_f(np.mean([fb.get('ccc_arousal', np.nan), R.get('clean/ravdess_locked', {}).get('baselines', {}).get('egemaps_fallback', {}).get('ccc_arousal', np.nan), R.get('clean/meld_locked', {}).get('baselines', {}).get('egemaps_fallback', {}).get('ccc_arousal', np.nan)]))}; loudness {_f(b.get('loudness_ccc_arousal'))}; constant 0 |",
+         f"| CCC valence | {_ci(w, 'ccc_valence')} on CREMA-D; {_f(rav.get('ccc_valence'))} RAVDESS; {_f(meld.get('ccc_valence'))} MELD; mean {_f(np.mean([w.get('ccc_valence', np.nan), rav.get('ccc_valence', np.nan), meld.get('ccc_valence', np.nan)]))} (w2v2) | same | eGeMAPS backend {_f(fb.get('ccc_valence'))} on CREMA-D but mean {_f(np.mean([fb.get('ccc_valence', np.nan), R.get('clean/ravdess_locked', {}).get('baselines', {}).get('egemaps_fallback', {}).get('ccc_valence', np.nan), R.get('clean/meld_locked', {}).get('baselines', {}).get('egemaps_fallback', {}).get('ccc_valence', np.nan)]))}; constant 0 |",
          f"| UAR, 3 states (calm / agitated / subdued distress) | {_ci(w, 'uar_3state')} | same | chance 0.333; eGeMAPS-only {_f(fb.get('uar_3state'))} |",
          f"| UAR, 5 detailed states | {_ci(w, 'uar_5state')} | same | chance 0.200; eGeMAPS-only {_f(fb.get('uar_5state'))} |",
          f"| Distress recall at 5% false alarms | **{_ci(w, 'recall@far0.05')}** | same | chance 0.050; voice-change heuristic {_f(b.get('deviation_recall@far0.05'))} |",
@@ -707,6 +741,27 @@ def cmd_render(a) -> None:
           "dimensions), rescaled linearly. The eGeMAPS backend has regressors trained on our circumplex proxy targets, so it "
           "matches the proxy better (higher CCC) while ranking distress worse. With proxy targets, CCC measures agreement "
           "with the proxy, not with rated affect.", ""]
+    ab = R.get("ccc_blend_ablation")
+    if ab:
+        L += ["**CCC on every locked set, and why the w2v2 output is the one we ship.** The eGeMAPS backend wins only on "
+              "CREMA-D, the corpus its arousal/valence regressors were trained on. On RAVDESS and on natural speech (MELD) it "
+              "falls apart, while the pretrained w2v2 output holds up. We also tried a fixed linear blend of both backends and "
+              "a linear rescale of w2v2, fitted on the 18 CREMA-D test actors (not the locked set). Both mostly learn CREMA-D's "
+              "proxy targets. The blend lifts CREMA-D arousal and valence and the cross-corpus valence mean a little, but "
+              "it cuts MELD valence from 0.31 to 0.17 and MELD arousal from 0.38 to 0.18. MELD is the only natural-speech "
+              "set, and natural speech is the deployment case. The rescale lowers the arousal mean. Neither is adopted, and "
+              "the release is unchanged.", "",
+              "| Dimension | Locked set | w2v2 (shipped live output) | eGeMAPS backend | Blend (ablation) | w2v2 rescaled (ablation) |",
+              "|---|---|---|---|---|---|"]
+        for dim in ("arousal", "valence"):
+            rows = {k: v for k, v in ab[dim].items() if isinstance(v, dict) and "w2v2" in v}
+            for name, v in rows.items():
+                L.append(f"| {dim} | {name} | {_f(v['w2v2'])} | {_f(v['egemaps'])} | {_f(v['blend'])} | {_f(v['w2v2_rescaled'])} |")
+            main = [k for k in rows if k != "crema_locked_telephone"]
+            L.append(f"| {dim} | **mean over CREMA-D, RAVDESS, MELD** | **{_f(np.mean([rows[k]['w2v2'] for k in main]))}** | "
+                     f"{_f(np.mean([rows[k]['egemaps'] for k in main]))} | {_f(np.mean([rows[k]['blend'] for k in main]))} | "
+                     f"{_f(np.mean([rows[k]['w2v2_rescaled'] for k in main]))} |")
+        L.append("")
 
     # ---- distress
     def drow(name, r, base=None):
