@@ -31,7 +31,7 @@ pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
 | Distress recall at 5% false alarms | **0.523 (0.42–0.62)** | same | chance 0.050; voice-change heuristic 0.136 |
 | Distress recall at 10% false alarms | **0.603 (0.52–0.76)** | same | chance 0.100; heuristic 0.197 |
 | Distress AUROC | 0.884 (0.84–0.93) | same | heuristic 0.674; eGeMAPS-only 0.828 |
-| Calm-call false-handoff rate (whole calls, live stack) | **0.0%** of 40 calls | LibriSpeech test-clean, 40 speakers × 90 s | no-protection policy 0%; always-protect 100% |
+| Calm-call false-handoff rate (whole calls, live stack) | **0.0%** of 40 calls | LibriSpeech test-clean, 40 speakers × 90 s | same stack without the calm-prior correction (prior 0.5): 2.5% of calls, 19.1% of ticks de-escalated (vs 7.4%) |
 | Distress calls handed off / false handoff in calm opening | 4/5 / 1/5 | 5 locked demo calls (stitched, locked actors) | n/a |
 | Content invariance: distress AUROC, audio vs text-only, same clips | audio 0.884 vs text-only 0.528 | CREMA-D locked (12 fixed sentences in every emotion) | text-only model is the baseline (chance 0.5) |
 | Content invariance: 3-state UAR, audio vs text-only | audio 0.747 vs text-only 0.358 | same | chance 0.333 |
@@ -92,7 +92,7 @@ These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s
 
 ## 3. Whole calls through the live stack (front end → EMOTE → safety controller → HAMILTON ranker)
 
-**Calm calls, LibriSpeech test-clean (locked):** 40 speakers, about 90 s of neutral read speech each. Every tick is calm, so anything other than normal is a false alarm. Calls handed off: **0.0%**. Ticks in de-escalate mode: 7.4%. Ticks in normal mode: 92.6%.
+**Calm calls, LibriSpeech test-clean (locked):** 40 speakers, about 90 s of neutral read speech each. Every tick is calm, so anything other than normal is a false alarm. Calls handed off: **0.0%**. Ticks in de-escalate mode: 7.4%. Ticks in normal mode: 92.6%. Baseline: the same stack and calls with the release's calm-prior correction switched off (prior 0.5) hands off 2.5% of calls and de-escalates 19.1% of ticks. Reproduce with `python -m air.evaluation.calm_calls --root data/raw/librispeech/LibriSpeech/test-clean --priors 0.5 --out eval/judging/calm_test_clean_prior05`.
 
 **Locked demo calls** (stitched from the locked CREMA-D actors: a calm opening of 11–22 s, then calm / agitated / subdued-distress blocks, about 60 s each):
 

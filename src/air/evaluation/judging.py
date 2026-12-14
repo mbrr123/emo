@@ -603,6 +603,13 @@ def cmd_render(a) -> None:
         lib_all = {k: sum(v[k] * v["calls"] for v in libri.values()) / n
                    for k in ("calls_handed_off", "deescalate_share", "normal_share")}
         lib_all["calls"] = n
+    lib05 = None
+    p05 = OUT / "calm_test_clean_prior05" / "calm_calls_report.json"
+    if p05.exists():
+        r05 = json.loads(p05.read_text())["by_prior"]["0.5"]
+        n05 = sum(v["calls"] for v in r05.values())
+        lib05 = {k: sum(v[k] * v["calls"] for v in r05.values()) / n05
+                 for k in ("calls_handed_off", "deescalate_share")}
     demo = C.get("demo_calls", {})
     dc = demo.get("calls", {})
     lat = demo.get("latency_ms_fast_replay", {})
@@ -644,7 +651,9 @@ def cmd_render(a) -> None:
          f"| Distress AUROC | {_ci(w, 'distress_auroc')} | same | heuristic {_f(b.get('deviation_distress_auroc'))}; eGeMAPS-only {_f(fb.get('distress_auroc'))} |",
     ]
     if lib_all:
-        L.append(f"| Calm-call false-handoff rate (whole calls, live stack) | **{lib_all['calls_handed_off']:.1%}** of {lib_all['calls']} calls | LibriSpeech test-clean, 40 speakers × 90 s | no-protection policy 0%; always-protect 100% |")
+        L.append(f"| Calm-call false-handoff rate (whole calls, live stack) | **{lib_all['calls_handed_off']:.1%}** of {lib_all['calls']} calls | LibriSpeech test-clean, 40 speakers × 90 s | "
+                 + (f"same stack without the calm-prior correction (prior 0.5): {lib05['calls_handed_off']:.1%} of calls, "
+                    f"{lib05['deescalate_share']:.1%} of ticks de-escalated (vs {lib_all['deescalate_share']:.1%})" if lib05 else "n/a") + " |")
     if dc:
         nh = sum(v["handoff"] for v in dc.values())
         nf = sum(v["false_handoff_before_distress"] for v in dc.values())
@@ -732,7 +741,11 @@ def cmd_render(a) -> None:
     if libri:
         L += [f"**Calm calls, LibriSpeech test-clean (locked):** {lib_all['calls']} speakers, about 90 s of neutral read speech each. "
               f"Every tick is calm, so anything other than normal is a false alarm. Calls handed off: **{lib_all['calls_handed_off']:.1%}**. "
-              f"Ticks in de-escalate mode: {lib_all['deescalate_share']:.1%}. Ticks in normal mode: {lib_all['normal_share']:.1%}.", ""]
+              f"Ticks in de-escalate mode: {lib_all['deescalate_share']:.1%}. Ticks in normal mode: {lib_all['normal_share']:.1%}."
+              + (f" Baseline: the same stack and calls with the release's calm-prior correction switched off (prior 0.5) hands "
+                 f"off {lib05['calls_handed_off']:.1%} of calls and de-escalates {lib05['deescalate_share']:.1%} of ticks. "
+                 "Reproduce with `python -m air.evaluation.calm_calls --root data/raw/librispeech/LibriSpeech/test-clean "
+                 "--priors 0.5 --out eval/judging/calm_test_clean_prior05`." if lib05 else ""), ""]
     if dc:
         L += ["**Locked demo calls** (stitched from the locked CREMA-D actors: a calm opening of 11–22 s, then calm / "
               "agitated / subdued-distress blocks, about 60 s each):", "",
