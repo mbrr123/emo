@@ -1,0 +1,44 @@
+{
+  "provenance": "LibriSpeech dev-clean (read audiobook speech, CC BY 4.0) stitched into one call per speaker. Public-corpus check of false alarms on neutral speech; not real call data.",
+  "by_prior": {
+    "0.25": {
+      "check": {
+        "calls": 20,
+        "ticks": 1800,
+        "normal_share": 0.9388888888888889,
+        "deescalate_share": 0.06111111111111111,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.47888888888888886,
+        "distress_median": 0.02746195401039582,
+        "distress_p90": 0.10836102426648343,
+        "share_distress_ge_0.4": 0.0044444444444444444,
+        "share_distress_ge_0.7": 0.0
+      },
+      "fit": {
+        "calls": 20,
+        "ticks": 1800,
+        "normal_share": 0.9127777777777778,
+        "deescalate_share": 0.08722222222222223,
+        "calls_handed_off": 0.0,
+        "continue_share": 0.3605555555555556,
+        "distress_median": 0.03433582299341317,
+        "distress_p90": 0.14430774062688403,
+        "share_distress_ge_0.4": 0.005,
+        "share_distress_ge_0.7": 0.0
+      }
+    }
+  },
+  "chosen_prior": 0.25,
+  "chosen_check_half": {
+    "calls": 20,
+    "ticks": 1800,
+    "normal_share": 0.9388888888888889,
+    "deescalate_share": 0.06111111111111111,
+    "calls_handed_off": 0.0,
+    "continue_share": 0.47888888888888886,
+    "distress_median": 0.02746195401039582,
+    "distress_p90": 0.10836102426648343,
+    "share_distress_ge_0.4": 0.0044444444444444444,
+    "share_distress_ge_0.7": 0.0
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "librispeech_test_clean": {
+    "check": {
+      "calls": 20,
+      "ticks": 1800,
+      "normal_share": 0.9388888888888889,
+      "deescalate_share": 0.06111111111111111,
+      "calls_handed_off": 0.0,
+      "continue_share": 0.47888888888888886,
+      "distress_median": 0.02746195401039582,
+      "distress_p90": 0.10836102426648343,
+      "share_distress_ge_0.4": 0.0044444444444444444,
+      "share_distress_ge_0.7": 0.0
+    },
+    "fit": {
+      "calls": 20,
+      "ticks": 1800,
+      "normal_share": 0.9127777777777778,
+      "deescalate_share": 0.08722222222222223,
+      "calls_handed_off": 0.0,
+      "continue_share": 0.3605555555555556,
+      "distress_median": 0.03433582299341317,
+      "distress_p90": 0.14430774062688403,
+      "share_distress_ge_0.4": 0.005,
+      "share_distress_ge_0.7": 0.0
+    }
+  },
+  "demo_calls": {
+    "calls": {
+      "demo00_crema_1036": {
+        "duration_s": 60.0,
+        "first_distress_s": 20.727687500000002,
+        "handoff": true,
+        "first_handoff_s": 25.0,
+        "false_handoff_before_distress": false,
+        "first_protective_after_onset_s": 0.2723124999999982,
+        "handoff_after_onset_s": 4.272312499999998,
+        "protective_share_distressed": 1.0,
+        "deescalate_or_handoff_in_calm_opening_share": 0.45,
+        "continue_while_distressed_share": 0.0
+      },
+      "demo01_crema_1018": {
+        "duration_s": 53.0,
+        "first_distress_s": 11.061375000000002,
+        "handoff": true,
+        "first_handoff_s": 34.0,
+        "false_handoff_before_distress": false,
+        "first_protective_after_onset_s": 0.9386249999999983,
+        "handoff_after_onset_s": 22.938625,
+        "protective_share_distressed": 1.0,
+        "deescalate_or_handoff_in_calm_opening_share": 0.9090909090909091,
+        "continue_while_distressed_share": 0.0
+      },
+      "demo02_crema_1002": {
+        "duration_s": 60.0,
+        "first_distress_s": 21.840687499999998,
+        "handoff": true,
+        "first_handoff_s": 4.0,
+        "false_handoff_before_distress": true,
+        "first_protective_after_onset_s": 0.1593125000000022,
+        "handoff_after_onset_s": null,
+        "protective_share_distressed": 1.0,
+        "deescalate_or_handoff_in_calm_opening_share": 0.9523809523809523,
+        "continue_while_distressed_share": 0.0
+      },
+      "demo03_crema_1034": {
+        "duration_s": 59.0,
+        "first_distress_s": 12.0308125,
+        "handoff": false,
+        "first_handoff_s": null,
+        "false_handoff_before_distress": false,
+        "first_protective_after_onset_s": 0.9691875000000003,
+        "handoff_after_onset_s": null,
+        "protective_share_distressed": 0.7142857142857143,
+        "deescalate_or_handoff_in_calm_opening_share": 0.6666666666666666,
+        "continue_while_distressed_share": 0.0
+      },
+      "demo04_crema_1044": {
+        "duration_s": 62.0,
+        "first_distress_s": 13.416562500000001,
+        "handoff": true,
+        "first_handoff_s": 60.0,
+        "false_handoff_before_distress": false,
+        "first_protective_after_onset_s": 0.5834374999999987,
+        "handoff_after_onset_s": 46.5834375,
+        "protective_share_distressed": 0.7857142857142857,
+        "deescalate_or_handoff_in_calm_opening_share": 0.46153846153846156,
+        "continue_while_distressed_share": 0.0
+      }
+    },
+    "per_tick_distress_auroc": 0.654903712527298,
+    "n_ticks": 284,
+    "per_tick_distress_auroc_pure": 0.6690140845070424,
+    "n_ticks_pure": 161,
+    "latency_ms_fast_replay": {
+      "emote_ms": {
+        "p50": 168.76279950020034,
+        "p95": 190.71516800008794,
+        "max": 277.7847530001054
+      },
+      "total_ms": {
+        "p50": 204.72001600001022,
+        "p95": 230.89395430013155,
+        "max": 324.7079279999525
+      },
+      "frontend_ms": {
+        "p50": 36.63275149983747,
+        "p95": 42.27892620012881,
+        "max": 147.91444800039244
+      },
+      "safety_ms": {
+        "p50": 0.0542095001492271,
+        "p95": 0.08669949995692149,
+        "max": 0.19000900010723853
+      },
+      "hamilton_ms": {
+        "p50": 0.09519950003777922,
+        "p95": 0.15878344984230314,
+        "max": 2.005599000312941
+      }
+    }
+  }
+}

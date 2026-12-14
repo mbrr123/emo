@@ -72,6 +72,8 @@ Windows demo laptop: double-click `setup_windows.bat`, then `run_demo.bat` ([doc
 
 ## Results
 
+**For judging, see [eval/RESULTS.md](eval/RESULTS.md):** the frozen release AIR1Release1 scored once on the locked, speaker-independent holdout (CREMA-D 8 actors, RAVDESS 19–24, MELD dev, LibriSpeech test-clean, 5 demo calls), with one row per success metric, a baseline next to each, and the command that reproduces it (`python -m air.evaluation.judging`). The table below holds earlier development-set numbers, some from models before the release.
+
 Every number links to the report that holds it; each report names the script that produced it and states its data provenance at the top. **All of these are on acted, read or stitched speech, not on real collection calls** (see [Limitations](#limitations)).
 
 | What is measured | Result | Data | Report (script) |

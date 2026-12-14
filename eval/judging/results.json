@@ -1,0 +1,2087 @@
+{
+  "release": "AIR1Release1 (a85d3e1)",
+  "models": "models/emote",
+  "clean/crema_locked": {
+    "w2v2": {
+      "n_clips_total": 655,
+      "vad_miss_rate": 0.0,
+      "n_clips": 654,
+      "n_speakers": 8,
+      "ccc_arousal": 0.33310303776237943,
+      "ccc_arousal_ci95": [
+        0.2496575532972252,
+        0.44355291156025867
+      ],
+      "ccc_valence": 0.1953909531152402,
+      "ccc_valence_ci95": [
+        0.1517816996636021,
+        0.24135642831179094
+      ],
+      "uar_3state": 0.746749759448634,
+      "uar_3state_ci95": [
+        0.7027456356795532,
+        0.789827291170949
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.7246376811594203,
+        "agitated": 0.7512437810945274,
+        "subdued_distress": 0.764367816091954
+      },
+      "uar_5state": 0.5306634085905477,
+      "uar_5state_ci95": [
+        0.48832288689371295,
+        0.576617348198688
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.7294685990338164,
+        "stressed": 0.24,
+        "angry": 0.8278145695364238,
+        "distressed": 0.3944954128440367,
+        "resigned": 0.46153846153846156
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 125,
+          "calm": 26,
+          "distressed": 11,
+          "resigned": 4,
+          "stressed": 9
+        },
+        "calm": {
+          "angry": 10,
+          "calm": 151,
+          "distressed": 12,
+          "resigned": 6,
+          "stressed": 9
+        },
+        "distressed": {
+          "angry": 10,
+          "calm": 24,
+          "distressed": 43,
+          "resigned": 25,
+          "stressed": 19
+        },
+        "resigned": {
+          "angry": 5,
+          "calm": 2,
+          "distressed": 28,
+          "resigned": 30,
+          "stressed": 1
+        },
+        "stressed": {
+          "angry": 1,
+          "calm": 4,
+          "distressed": 15,
+          "resigned": 0,
+          "stressed": 12
+        }
+      },
+      "distress_auroc": 0.8839162640901772,
+      "distress_auroc_ci95": [
+        0.839240884398007,
+        0.925508811798899
+      ],
+      "recall@far0.05": 0.5226666666666666,
+      "recall@far0.05_ci95": [
+        0.4215757334874982,
+        0.6205004822265086
+      ],
+      "recall@far0.10": 0.6026666666666667,
+      "recall@far0.10_ci95": [
+        0.5202156334231806,
+        0.7579762398121287
+      ],
+      "recall@far0.20": 0.784,
+      "recall@far0.20_ci95": [
+        0.6512089449474084,
+        0.9076517150395779
+      ],
+      "recall@thr0.4": 0.7813333333333333,
+      "far@thr0.4": 0.19806763285024154,
+      "quiet_recall@thr0.4": 0.7873563218390804,
+      "agitated_recall@thr0.4": 0.7761194029850746,
+      "recall@thr0.7": 0.4746666666666667,
+      "far@thr0.7": 0.03864734299516908,
+      "quiet_recall@thr0.7": 0.5517241379310345,
+      "agitated_recall@thr0.7": 0.4079601990049751,
+      "quiet_distress_auroc": 0.8994669332000667
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.673816425120773,
+      "deviation_recall@far0.05": 0.136,
+      "deviation_recall@far0.10": 0.19733333333333333,
+      "deviation_recall@far0.20": 0.31466666666666665,
+      "loudness_distress_auroc": 0.5066409017713366,
+      "loudness_ccc_arousal": 0.503160402971974,
+      "pretrained_ccc_arousal": 0.35533405745184143,
+      "pretrained_ccc_valence": 0.19796066043121718,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 655,
+        "vad_miss_rate": 0.0,
+        "n_clips": 654,
+        "n_speakers": 8,
+        "ccc_arousal": 0.6005263289979936,
+        "ccc_arousal_ci95": [
+          0.5168579926589945,
+          0.6900037239768385
+        ],
+        "ccc_valence": 0.30594141276460773,
+        "ccc_valence_ci95": [
+          0.24126317053139112,
+          0.36856954969819056
+        ],
+        "uar_3state": 0.653186259275006,
+        "uar_3state_ci95": [
+          0.591274397794308,
+          0.7128754272491431
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.5990338164251208,
+          "agitated": 0.6766169154228856,
+          "subdued_distress": 0.6839080459770115
+        },
+        "uar_5state": 0.4809058346597264,
+        "uar_5state_ci95": [
+          0.4195123250324868,
+          0.5321448542492893
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.6231884057971014,
+          "stressed": 0.22,
+          "angry": 0.7417218543046358,
+          "distressed": 0.3119266055045872,
+          "resigned": 0.5076923076923077
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 112,
+            "calm": 43,
+            "distressed": 11,
+            "resigned": 5,
+            "stressed": 10
+          },
+          "calm": {
+            "angry": 22,
+            "calm": 129,
+            "distressed": 22,
+            "resigned": 7,
+            "stressed": 17
+          },
+          "distressed": {
+            "angry": 11,
+            "calm": 20,
+            "distressed": 34,
+            "resigned": 20,
+            "stressed": 8
+          },
+          "resigned": {
+            "angry": 5,
+            "calm": 10,
+            "distressed": 32,
+            "resigned": 33,
+            "stressed": 4
+          },
+          "stressed": {
+            "angry": 1,
+            "calm": 5,
+            "distressed": 10,
+            "resigned": 0,
+            "stressed": 11
+          }
+        },
+        "distress_auroc": 0.8284702093397746,
+        "distress_auroc_ci95": [
+          0.7756253416278404,
+          0.8722765736283039
+        ],
+        "recall@far0.05": 0.47240000000000004,
+        "recall@far0.05_ci95": [
+          0.31668136016451237,
+          0.5968831168831169
+        ],
+        "recall@far0.10": 0.6111333333333333,
+        "recall@far0.10_ci95": [
+          0.4667279613919328,
+          0.6982104971253593
+        ],
+        "recall@far0.20": 0.7370666666666666,
+        "recall@far0.20_ci95": [
+          0.6302708947293248,
+          0.8145107448782221
+        ],
+        "recall@thr0.4": 0.6293333333333333,
+        "far@thr0.4": 0.1111111111111111,
+        "quiet_recall@thr0.4": 0.6551724137931034,
+        "agitated_recall@thr0.4": 0.6069651741293532,
+        "recall@thr0.7": 0.2773333333333333,
+        "far@thr0.7": 0.024154589371980676,
+        "quiet_recall@thr0.7": 0.3563218390804598,
+        "agitated_recall@thr0.7": 0.208955223880597,
+        "quiet_distress_auroc": 0.8501860181020601
+      }
+    }
+  },
+  "clean/crema_unseen18": {
+    "w2v2": {
+      "n_clips_total": 1470,
+      "vad_miss_rate": 0.006083650190114032,
+      "n_clips": 1462,
+      "n_speakers": 18,
+      "ccc_arousal": 0.2984852010243344,
+      "ccc_arousal_ci95": [
+        0.24358583454631152,
+        0.36452286547838303
+      ],
+      "ccc_valence": 0.24485946132681677,
+      "ccc_valence_ci95": [
+        0.21479542220499478,
+        0.2719109597384576
+      ],
+      "uar_3state": 0.769690431834318,
+      "uar_3state_ci95": [
+        0.7350295618033325,
+        0.7995381273722446
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.776824034334764,
+        "agitated": 0.6816143497757847,
+        "subdued_distress": 0.850632911392405
+      },
+      "uar_5state": 0.585930132660505,
+      "uar_5state_ci95": [
+        0.5452634674986729,
+        0.6230779847569018
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.7811158798283262,
+        "stressed": 0.28,
+        "angry": 0.7803468208092486,
+        "distressed": 0.47280334728033474,
+        "resigned": 0.6153846153846154
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 270,
+          "calm": 33,
+          "distressed": 11,
+          "resigned": 2,
+          "stressed": 12
+        },
+        "calm": {
+          "angry": 29,
+          "calm": 364,
+          "distressed": 25,
+          "resigned": 4,
+          "stressed": 9
+        },
+        "distressed": {
+          "angry": 23,
+          "calm": 44,
+          "distressed": 113,
+          "resigned": 53,
+          "stressed": 42
+        },
+        "resigned": {
+          "angry": 22,
+          "calm": 17,
+          "distressed": 69,
+          "resigned": 96,
+          "stressed": 9
+        },
+        "stressed": {
+          "angry": 2,
+          "calm": 8,
+          "distressed": 21,
+          "resigned": 1,
+          "stressed": 28
+        }
+      },
+      "distress_auroc": 0.9113920174735779,
+      "distress_auroc_ci95": [
+        0.8919624833858518,
+        0.9288511479458222
+      ],
+      "recall@far0.05": 0.6087990487514863,
+      "recall@far0.05_ci95": [
+        0.5480418712027136,
+        0.6781632836680342
+      ],
+      "recall@far0.10": 0.7265160523186682,
+      "recall@far0.10_ci95": [
+        0.6558752997601919,
+        0.7913660730252718
+      ],
+      "recall@far0.20": 0.8573127229488704,
+      "recall@far0.20_ci95": [
+        0.804233157993925,
+        0.9003688709526364
+      ],
+      "recall@thr0.4": 0.807372175980975,
+      "far@thr0.4": 0.13948497854077252,
+      "quiet_recall@thr0.4": 0.8531645569620253,
+      "agitated_recall@thr0.4": 0.7668161434977578,
+      "recall@thr0.7": 0.5279429250891795,
+      "far@thr0.7": 0.032188841201716736,
+      "quiet_recall@thr0.7": 0.610126582278481,
+      "agitated_recall@thr0.7": 0.4551569506726457,
+      "quiet_distress_auroc": 0.9335633183028196
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.6359407613050069,
+      "deviation_recall@far0.05": 0.11414982164090369,
+      "deviation_recall@far0.10": 0.20689655172413793,
+      "deviation_recall@far0.20": 0.3341260404280618,
+      "loudness_distress_auroc": 0.44247855353069354,
+      "loudness_ccc_arousal": 0.5211754675387679,
+      "pretrained_ccc_arousal": 0.3249968527711324,
+      "pretrained_ccc_valence": 0.2422604371650785,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 1470,
+        "vad_miss_rate": 0.006083650190114032,
+        "n_clips": 1462,
+        "n_speakers": 18,
+        "ccc_arousal": 0.5851854392609103,
+        "ccc_arousal_ci95": [
+          0.5319335654679737,
+          0.6417358444804696
+        ],
+        "ccc_valence": 0.3394225609830377,
+        "ccc_valence_ci95": [
+          0.28099914986710134,
+          0.3896247861866497
+        ],
+        "uar_3state": 0.6820475946508621,
+        "uar_3state_ci95": [
+          0.6507055345120735,
+          0.7115188859887119
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.6351931330472103,
+          "agitated": 0.6210762331838565,
+          "subdued_distress": 0.789873417721519
+        },
+        "uar_5state": 0.4971436576435876,
+        "uar_5state_ci95": [
+          0.4634401701964831,
+          0.5296355675074554
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.6180257510729614,
+          "stressed": 0.2,
+          "angry": 0.6994219653179191,
+          "distressed": 0.38493723849372385,
+          "resigned": 0.5833333333333334
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 242,
+            "calm": 78,
+            "distressed": 12,
+            "resigned": 1,
+            "stressed": 15
+          },
+          "calm": {
+            "angry": 49,
+            "calm": 288,
+            "distressed": 47,
+            "resigned": 7,
+            "stressed": 20
+          },
+          "distressed": {
+            "angry": 35,
+            "calm": 63,
+            "distressed": 92,
+            "resigned": 55,
+            "stressed": 37
+          },
+          "resigned": {
+            "angry": 17,
+            "calm": 24,
+            "distressed": 63,
+            "resigned": 91,
+            "stressed": 8
+          },
+          "stressed": {
+            "angry": 3,
+            "calm": 13,
+            "distressed": 25,
+            "resigned": 2,
+            "stressed": 20
+          }
+        },
+        "distress_auroc": 0.8356506407148653,
+        "distress_auroc_ci95": [
+          0.8078863082156101,
+          0.8596432612344879
+        ],
+        "recall@far0.05": 0.38415348028903323,
+        "recall@far0.05_ci95": [
+          0.30325147247292805,
+          0.46008256654546936
+        ],
+        "recall@far0.10": 0.5442568370986921,
+        "recall@far0.10_ci95": [
+          0.4682777437345915,
+          0.6159422062498071
+        ],
+        "recall@far0.20": 0.7339476813317479,
+        "recall@far0.20_ci95": [
+          0.6599978236154012,
+          0.7908936015846989
+        ],
+        "recall@thr0.4": 0.6397146254458977,
+        "far@thr0.4": 0.14377682403433475,
+        "quiet_recall@thr0.4": 0.6911392405063291,
+        "agitated_recall@thr0.4": 0.594170403587444,
+        "recall@thr0.7": 0.28418549346016647,
+        "far@thr0.7": 0.019313304721030045,
+        "quiet_recall@thr0.7": 0.37721518987341773,
+        "agitated_recall@thr0.7": 0.20179372197309417,
+        "quiet_distress_auroc": 0.8522600097788885
+      }
+    }
+  },
+  "clean/ravdess_locked": {
+    "w2v2": {
+      "n_clips_total": 360,
+      "vad_miss_rate": 0.00694444444444442,
+      "n_clips": 358,
+      "n_speakers": 6,
+      "ccc_arousal": 0.786933618412726,
+      "ccc_arousal_ci95": [
+        0.7562162536927396,
+        0.8176848094499043
+      ],
+      "ccc_valence": 0.1928370331384625,
+      "ccc_valence_ci95": [
+        0.13703619802133296,
+        0.23845423280437666
+      ],
+      "uar_3state": 0.5791765169424744,
+      "uar_3state_ci95": [
+        0.4976851851851851,
+        0.6614263199369582
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.2833333333333333,
+        "agitated": 0.9680851063829787,
+        "subdued_distress": 0.4861111111111111
+      },
+      "uar_5state": 0.4729040404040405,
+      "uar_5state_ci95": [
+        0.36583333333333334,
+        0.596667297979798
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.30833333333333335,
+        "stressed": 0.5909090909090909,
+        "angry": 0.9861111111111112,
+        "distressed": 0.3958333333333333,
+        "resigned": 0.08333333333333333
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 71,
+          "calm": 22,
+          "distressed": 21,
+          "resigned": 0,
+          "stressed": 5
+        },
+        "calm": {
+          "angry": 1,
+          "calm": 37,
+          "distressed": 5,
+          "resigned": 2,
+          "stressed": 4
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 57,
+          "distressed": 19,
+          "resigned": 20,
+          "stressed": 0
+        },
+        "resigned": {
+          "angry": 0,
+          "calm": 1,
+          "distressed": 0,
+          "resigned": 2,
+          "stressed": 0
+        },
+        "stressed": {
+          "angry": 0,
+          "calm": 3,
+          "distressed": 3,
+          "resigned": 0,
+          "stressed": 13
+        }
+      },
+      "distress_auroc": 0.751656626506024,
+      "distress_auroc_ci95": [
+        0.6688057786702365,
+        0.8375552974091489
+      ],
+      "recall@far0.05": 0.2469879518072289,
+      "recall@far0.05_ci95": [
+        0.041666666666666664,
+        0.5714285714285714
+      ],
+      "recall@far0.10": 0.463855421686747,
+      "recall@far0.10_ci95": [
+        0.16666666666666666,
+        0.6144578313253012
+      ],
+      "recall@far0.20": 0.5542168674698795,
+      "recall@far0.20_ci95": [
+        0.40234828687572594,
+        0.7261904761904762
+      ],
+      "recall@thr0.4": 0.8253012048192772,
+      "far@thr0.4": 0.5416666666666666,
+      "quiet_recall@thr0.4": 0.7222222222222222,
+      "agitated_recall@thr0.4": 0.9042553191489362,
+      "recall@thr0.7": 0.5240963855421686,
+      "far@thr0.7": 0.15833333333333333,
+      "quiet_recall@thr0.7": 0.4444444444444444,
+      "agitated_recall@thr0.7": 0.5851063829787234,
+      "quiet_distress_auroc": 0.6859953703703704
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.7028112449799196,
+      "deviation_recall@far0.05": 0.13855421686746988,
+      "deviation_recall@far0.10": 0.1927710843373494,
+      "deviation_recall@far0.20": 0.39759036144578314,
+      "loudness_distress_auroc": 0.7140562248995984,
+      "loudness_ccc_arousal": 0.5724728755656227,
+      "pretrained_ccc_arousal": 0.7811244145760096,
+      "pretrained_ccc_valence": 0.22033997788147477,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 360,
+        "vad_miss_rate": 0.00694444444444442,
+        "n_clips": 358,
+        "n_speakers": 6,
+        "ccc_arousal": 0.6207309194216155,
+        "ccc_arousal_ci95": [
+          0.5720382313236486,
+          0.6700932893954955
+        ],
+        "ccc_valence": 0.17995463918567778,
+        "ccc_valence_ci95": [
+          0.12979109661397428,
+          0.22783609878891378
+        ],
+        "uar_3state": 0.5573286052009456,
+        "uar_3state_ci95": [
+          0.5224537037037037,
+          0.5879881239935587
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.6666666666666666,
+          "agitated": 0.7553191489361702,
+          "subdued_distress": 0.25
+        },
+        "uar_5state": 0.31742424242424244,
+        "uar_5state_ci95": [
+          0.29555555555555557,
+          0.3383383838383838
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.625,
+          "stressed": 0.045454545454545456,
+          "angry": 0.8333333333333334,
+          "distressed": 0.08333333333333333,
+          "resigned": 0.0
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 60,
+            "calm": 7,
+            "distressed": 12,
+            "resigned": 0,
+            "stressed": 13
+          },
+          "calm": {
+            "angry": 12,
+            "calm": 75,
+            "distressed": 32,
+            "resigned": 11,
+            "stressed": 8
+          },
+          "distressed": {
+            "angry": 0,
+            "calm": 38,
+            "distressed": 4,
+            "resigned": 13,
+            "stressed": 0
+          },
+          "stressed": {
+            "angry": 0,
+            "calm": 0,
+            "distressed": 0,
+            "resigned": 0,
+            "stressed": 1
+          }
+        },
+        "distress_auroc": 0.6403614457831325,
+        "distress_auroc_ci95": [
+          0.5931910569105692,
+          0.6919191498135397
+        ],
+        "recall@far0.05": 0.10843373493975904,
+        "recall@far0.05_ci95": [
+          0.05401234567901235,
+          0.22023809523809526
+        ],
+        "recall@far0.10": 0.18674698795180725,
+        "recall@far0.10_ci95": [
+          0.1402439024390244,
+          0.29761904761904767
+        ],
+        "recall@far0.20": 0.3493975903614458,
+        "recall@far0.20_ci95": [
+          0.23199003928170597,
+          0.45714285714285713
+        ],
+        "recall@thr0.4": 0.26506024096385544,
+        "far@thr0.4": 0.15,
+        "quiet_recall@thr0.4": 0.19444444444444445,
+        "agitated_recall@thr0.4": 0.3191489361702128,
+        "recall@thr0.7": 0.006024096385542169,
+        "far@thr0.7": 0.008333333333333333,
+        "quiet_recall@thr0.7": 0.013888888888888888,
+        "agitated_recall@thr0.7": 0.0,
+        "quiet_distress_auroc": 0.5546875000000001
+      }
+    }
+  },
+  "clean/meld_locked": {
+    "w2v2": {
+      "n_clips_total": 1108,
+      "vad_miss_rate": 0.056367432150313146,
+      "n_clips": 1018,
+      "n_speakers": 46,
+      "ccc_arousal": 0.3839512827376698,
+      "ccc_arousal_ci95": [
+        0.28876015869266763,
+        0.4651655402692752
+      ],
+      "ccc_valence": 0.314009308788931,
+      "ccc_valence_ci95": [
+        0.27142969857917026,
+        0.3609836445039209
+      ],
+      "uar_3state": 0.4422145019142885,
+      "uar_3state_ci95": [
+        0.4040717236636013,
+        0.4881984988628212
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.902027027027027,
+        "agitated": 0.23834196891191708,
+        "subdued_distress": 0.18627450980392157
+      },
+      "uar_5state": 0.33900453762586114,
+      "uar_5state_ci95": [
+        0.3028759437175505,
+        0.3725127349821854
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 0.9054054054054054,
+        "stressed": 0.0,
+        "angry": 0.29375,
+        "distressed": 0.1568627450980392
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 47,
+          "calm": 18,
+          "distressed": 6,
+          "stressed": 3
+        },
+        "calm": {
+          "angry": 111,
+          "calm": 536,
+          "distressed": 77,
+          "stressed": 30
+        },
+        "distressed": {
+          "angry": 2,
+          "calm": 34,
+          "distressed": 16,
+          "stressed": 0
+        },
+        "resigned": {
+          "angry": 0,
+          "calm": 4,
+          "distressed": 2,
+          "stressed": 0
+        },
+        "stressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 1,
+          "stressed": 0
+        }
+      },
+      "distress_auroc": 0.6904918689876317,
+      "distress_auroc_ci95": [
+        0.6548519518309719,
+        0.7309959584729991
+      ],
+      "recall@far0.05": 0.13220338983050847,
+      "recall@far0.05_ci95": [
+        0.08783782341388438,
+        0.218639098667649
+      ],
+      "recall@far0.10": 0.26440677966101694,
+      "recall@far0.10_ci95": [
+        0.18825777115454423,
+        0.36638649425287356
+      ],
+      "recall@far0.20": 0.488135593220339,
+      "recall@far0.20_ci95": [
+        0.43102095252822015,
+        0.5592105263157895
+      ],
+      "recall@thr0.4": 0.2135593220338983,
+      "far@thr0.4": 0.07939189189189189,
+      "quiet_recall@thr0.4": 0.22549019607843138,
+      "agitated_recall@thr0.4": 0.20725388601036268,
+      "recall@thr0.7": 0.061016949152542375,
+      "far@thr0.7": 0.02027027027027027,
+      "quiet_recall@thr0.7": 0.06862745098039216,
+      "agitated_recall@thr0.7": 0.05699481865284974,
+      "quiet_distress_auroc": 0.6863738738738738
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.5570189010082256,
+      "deviation_recall@far0.05": 0.0539568345323741,
+      "deviation_recall@far0.10": 0.15827338129496402,
+      "deviation_recall@far0.20": 0.3273381294964029,
+      "loudness_distress_auroc": 0.5255021789020397,
+      "loudness_ccc_arousal": 0.15947336746976604,
+      "pretrained_ccc_arousal": 0.3928468152930653,
+      "pretrained_ccc_valence": 0.33452236673961755,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 1108,
+        "vad_miss_rate": 0.056367432150313146,
+        "n_clips": 1040,
+        "n_speakers": 47,
+        "ccc_arousal": 0.12882176994781339,
+        "ccc_arousal_ci95": [
+          0.09255128459608647,
+          0.16827381829636662
+        ],
+        "ccc_valence": 0.03013358093890314,
+        "ccc_valence_ci95": [
+          -0.010716569447174655,
+          0.06346319530474859
+        ],
+        "uar_3state": 0.33343295992535976,
+        "uar_3state_ci95": [
+          0.3213460114277198,
+          0.348145898686901
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.9221854304635762,
+          "agitated": 0.01015228426395939,
+          "subdued_distress": 0.06796116504854369
+        },
+        "uar_5state": 0.25716237847313306,
+        "uar_5state_ci95": [
+          0.2462895242419266,
+          0.2696859768776466
+        ],
+        "uar_5state_chance": 0.25,
+        "recall_5state": {
+          "calm": 0.9105960264900662,
+          "stressed": 0.0,
+          "angry": 0.03067484662576687,
+          "distressed": 0.08737864077669903
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 5,
+            "calm": 11,
+            "distressed": 3,
+            "stressed": 1
+          },
+          "calm": {
+            "angry": 152,
+            "calm": 550,
+            "distressed": 90,
+            "stressed": 32
+          },
+          "distressed": {
+            "angry": 5,
+            "calm": 36,
+            "distressed": 9,
+            "stressed": 1
+          },
+          "resigned": {
+            "angry": 1,
+            "calm": 5,
+            "distressed": 1,
+            "stressed": 0
+          },
+          "stressed": {
+            "angry": 0,
+            "calm": 2,
+            "distressed": 0,
+            "stressed": 0
+          }
+        },
+        "distress_auroc": 0.5143073951434879,
+        "distress_auroc_ci95": [
+          0.47087375516435304,
+          0.5502581828633258
+        ],
+        "recall@far0.05": 0.03501449275362319,
+        "recall@far0.05_ci95": [
+          0.014918618116314978,
+          0.05561507880258146
+        ],
+        "recall@far0.10": 0.06822222222222223,
+        "recall@far0.10_ci95": [
+          0.0468172704199354,
+          0.10348794309139132
+        ],
+        "recall@far0.20": 0.20542857142857143,
+        "recall@far0.20_ci95": [
+          0.15099853397305418,
+          0.25878726215644815
+        ],
+        "recall@thr0.4": 0.02,
+        "far@thr0.4": 0.02152317880794702,
+        "quiet_recall@thr0.4": 0.02912621359223301,
+        "agitated_recall@thr0.4": 0.015228426395939087,
+        "recall@thr0.7": 0.0033333333333333335,
+        "far@thr0.7": 0.008278145695364239,
+        "quiet_recall@thr0.7": 0.009708737864077669,
+        "agitated_recall@thr0.7": 0.0,
+        "quiet_distress_auroc": 0.5505047257763775
+      }
+    }
+  },
+  "telephone/crema_locked": {
+    "w2v2": {
+      "n_clips_total": 655,
+      "vad_miss_rate": 0.0,
+      "n_clips": 653,
+      "n_speakers": 8,
+      "ccc_arousal": 0.33436344277957075,
+      "ccc_arousal_ci95": [
+        0.27629874715585423,
+        0.4016913872551872
+      ],
+      "ccc_valence": 0.13643880414941073,
+      "ccc_valence_ci95": [
+        0.0709946952566375,
+        0.19096284679508144
+      ],
+      "uar_3state": 0.7162724607845331,
+      "uar_3state_ci95": [
+        0.6602580486405386,
+        0.7686073263821446
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.6956521739130435,
+        "agitated": 0.746268656716418,
+        "subdued_distress": 0.7068965517241379
+      },
+      "uar_5state": 0.5223582596341044,
+      "uar_5state_ci95": [
+        0.47302482043211214,
+        0.575491340111605
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.6956521739130435,
+        "stressed": 0.22,
+        "angry": 0.8211920529801324,
+        "distressed": 0.3211009174311927,
+        "resigned": 0.5538461538461539
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 124,
+          "calm": 31,
+          "distressed": 10,
+          "resigned": 3,
+          "stressed": 8
+        },
+        "calm": {
+          "angry": 12,
+          "calm": 144,
+          "distressed": 16,
+          "resigned": 8,
+          "stressed": 9
+        },
+        "distressed": {
+          "angry": 11,
+          "calm": 21,
+          "distressed": 35,
+          "resigned": 18,
+          "stressed": 21
+        },
+        "resigned": {
+          "angry": 3,
+          "calm": 6,
+          "distressed": 33,
+          "resigned": 36,
+          "stressed": 1
+        },
+        "stressed": {
+          "angry": 1,
+          "calm": 5,
+          "distressed": 15,
+          "resigned": 0,
+          "stressed": 11
+        }
+      },
+      "distress_auroc": 0.8648502415458938,
+      "distress_auroc_ci95": [
+        0.813929295740719,
+        0.9122291703150569
+      ],
+      "recall@far0.05": 0.448,
+      "recall@far0.05_ci95": [
+        0.2793990867579909,
+        0.6067848085732984
+      ],
+      "recall@far0.10": 0.5866666666666667,
+      "recall@far0.10_ci95": [
+        0.44609415867480384,
+        0.6966159902835365
+      ],
+      "recall@far0.20": 0.7493333333333333,
+      "recall@far0.20_ci95": [
+        0.5983827493261455,
+        0.8673827768655356
+      ],
+      "recall@thr0.4": 0.7573333333333333,
+      "far@thr0.4": 0.21256038647342995,
+      "quiet_recall@thr0.4": 0.7586206896551724,
+      "agitated_recall@thr0.4": 0.7562189054726368,
+      "recall@thr0.7": 0.472,
+      "far@thr0.7": 0.05314009661835749,
+      "quiet_recall@thr0.7": 0.5229885057471264,
+      "agitated_recall@thr0.7": 0.42786069651741293,
+      "quiet_distress_auroc": 0.8723693708701206
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.6742415458937198,
+      "deviation_recall@far0.05": 0.112,
+      "deviation_recall@far0.10": 0.176,
+      "deviation_recall@far0.20": 0.328,
+      "loudness_distress_auroc": 0.5088953301127215,
+      "loudness_ccc_arousal": 0.5326201489700244,
+      "pretrained_ccc_arousal": 0.35288990576842344,
+      "pretrained_ccc_valence": 0.1380041180578403,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 655,
+        "vad_miss_rate": 0.0,
+        "n_clips": 653,
+        "n_speakers": 8,
+        "ccc_arousal": 0.6110494354225355,
+        "ccc_arousal_ci95": [
+          0.5268819821182543,
+          0.6954357618545071
+        ],
+        "ccc_valence": 0.29343158394799973,
+        "ccc_valence_ci95": [
+          0.23514470252322106,
+          0.34897141697720485
+        ],
+        "uar_3state": 0.6518515203426479,
+        "uar_3state_ci95": [
+          0.5925469267574531,
+          0.7002290686328614
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.6038647342995169,
+          "agitated": 0.6965174129353234,
+          "subdued_distress": 0.6551724137931034
+        },
+        "uar_5state": 0.5010694925663398,
+        "uar_5state_ci95": [
+          0.4409234115908972,
+          0.5584424208337009
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.5797101449275363,
+          "stressed": 0.32,
+          "angry": 0.7549668874172185,
+          "distressed": 0.26605504587155965,
+          "resigned": 0.5846153846153846
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 114,
+            "calm": 49,
+            "distressed": 12,
+            "resigned": 3,
+            "stressed": 8
+          },
+          "calm": {
+            "angry": 23,
+            "calm": 120,
+            "distressed": 23,
+            "resigned": 6,
+            "stressed": 14
+          },
+          "distressed": {
+            "angry": 6,
+            "calm": 22,
+            "distressed": 29,
+            "resigned": 17,
+            "stressed": 10
+          },
+          "resigned": {
+            "angry": 5,
+            "calm": 8,
+            "distressed": 32,
+            "resigned": 38,
+            "stressed": 2
+          },
+          "stressed": {
+            "angry": 3,
+            "calm": 8,
+            "distressed": 13,
+            "resigned": 1,
+            "stressed": 16
+          }
+        },
+        "distress_auroc": 0.8176489533011273,
+        "distress_auroc_ci95": [
+          0.7606384008818396,
+          0.8651058550639344
+        ],
+        "recall@far0.05": 0.4470303030303031,
+        "recall@far0.05_ci95": [
+          0.33105839707965173,
+          0.5773716275021759
+        ],
+        "recall@far0.10": 0.5610181818181819,
+        "recall@far0.10_ci95": [
+          0.4559748427672956,
+          0.6748098715217816
+        ],
+        "recall@far0.20": 0.6997333333333334,
+        "recall@far0.20_ci95": [
+          0.5810202812568666,
+          0.7806792228274986
+        ],
+        "recall@thr0.4": 0.6133333333333333,
+        "far@thr0.4": 0.14009661835748793,
+        "quiet_recall@thr0.4": 0.6436781609195402,
+        "agitated_recall@thr0.4": 0.5870646766169154,
+        "recall@thr0.7": 0.30933333333333335,
+        "far@thr0.7": 0.014492753623188406,
+        "quiet_recall@thr0.7": 0.3793103448275862,
+        "agitated_recall@thr0.7": 0.24875621890547264,
+        "quiet_distress_auroc": 0.8253373313343328
+      }
+    }
+  },
+  "telephone/crema_unseen18": {
+    "w2v2": {
+      "n_clips_total": 1470,
+      "vad_miss_rate": 0.01596958174904939,
+      "n_clips": 1449,
+      "n_speakers": 18,
+      "ccc_arousal": 0.29425121089570566,
+      "ccc_arousal_ci95": [
+        0.24008271571210169,
+        0.3550475669063551
+      ],
+      "ccc_valence": 0.156184098056545,
+      "ccc_valence_ci95": [
+        0.12587080590535066,
+        0.18464526017402128
+      ],
+      "uar_3state": 0.7576030056530255,
+      "uar_3state_ci95": [
+        0.7275601951474381,
+        0.7859374544989857
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.7844827586206896,
+        "agitated": 0.6764705882352942,
+        "subdued_distress": 0.8118556701030928
+      },
+      "uar_5state": 0.5653654547710809,
+      "uar_5state_ci95": [
+        0.5371182973859789,
+        0.5934510481434583
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.7866379310344828,
+        "stressed": 0.25,
+        "angry": 0.7719298245614035,
+        "distressed": 0.42735042735042733,
+        "resigned": 0.5909090909090909
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 264,
+          "calm": 34,
+          "distressed": 9,
+          "resigned": 4,
+          "stressed": 9
+        },
+        "calm": {
+          "angry": 34,
+          "calm": 365,
+          "distressed": 32,
+          "resigned": 10,
+          "stressed": 13
+        },
+        "distressed": {
+          "angry": 20,
+          "calm": 43,
+          "distressed": 100,
+          "resigned": 49,
+          "stressed": 42
+        },
+        "resigned": {
+          "angry": 18,
+          "calm": 16,
+          "distressed": 73,
+          "resigned": 91,
+          "stressed": 11
+        },
+        "stressed": {
+          "angry": 6,
+          "calm": 6,
+          "distressed": 20,
+          "resigned": 0,
+          "stressed": 25
+        }
+      },
+      "distress_auroc": 0.8939966763606149,
+      "distress_auroc_ci95": [
+        0.8715306289676015,
+        0.9148353322364005
+      ],
+      "recall@far0.05": 0.5927710843373494,
+      "recall@far0.05_ci95": [
+        0.5160435227788405,
+        0.6626171704868417
+      ],
+      "recall@far0.10": 0.6975903614457831,
+      "recall@far0.10_ci95": [
+        0.6163871299290216,
+        0.7512043312799772
+      ],
+      "recall@far0.20": 0.8373493975903614,
+      "recall@far0.20_ci95": [
+        0.7668450523223793,
+        0.8831172742919731
+      ],
+      "recall@thr0.4": 0.7746987951807229,
+      "far@thr0.4": 0.15301724137931033,
+      "quiet_recall@thr0.4": 0.8144329896907216,
+      "agitated_recall@thr0.4": 0.7398190045248869,
+      "recall@thr0.7": 0.44096385542168676,
+      "far@thr0.7": 0.01939655172413793,
+      "quiet_recall@thr0.7": 0.5231958762886598,
+      "agitated_recall@thr0.7": 0.36877828054298645,
+      "quiet_distress_auroc": 0.9092883487380021
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.6476734524304113,
+      "deviation_recall@far0.05": 0.13012048192771083,
+      "deviation_recall@far0.10": 0.19879518072289157,
+      "deviation_recall@far0.20": 0.3566265060240964,
+      "loudness_distress_auroc": 0.4478396343996676,
+      "loudness_ccc_arousal": 0.5085184009632483,
+      "pretrained_ccc_arousal": 0.3159176949069233,
+      "pretrained_ccc_valence": 0.15144996723225926,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 1470,
+        "vad_miss_rate": 0.01596958174904939,
+        "n_clips": 1449,
+        "n_speakers": 18,
+        "ccc_arousal": 0.5826080541211555,
+        "ccc_arousal_ci95": [
+          0.5312539212916741,
+          0.6362661566790002
+        ],
+        "ccc_valence": 0.3064832374153827,
+        "ccc_valence_ci95": [
+          0.2367284320578988,
+          0.3696029787812703
+        ],
+        "uar_3state": 0.668444329521576,
+        "uar_3state_ci95": [
+          0.6420543623410838,
+          0.6930676372707976
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.6163793103448276,
+          "agitated": 0.6312217194570136,
+          "subdued_distress": 0.7577319587628866
+        },
+        "uar_5state": 0.4916927793924164,
+        "uar_5state_ci95": [
+          0.45067252412175385,
+          0.5324135297200758
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.5883620689655172,
+          "stressed": 0.2,
+          "angry": 0.7046783625730995,
+          "distressed": 0.32905982905982906,
+          "resigned": 0.6363636363636364
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 241,
+            "calm": 83,
+            "distressed": 14,
+            "resigned": 1,
+            "stressed": 14
+          },
+          "calm": {
+            "angry": 49,
+            "calm": 273,
+            "distressed": 47,
+            "resigned": 11,
+            "stressed": 18
+          },
+          "distressed": {
+            "angry": 24,
+            "calm": 60,
+            "distressed": 77,
+            "resigned": 44,
+            "stressed": 35
+          },
+          "resigned": {
+            "angry": 22,
+            "calm": 27,
+            "distressed": 69,
+            "resigned": 98,
+            "stressed": 13
+          },
+          "stressed": {
+            "angry": 6,
+            "calm": 21,
+            "distressed": 27,
+            "resigned": 0,
+            "stressed": 20
+          }
+        },
+        "distress_auroc": 0.815386113419194,
+        "distress_auroc_ci95": [
+          0.7860371552054305,
+          0.841008236564924
+        ],
+        "recall@far0.05": 0.3653204819277108,
+        "recall@far0.05_ci95": [
+          0.31254715396124977,
+          0.4172175574503484
+        ],
+        "recall@far0.10": 0.5107630522088353,
+        "recall@far0.10_ci95": [
+          0.45615442112637805,
+          0.5685278139675808
+        ],
+        "recall@far0.20": 0.6848970073843763,
+        "recall@far0.20_ci95": [
+          0.6187029998123843,
+          0.746682907375904
+        ],
+        "recall@thr0.4": 0.5963855421686747,
+        "far@thr0.4": 0.13577586206896552,
+        "quiet_recall@thr0.4": 0.6365979381443299,
+        "agitated_recall@thr0.4": 0.5610859728506787,
+        "recall@thr0.7": 0.26385542168674697,
+        "far@thr0.7": 0.017241379310344827,
+        "quiet_recall@thr0.7": 0.33762886597938147,
+        "agitated_recall@thr0.7": 0.19909502262443438,
+        "quiet_distress_auroc": 0.8295608558478492
+      }
+    }
+  },
+  "telephone/ravdess_locked": {
+    "w2v2": {
+      "n_clips_total": 360,
+      "vad_miss_rate": 0.00694444444444442,
+      "n_clips": 358,
+      "n_speakers": 6,
+      "ccc_arousal": 0.6963326140295529,
+      "ccc_arousal_ci95": [
+        0.6785121917345319,
+        0.714507233825706
+      ],
+      "ccc_valence": 0.13257463818556456,
+      "ccc_valence_ci95": [
+        0.08635041967759309,
+        0.1723082343655597
+      ],
+      "uar_3state": 0.5707052797478329,
+      "uar_3state_ci95": [
+        0.4694270833333333,
+        0.687986111111111
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 0.2833333333333333,
+        "agitated": 0.9148936170212766,
+        "subdued_distress": 0.5138888888888888
+      },
+      "uar_5state": 0.5020707070707071,
+      "uar_5state_ci95": [
+        0.3908125,
+        0.6306066919191919
+      ],
+      "uar_5state_chance": 0.2,
+      "recall_5state": {
+        "calm": 0.30833333333333335,
+        "stressed": 0.5909090909090909,
+        "angry": 0.9861111111111112,
+        "distressed": 0.4166666666666667,
+        "resigned": 0.20833333333333334
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 71,
+          "calm": 26,
+          "distressed": 17,
+          "resigned": 2,
+          "stressed": 4
+        },
+        "calm": {
+          "angry": 1,
+          "calm": 37,
+          "distressed": 4,
+          "resigned": 0,
+          "stressed": 5
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 46,
+          "distressed": 20,
+          "resigned": 17,
+          "stressed": 0
+        },
+        "resigned": {
+          "angry": 0,
+          "calm": 9,
+          "distressed": 1,
+          "resigned": 5,
+          "stressed": 0
+        },
+        "stressed": {
+          "angry": 0,
+          "calm": 2,
+          "distressed": 6,
+          "resigned": 0,
+          "stressed": 13
+        }
+      },
+      "distress_auroc": 0.7454819277108433,
+      "distress_auroc_ci95": [
+        0.6583835341365462,
+        0.8299385040160641
+      ],
+      "recall@far0.05": 0.3072289156626506,
+      "recall@far0.05_ci95": [
+        0.011904761904761904,
+        0.5783132530120482
+      ],
+      "recall@far0.10": 0.4819277108433735,
+      "recall@far0.10_ci95": [
+        0.1566265060240964,
+        0.5989748677248675
+      ],
+      "recall@far0.20": 0.5542168674698795,
+      "recall@far0.20_ci95": [
+        0.39759036144578314,
+        0.6890243902439024
+      ],
+      "recall@thr0.4": 0.8614457831325302,
+      "far@thr0.4": 0.6333333333333333,
+      "quiet_recall@thr0.4": 0.8611111111111112,
+      "agitated_recall@thr0.4": 0.8617021276595744,
+      "recall@thr0.7": 0.5542168674698795,
+      "far@thr0.7": 0.21666666666666667,
+      "quiet_recall@thr0.7": 0.5138888888888888,
+      "agitated_recall@thr0.7": 0.5851063829787234,
+      "quiet_distress_auroc": 0.7459490740740741
+    },
+    "baselines": {
+      "deviation_distress_auroc": 0.7252008032128514,
+      "deviation_recall@far0.05": 0.15060240963855423,
+      "deviation_recall@far0.10": 0.30120481927710846,
+      "deviation_recall@far0.20": 0.5060240963855421,
+      "loudness_distress_auroc": 0.7152610441767068,
+      "loudness_ccc_arousal": 0.5633835695305022,
+      "pretrained_ccc_arousal": 0.70309737540973,
+      "pretrained_ccc_valence": 0.1542617990998653,
+      "chance_recall@far": {
+        "0.05": 0.05,
+        "0.10": 0.1,
+        "0.20": 0.2
+      },
+      "egemaps_fallback": {
+        "n_clips_total": 360,
+        "vad_miss_rate": 0.00694444444444442,
+        "n_clips": 358,
+        "n_speakers": 6,
+        "ccc_arousal": 0.6051768238209922,
+        "ccc_arousal_ci95": [
+          0.5279170935188595,
+          0.6703637633503466
+        ],
+        "ccc_valence": 0.1525725575449622,
+        "ccc_valence_ci95": [
+          0.07979242757310212,
+          0.24161869365492708
+        ],
+        "uar_3state": 0.5425137903861308,
+        "uar_3state_ci95": [
+          0.4505516154452325,
+          0.6534928221468462
+        ],
+        "uar_3state_chance": 0.3333333333333333,
+        "recall_3state": {
+          "calm": 0.525,
+          "agitated": 0.7553191489361702,
+          "subdued_distress": 0.3472222222222222
+        },
+        "uar_5state": 0.41477272727272724,
+        "uar_5state_ci95": [
+          0.35,
+          0.4786180555555555
+        ],
+        "uar_5state_chance": 0.2,
+        "recall_5state": {
+          "calm": 0.5416666666666666,
+          "stressed": 0.13636363636363635,
+          "angry": 0.875,
+          "distressed": 0.22916666666666666,
+          "resigned": 0.2916666666666667
+        },
+        "confusion_5state": {
+          "angry": {
+            "angry": 63,
+            "calm": 9,
+            "distressed": 12,
+            "resigned": 1,
+            "stressed": 9
+          },
+          "calm": {
+            "angry": 8,
+            "calm": 65,
+            "distressed": 23,
+            "resigned": 9,
+            "stressed": 9
+          },
+          "distressed": {
+            "angry": 1,
+            "calm": 38,
+            "distressed": 11,
+            "resigned": 7,
+            "stressed": 1
+          },
+          "resigned": {
+            "angry": 0,
+            "calm": 8,
+            "distressed": 1,
+            "resigned": 7,
+            "stressed": 0
+          },
+          "stressed": {
+            "angry": 0,
+            "calm": 0,
+            "distressed": 1,
+            "resigned": 0,
+            "stressed": 3
+          }
+        },
+        "distress_auroc": 0.6019578313253011,
+        "distress_auroc_ci95": [
+          0.5341616465863455,
+          0.6803463855421688
+        ],
+        "recall@far0.05": 0.06580166821130676,
+        "recall@far0.05_ci95": [
+          0.03571428571428572,
+          0.11919642857142843
+        ],
+        "recall@far0.10": 0.10750695088044485,
+        "recall@far0.10_ci95": [
+          0.06716480814142321,
+          0.20493197278911568
+        ],
+        "recall@far0.20": 0.22891566265060243,
+        "recall@far0.20_ci95": [
+          0.13417305585980285,
+          0.3924107142857143
+        ],
+        "recall@thr0.4": 0.28313253012048195,
+        "far@thr0.4": 0.23333333333333334,
+        "quiet_recall@thr0.4": 0.2222222222222222,
+        "agitated_recall@thr0.4": 0.32978723404255317,
+        "recall@thr0.7": 0.0,
+        "far@thr0.7": 0.0,
+        "quiet_recall@thr0.7": 0.0,
+        "agitated_recall@thr0.7": 0.0,
+        "quiet_distress_auroc": 0.5757523148148148
+      }
+    }
+  },
+  "content_invariance": {
+    "n_train_clips_text": 4802,
+    "n_test_clips": 582,
+    "text_only_distress_auroc": 0.5280644122383253,
+    "text_only_recall@far0.10": 0.138,
+    "text_only_uar_3state": 0.3575426217239639,
+    "audio_distress_auroc": 0.8839162640901772,
+    "audio_uar_3state": 0.746749759448634,
+    "per_sentence": {
+      "DFA": {
+        "n": 45,
+        "distress_auroc": 0.9655172413793103,
+        "uar_3state": 0.7146929824561403
+      },
+      "IEO": {
+        "n": 112,
+        "distress_auroc": 0.885546875,
+        "uar_3state": 0.7770833333333332
+      },
+      "IOM": {
+        "n": 44,
+        "distress_auroc": 0.8459821428571428,
+        "uar_3state": 0.7478832442067737
+      },
+      "ITH": {
+        "n": 44,
+        "distress_auroc": 0.8928571428571428,
+        "uar_3state": 0.6805555555555555
+      },
+      "ITS": {
+        "n": 44,
+        "distress_auroc": 0.9419642857142858,
+        "uar_3state": 0.7494658119658119
+      },
+      "IWL": {
+        "n": 42,
+        "distress_auroc": 0.8725961538461539,
+        "uar_3state": 0.7658730158730159
+      },
+      "IWW": {
+        "n": 41,
+        "distress_auroc": 0.865,
+        "uar_3state": 0.8084415584415585
+      },
+      "MTI": {
+        "n": 40,
+        "distress_auroc": 0.8515625,
+        "uar_3state": 0.7430555555555557
+      },
+      "TAI": {
+        "n": 43,
+        "distress_auroc": 0.8773148148148148,
+        "uar_3state": 0.7891483516483516
+      },
+      "TIE": {
+        "n": 43,
+        "distress_auroc": 0.888095238095238,
+        "uar_3state": 0.7384615384615385
+      },
+      "TSI": {
+        "n": 43,
+        "distress_auroc": 0.8958333333333333,
+        "uar_3state": 0.7194444444444444
+      },
+      "WSI": {
+        "n": 41,
+        "distress_auroc": 0.9349999999999999,
+        "uar_3state": 0.6821581196581197
+      }
+    },
+    "per_sentence_auroc_min_max_sd": [
+      0.8459821428571428,
+      0.9655172413793103,
+      0.03521583265888072
+    ],
+    "sentence_from_outputs_uar": 0.23167387400051895,
+    "sentence_chance_uar": 0.08333333333333333,
+    "sentence_from_encoder_embedding_uar": 0.9945413999405774,
+    "calm_distress_mean_by_sentence": {
+      "DFA": 0.186,
+      "IEO": 0.191,
+      "IOM": 0.223,
+      "ITH": 0.159,
+      "ITS": 0.115,
+      "IWL": 0.133,
+      "IWW": 0.228,
+      "MTI": 0.279,
+      "TAI": 0.156,
+      "TIE": 0.157,
+      "TSI": 0.36,
+      "WSI": 0.25
+    }
+  },
+  "fairness_crema": {
+    "locked8": {
+      "Sex": {
+        "groups": {
+          "Female": {
+            "n_speakers": 4,
+            "n_clips": 290,
+            "distress_auroc": 0.8988629873838325,
+            "distress_auroc_ci95": [
+              0.8703780210700268,
+              0.9421090683743027
+            ],
+            "recall@thr0.4": 0.8609625668449198,
+            "far@thr0.4": 0.23300970873786409,
+            "uar_3state": 0.75000092676001,
+            "uar_3state_ci95": [
+              0.7183404558404559,
+              0.7994981209266924
+            ],
+            "recall@thr0.4_ci95": [
+              0.7608695652173914,
+              0.9578947368421052
+            ]
+          },
+          "Male": {
+            "n_speakers": 4,
+            "n_clips": 292,
+            "distress_auroc": 0.8757160392798691,
+            "distress_auroc_ci95": [
+              0.7837606837606838,
+              0.9472135007849293
+            ],
+            "recall@thr0.4": 0.7021276595744681,
+            "far@thr0.4": 0.16346153846153846,
+            "uar_3state": 0.7435897435897436,
+            "uar_3state_ci95": [
+              0.6545209176788124,
+              0.8227424749163879
+            ],
+            "recall@thr0.4_ci95": [
+              0.5133689839572193,
+              0.8167539267015707
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.02314694810396345,
+          "recall@thr0.4": 0.1588349072704517,
+          "far@thr0.4": 0.06954817027632562,
+          "uar_3state": 0.0064111831702663435,
+          "auroc_gap_ci95": [
+            -0.05042933849490327,
+            0.11999048908459037
+          ],
+          "auroc_gap_groups": [
+            "Female",
+            "Male"
+          ]
+        }
+      },
+      "age_band": {
+        "groups": {
+          "30-49": {
+            "n_speakers": 3,
+            "n_clips": 219,
+            "distress_auroc": 0.86270230951082,
+            "distress_auroc_ci95": [
+              0.7884615384615384,
+              0.9372056514913657
+            ],
+            "recall@thr0.4": 0.8439716312056738,
+            "far@thr0.4": 0.32051282051282054,
+            "uar_3state": 0.7294871794871794,
+            "uar_3state_ci95": [
+              0.6153846153846154,
+              0.8403418803418804
+            ],
+            "recall@thr0.4_ci95": [
+              0.75,
+              0.9791666666666666
+            ]
+          },
+          "50+": {
+            "n_speakers": 2,
+            "n_clips": 143,
+            "distress_auroc": 0.8617920540997464,
+            "distress_auroc_ci95": [
+              0.8035117056856187,
+              0.9170940170940172
+            ],
+            "recall@thr0.4": 0.5714285714285714,
+            "far@thr0.4": 0.1346153846153846,
+            "uar_3state": 0.7101944754118668,
+            "uar_3state_ci95": [
+              0.6910256410256411,
+              0.7397435897435898
+            ],
+            "recall@thr0.4_ci95": [
+              0.41304347826086957,
+              0.7333333333333333
+            ]
+          },
+          "<30": {
+            "n_speakers": 3,
+            "n_clips": 220,
+            "distress_auroc": 0.9315230224321134,
+            "distress_auroc_ci95": [
+              0.8782978723404256,
+              0.9583987441130298
+            ],
+            "recall@thr0.4": 0.8531468531468531,
+            "far@thr0.4": 0.11688311688311688,
+            "uar_3state": 0.7898258123732808,
+            "uar_3state_ci95": [
+              0.7334798534798534,
+              0.8241758241758242
+            ],
+            "recall@thr0.4_ci95": [
+              0.7872340425531915,
+              0.9361702127659575
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.06973096833236703,
+          "recall@thr0.4": 0.2817182817182817,
+          "far@thr0.4": 0.20362970362970367,
+          "uar_3state": 0.079631336961414,
+          "auroc_gap_ci95": [
+            -0.14304214594183245,
+            0.0049912523280094545
+          ],
+          "auroc_gap_groups": [
+            "30-49",
+            "<30"
+          ]
+        }
+      },
+      "race_group": {
+        "groups": {
+          "African American / Asian": {
+            "n_speakers": 3,
+            "n_clips": 215,
+            "distress_auroc": 0.8488676773348306,
+            "distress_auroc_ci95": [
+              0.7884615384615384,
+              0.9170940170940172
+            ],
+            "recall@thr0.4": 0.8248175182481752,
+            "far@thr0.4": 0.3333333333333333,
+            "uar_3state": 0.6901299013975071,
+            "uar_3state_ci95": [
+              0.6153846153846154,
+              0.7397435897435898
+            ],
+            "recall@thr0.4_ci95": [
+              0.7333333333333333,
+              0.9791666666666666
+            ]
+          },
+          "Caucasian": {
+            "n_speakers": 5,
+            "n_clips": 367,
+            "distress_auroc": 0.9100710051462446,
+            "distress_auroc_ci95": [
+              0.84943865276664,
+              0.9493775933609958
+            ],
+            "recall@thr0.4": 0.7563025210084033,
+            "far@thr0.4": 0.11627906976744186,
+            "uar_3state": 0.7807626051812099,
+            "uar_3state_ci95": [
+              0.7269657535047412,
+              0.8266352187863815
+            ],
+            "recall@thr0.4_ci95": [
+              0.5769230769230769,
+              0.8776371308016878
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.06120332781141402,
+          "recall@thr0.4": 0.06851499723977184,
+          "far@thr0.4": 0.21705426356589147,
+          "uar_3state": 0.0906327037837028,
+          "auroc_gap_ci95": [
+            -0.01801345796989806,
+            0.13170963447107234
+          ],
+          "auroc_gap_groups": [
+            "Caucasian",
+            "African American / Asian"
+          ]
+        }
+      }
+    },
+    "unseen26": {
+      "Sex": {
+        "groups": {
+          "Female": {
+            "n_speakers": 13,
+            "n_clips": 932,
+            "distress_auroc": 0.9074976874421861,
+            "distress_auroc_ci95": [
+              0.889453046802681,
+              0.9254667059256723
+            ],
+            "recall@thr0.4": 0.8592964824120602,
+            "far@thr0.4": 0.19402985074626866,
+            "uar_3state": 0.7665645126307424,
+            "uar_3state_ci95": [
+              0.7429046722892959,
+              0.7927798044018763
+            ],
+            "recall@thr0.4_ci95": [
+              0.8195609232435812,
+              0.8948763487427217
+            ]
+          },
+          "Male": {
+            "n_speakers": 13,
+            "n_clips": 957,
+            "distress_auroc": 0.905387578744109,
+            "distress_auroc_ci95": [
+              0.871819035205752,
+              0.9334262328432726
+            ],
+            "recall@thr0.4": 0.7415185783521809,
+            "far@thr0.4": 0.12130177514792899,
+            "uar_3state": 0.7592632977248361,
+            "uar_3state_ci95": [
+              0.709351121762983,
+              0.8044243427086493
+            ],
+            "recall@thr0.4_ci95": [
+              0.6622901689752816,
+              0.8025963872292756
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.00211010869807704,
+          "recall@thr0.4": 0.11777790405987931,
+          "far@thr0.4": 0.07272807559833967,
+          "uar_3state": 0.007301214905906295,
+          "auroc_gap_ci95": [
+            -0.03433072097093725,
+            0.04235170874414621
+          ],
+          "auroc_gap_groups": [
+            "Female",
+            "Male"
+          ]
+        }
+      },
+      "age_band": {
+        "groups": {
+          "30-49": {
+            "n_speakers": 11,
+            "n_clips": 805,
+            "distress_auroc": 0.8926189417518897,
+            "distress_auroc_ci95": [
+              0.8607014784180608,
+              0.9211051016473004
+            ],
+            "recall@thr0.4": 0.789980732177264,
+            "far@thr0.4": 0.17482517482517482,
+            "uar_3state": 0.7427707851893146,
+            "uar_3state_ci95": [
+              0.6925379060798813,
+              0.7902885588228127
+            ],
+            "recall@thr0.4_ci95": [
+              0.7218988923601249,
+              0.8582178747695784
+            ]
+          },
+          "50+": {
+            "n_speakers": 6,
+            "n_clips": 433,
+            "distress_auroc": 0.8966490789595482,
+            "distress_auroc_ci95": [
+              0.8519347319347319,
+              0.9294636986944679
+            ],
+            "recall@thr0.4": 0.7436823104693141,
+            "far@thr0.4": 0.14743589743589744,
+            "uar_3state": 0.7690127469470193,
+            "uar_3state_ci95": [
+              0.7227685793259564,
+              0.8116065497162055
+            ],
+            "recall@thr0.4_ci95": [
+              0.6036347402597403,
+              0.8363636363636363
+            ]
+          },
+          "<30": {
+            "n_speakers": 9,
+            "n_clips": 651,
+            "distress_auroc": 0.9191300762729335,
+            "distress_auroc_ci95": [
+              0.8963428705330965,
+              0.9433651344737591
+            ],
+            "recall@thr0.4": 0.8476190476190476,
+            "far@thr0.4": 0.14285714285714285,
+            "uar_3state": 0.7843806811961418,
+            "uar_3state_ci95": [
+              0.7569616911600552,
+              0.8096982076624687
+            ],
+            "recall@thr0.4_ci95": [
+              0.8029420143628703,
+              0.8902006515417231
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.02651113452104381,
+          "recall@thr0.4": 0.1039367371497335,
+          "far@thr0.4": 0.03196803196803197,
+          "uar_3state": 0.041609896006827185,
+          "auroc_gap_ci95": [
+            -0.06590083139015922,
+            0.017706180652839434
+          ],
+          "auroc_gap_groups": [
+            "30-49",
+            "<30"
+          ]
+        }
+      },
+      "race_group": {
+        "groups": {
+          "African American / Asian": {
+            "n_speakers": 6,
+            "n_clips": 438,
+            "distress_auroc": 0.8798645208219676,
+            "distress_auroc_ci95": [
+              0.842242895491993,
+              0.915429599640126
+            ],
+            "recall@thr0.4": 0.8262411347517731,
+            "far@thr0.4": 0.25,
+            "uar_3state": 0.7491294274233166,
+            "uar_3state_ci95": [
+              0.6901299013975071,
+              0.8050442992302875
+            ],
+            "recall@thr0.4_ci95": [
+              0.7545787545787546,
+              0.903114186851211
+            ]
+          },
+          "Caucasian": {
+            "n_speakers": 20,
+            "n_clips": 1451,
+            "distress_auroc": 0.9101408637378385,
+            "distress_auroc_ci95": [
+              0.888638248660176,
+              0.9296323139375845
+            ],
+            "recall@thr0.4": 0.791220556745182,
+            "far@thr0.4": 0.12959381044487428,
+            "uar_3state": 0.7669403086886017,
+            "uar_3state_ci95": [
+              0.7350222913443756,
+              0.7943279935030328
+            ],
+            "recall@thr0.4_ci95": [
+              0.7311550855301499,
+              0.8403666124977429
+            ]
+          }
+        },
+        "gap": {
+          "distress_auroc": 0.03027634291587089,
+          "recall@thr0.4": 0.035020578006591085,
+          "far@thr0.4": 0.12040618955512572,
+          "uar_3state": 0.017810881265285183,
+          "auroc_gap_ci95": [
+            -0.013410194089027074,
+            0.08118822328123483
+          ],
+          "auroc_gap_groups": [
+            "Caucasian",
+            "African American / Asian"
+          ]
+        }
+      }
+    }
+  },
+  "fairness_ravdess_sex": {
+    "Female": {
+      "n_speakers": 3,
+      "distress_auroc": 0.8382113821138212,
+      "recall@thr0.4": 0.9024390243902439
+    },
+    "Male": {
+      "n_speakers": 3,
+      "distress_auroc": 0.6878968253968254,
+      "recall@thr0.4": 0.75
+    }
+  }
+}
