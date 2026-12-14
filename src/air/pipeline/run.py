@@ -252,7 +252,6 @@ def raise_process_priority() -> None:
         return
     try:
         import ctypes
-
         from ctypes import wintypes
 
         k = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
