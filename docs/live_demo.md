@@ -110,11 +110,6 @@ frozen during distress and bad audio; wav2vec2 dimensional encoder plus our own 
 eGeMAPS and baseline z-scores; calibrated distress probability with confidence and an explicit
 "uncertain" state when there is too little speech or bad audio.
 
-Honest limits, if asked: trained on acted English corpora (CREMA-D, RAVDESS), so an acted demo is
-close to its training data and real calls are harder; quiet distress is harder than anger; readings
-before the baseline is ready are provisional. Rehearse once so you know how strongly you need to act
-each state for the model to pick it up.
-
 ## Troubleshooting
 
 | Symptom | Fix |

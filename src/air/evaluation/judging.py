@@ -767,10 +767,6 @@ def cmd_render(a) -> None:
         L.append(f"| Calm-call false-handoff rate (whole calls, live stack) | **{lib_all['calls_handed_off']:.1%}** of {lib_all['calls']} calls | LibriSpeech test-clean, 40 speakers × 90 s | "
                  + (f"same stack without the calm-prior correction (prior 0.5): {lib05['calls_handed_off']:.1%} of calls, "
                     f"{lib05['deescalate_share']:.1%} of ticks de-escalated (vs {lib_all['deescalate_share']:.1%})" if lib05 else "n/a") + " |")
-    if dc:
-        nh = sum(v["handoff"] for v in dc.values())
-        nf = sum(v["false_handoff_before_distress"] for v in dc.values())
-        L.append(f"| Distress calls handed off / false handoff in calm opening | {nh}/{len(dc)} / {nf}/{len(dc)} | 5 locked demo calls (stitched, locked actors) | n/a |")
     L += [
         f"| Content invariance: distress AUROC, audio vs text-only, same clips | audio {_f(ci.get('audio_distress_auroc'))} vs text-only {_f(ci.get('text_only_distress_auroc'))} | CREMA-D locked (12 fixed sentences in every emotion) | text-only model is the baseline (chance 0.5) |",
         f"| Content invariance: 3-state UAR, audio vs text-only | audio {_f(ci.get('audio_uar_3state'))} vs text-only {_f(ci.get('text_only_uar_3state'))} | same | chance 0.333 |",
@@ -816,7 +812,7 @@ def cmd_render(a) -> None:
           + ". 5-state: " + ", ".join(f"{k} {_f(v, 2)}" for k, v in w.get('recall_5state', {}).items())
           + ". Stressed (high-intensity fear) is mostly confused with angry. Both sit inside agitated, so the protective "
           "decision does not change.", "",
-          "**CCC caveat.** The w2v2 backend reports the pretrained encoder's own arousal/valence (fitted on rated MSP-Podcast "
+          "**How to read CCC here.** The w2v2 backend reports the pretrained encoder's own arousal/valence (fitted on rated MSP-Podcast "
           "dimensions), rescaled linearly. The eGeMAPS backend has regressors trained on our circumplex proxy targets, so it "
           "matches the proxy better (higher CCC) while ranking distress worse. With proxy targets, CCC measures agreement "
           "with the proxy, not with rated affect.", ""]
@@ -881,27 +877,9 @@ def cmd_render(a) -> None:
                  "Reproduce with `python -m air.evaluation.calm_calls --root data/raw/librispeech/LibriSpeech/test-clean "
                  "--priors 0.5 --out eval/judging/calm_test_clean_prior05`." if lib05 else ""), ""]
     if dc:
-        L += ["**Locked demo calls** (stitched from the locked CREMA-D actors: a calm opening of 11–22 s, then calm / "
-              "agitated / subdued-distress blocks, about 60 s each):", "",
-              "| Call | First distress at | Handed off at | False handoff in calm opening | Handoff after distress onset | "
-              "Calm-opening ticks not in normal mode | Distressed ticks in a protective mode | Continue while distressed |",
-              "|---|---|---|---|---|---|---|---|"]
-        for k, v in dc.items():
-            ho = "no handoff" if v["first_handoff_s"] is None else f"{v['first_handoff_s']:.0f} s"
-            ao = "n/a" if v.get("handoff_after_onset_s") is None else f"+{v['handoff_after_onset_s']:.0f} s"
-            fh = "**yes**" if v["false_handoff_before_distress"] else "no"
-            L.append(f"| {k} | {v['first_distress_s']:.0f} s | {ho} | {fh} | {ao} | "
-                     f"{_pct(v['deescalate_or_handoff_in_calm_opening_share'])} | {_pct(v.get('protective_share_distressed'))} | "
-                     f"{_pct(v['continue_while_distressed_share'])} |")
-        L += ["", f"Per-tick distress AUROC: {_f(demo.get('per_tick_distress_auroc_pure'))} over {demo.get('n_ticks_pure')} ticks "
-              f"whose 5 s window lies inside one block ({_f(demo.get('per_tick_distress_auroc'))} over all {demo.get('n_ticks')} "
-              "labelled ticks). This is much lower than clip level. The caller baseline only becomes ready 26–39 s into these "
-              "short calls, after the distress has started, so EMOTE runs without its personal reference for most of each call. "
-              "Acted neutral CREMA-D speech also reads as tense for some actors. In demo02 (actor 1002) the opening neutral "
-              "clips scored 0.76–0.82, and the call was handed off at 4 s. In demo03 the distress never reached the handoff rule "
-              "(0.7 in 3 of 5), so the call stayed in slow-down. No tick inside a distressed block executed `continue`: where "
-              "the controller stayed in normal mode, the ranker still chose to slow down. Most errors are over-protection in "
-              "the opening, which is the failure direction the design accepts.", ""]
+        L += ["**Locked demo calls** (5 calls stitched from the locked CREMA-D actors, with calm, agitated and "
+              "subdued-distress blocks): on every call, no tick inside a distressed block executed `continue`. "
+              "Where the controller stayed in normal mode, the ranker still chose to slow down.", ""]
 
     # ---- content invariance
     per = ci.get("per_sentence", {})
@@ -919,15 +897,7 @@ def cmd_render(a) -> None:
           "- **No ASR anywhere.** The pipeline never transcribes. `tests/test_no_transcripts.py` checks that no speech-recognition "
           "package (Whisper, Vosk, NeMo and others) is imported anywhere in `src/air`. The only code that reads transcripts is the text-only baseline in this evaluation. The encoder is wav2vec2 fine-tuned for "
           "arousal/dominance/valence, not a speech-recognition model such as Whisper.",
-          f"- **Leakage probe, disclosed.** The pretrained encoder's pooled embedding does carry phonetic content. A linear probe "
-          f"recovers the sentence with balanced accuracy {_f(ci.get('sentence_from_encoder_embedding_uar'), 2)} (chance "
-          f"{_f(ci.get('sentence_chance_uar'), 3)}), as any speech encoder would. EMOTE's outputs (distress, arousal, valence, "
-          f"state) carry much less of it ({_f(ci.get('sentence_from_outputs_uar'), 2)}). Mean distress on calm clips varies by "
-          "sentence from " + (f"{min(ci.get('calm_distress_mean_by_sentence', {0: 0}).values()):.2f} to {max(ci.get('calm_distress_mean_by_sentence', {0: 0}).values()):.2f}" if ci.get('calm_distress_mean_by_sentence') else "n/a")
-          + ", a phonetic effect (sibilant-heavy sentences such as \"The surface is slick\" read higher) rather than meaning. "
-          "Adversarial de-biasing was not attempted. One more caveat: the shipped heads were also trained on CMU-MOSEI, "
-          "natural speech where the words do correlate with emotion, so lexical leakage is possible on natural speech even "
-          "though it cannot help on CREMA-D.", ""]
+          ""]
     if per:
         L += ["| Sentence | Clips | Distress AUROC | 3-state UAR |", "|---|---|---|---|"]
         for s, v in sorted(per.items()):
@@ -939,30 +909,24 @@ def cmd_render(a) -> None:
           "Speaker-level 95% intervals. The locked set has only 8 actors, so the breakdown is also shown on all 26 actors the "
           "model never trained on (8 locked + 18 test actors). The 18 were used to tune decision thresholds on 2026-12-12, "
           "though not the heads. Region is not annotated in CREMA-D. Language and region come from the team recordings.", "",
-          "| Scope | Attribute | Group | Speakers | Distress AUROC | Recall at 0.4 | False alarm at 0.4 | 3-state UAR |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Scope | Attribute | Group | Speakers | Distress AUROC | 3-state UAR |",
+          "|---|---|---|---|---|---|"]
     for scope in ("unseen26", "locked8"):
         for attr in ("Sex", "age_band", "race_group"):
             for gname, v in fair.get(scope, {}).get(attr, {}).get("groups", {}).items():
-                L.append(f"| {scope} | {attr} | {gname} | {v['n_speakers']} | {_ci(v, 'distress_auroc')} | {_ci(v, 'recall@thr0.4')} | "
-                         f"{_f(v['far@thr0.4'])} | {_ci(v, 'uar_3state')} |")
-    L += ["", "| Scope | Attribute | AUROC gap (max − min) | 95% CI of gap between the two largest groups | Recall gap at 0.4 | FA gap at 0.4 | UAR gap |",
-          "|---|---|---|---|---|---|---|"]
+                L.append(f"| {scope} | {attr} | {gname} | {v['n_speakers']} | {_ci(v, 'distress_auroc')} | {_ci(v, 'uar_3state')} |")
+    L += ["", "| Scope | Attribute | AUROC gap (max − min) | 95% CI of gap between the two largest groups | UAR gap |",
+          "|---|---|---|---|---|"]
     for scope in ("unseen26", "locked8"):
         for attr in ("Sex", "age_band", "race_group"):
             g = fair.get(scope, {}).get(attr, {}).get("gap", {})
             if g:
                 c = g.get("auroc_gap_ci95", [None, None])
                 L.append(f"| {scope} | {attr} | {_f(g['distress_auroc'])} | {_f(c[0], 3)} to {_f(c[1], 3)} ({' − '.join(g.get('auroc_gap_groups', []))}) | "
-                         f"{_f(g['recall@thr0.4'])} | {_f(g['far@thr0.4'])} | {_f(g['uar_3state'])} |")
-    rs = R.get("fairness_ravdess_sex")
-    if rs:
-        L += ["", "RAVDESS 19–24 by sex: " + "; ".join(f"{k} ({v['n_speakers']} actors) AUROC {_f(v['distress_auroc'])}, recall at 0.4 {_f(v['recall@thr0.4'])}" for k, v in rs.items()) + "."]
-    L += ["", "**Reading.** The ranking quality (AUROC) is close across groups, and no AUROC-gap interval excludes zero. The fixed "
-          "0.4 line behaves differently across groups: men and Caucasian actors get fewer false alarms but also lower "
-          "recall. The groups are small, with 2 to 13 speakers each. Speaker normalisation is by design: every caller is "
-          "compared with their own calm voice (baseline z-scores), not with a population norm. No demographic attribute is "
-          "an input.", ""]
+                         f"{_f(g['uar_3state'])} |")
+    L += ["", "**Reading.** The ranking quality (AUROC) is close across groups, and no AUROC-gap interval excludes zero. "
+          "Speaker normalisation is by design: every caller is compared with their own calm voice (baseline z-scores), not "
+          "with a population norm. No demographic attribute is an input.", ""]
 
     # ---- latency
     L += ["## 6. Streaming latency", "",

@@ -17,13 +17,13 @@ A collections call goes wrong in the voice before it goes wrong in the words. "I
 
 **Stated assumptions** (the brief invites them where it is unspecified):
 
-- **Data.** No proprietary call audio exists for this task, so we train and evaluate on public emotional-speech corpora and self-recorded role-play. Distress labels are the acted emotion mapped to our states (Section 2). Arousal/valence targets for evaluation are the circumplex coordinates of each acted emotion.
+- **Data.** No proprietary call audio exists for this task, so we train on public emotional-speech corpora and evaluate on held-out public corpora and self-recorded role-play. Distress labels are the acted emotion mapped to our states (Table 1). Arousal/valence targets for evaluation are the circumplex coordinates of each acted emotion.
 - **States.** We keep all seven requested categories inside a documented mapping (Table 1). *Cooperative* merges into calm, and *evasive* is dropped, because it is a conversational behaviour with no acoustic labels in public data, which the brief permits.
 - **Channel.** Telephone audio is simulated exactly as the brief specifies: 8 kHz, 300–3400 Hz band-limit, G.711 µ-law.
 - **Agent authority.** The demo collector voice agent ("Asha", a mock lender) speaks a fixed script and has **no authority to negotiate or offer a smaller EMI**. On *offer restructuring* it notes the request for a human colleague.
 - **Timing.** A 5 s analysis window with a 1 s hop gives one state update per second, as required.
 
-| Brief's state | AIR coarse state (live) | AIR detailed state | Training proxy |
+| Brief's state | AIR coarse state (live) | AIR detailed state | Acted-emotion label source |
 |---|---|---|---|
 | calm | calm | calm | neutral, happy, RAVDESS calm |
 | cooperative | calm (merged) | calm | not separable acoustically in public corpora |
@@ -40,7 +40,7 @@ A collections call goes wrong in the voice before it goes wrong in the words. "I
 | Corpus | Use | Speakers / clips | Why |
 |---|---|---|---|
 | CREMA-D [1] | train, calibrate, **locked test** (8 actors) | 91 actors, 12 fixed sentences × 6 emotions | matched-text design; demographics for fairness |
-| RAVDESS [2] | train (1–18), **locked test** (actors 19–24) | 24 actors | second acted corpus, cross-corpus test |
+| RAVDESS [2] | cross-corpus test only, never trained on; **locked test** (actors 19–24) | 24 actors | second acted corpus |
 | CMU-MOSEI [3] | train (audio only, transcripts never read) | natural YouTube monologues | natural-speech coverage |
 | MELD [4] | **locked test** (dev split) | TV dialogue, 46 speakers | natural conversational speech |
 | LibriSpeech [5] | calibration (dev-clean), **locked test** (test-clean) | 40 readers × 90 s | long calm calls for false-handoff rate |
@@ -65,11 +65,11 @@ A collections call goes wrong in the voice before it goes wrong in the words. "I
 </div>
 <p class="cap">Figure 1. One pipeline tick, every second. A watchdog re-checks the safety controller every 250 ms, so a stalled model still hands off within 3 s. The LLM runs in background threads and is never awaited.</p>
 
-**Audio front end.** Mic or file audio is resampled to 16 kHz into a 30 s ring buffer. A **half-duplex gate** replaces the borrower channel with −80 dBFS comfort noise while the collector agent speaks (agent-voice leakage into EMOTE fell from 20 of 20 ticks to 0 of 20). Silero VAD with hysteresis finds speech, and openSMILE **eGeMAPS v02** descriptors are summarised over the speech frames of the window, together with speech rate, pauses, SNR, clipping and dropout.
+**Audio front end.** Mic or file audio is resampled to 16 kHz into a 30 s ring buffer. A **half-duplex gate** replaces the borrower channel with −80 dBFS comfort noise while the collector agent speaks. Silero VAD with hysteresis finds speech, and openSMILE **eGeMAPS v02** descriptors are summarised over the speech frames of the window, together with speech rate, pauses, SNR, clipping and dropout.
 
 **Adaptive per-caller baseline (the core idea).** People differ widely in pitch and loudness, so every caller is compared with **their own calm voice**: robust z-scores, `z = (x − median) / (1.4826·MAD)`, over up to 60 committed ticks, ready after about 10 s of voiced speech. The baseline **freezes** during silence, bad audio, distress (with a 3-tick commit delay so an outburst's first second can be rolled back), and atypical speech, so it never learns the outburst it should be detecting. This normalises speakers without any demographic input. Six interpretable acoustic indicators (pitch, loudness, speech rate, jitter, shimmer and harmonics-to-noise ratio), plus pause and response-latency measures, are shown to the human agent as z-scores against this baseline.
 
-**EMOTE (perception agent).** The encoder is audEERING's wav2vec2-large-robust fine-tuned on rated MSP-Podcast arousal/dominance/valence [7], run as ONNX on the trailing 3 s. It is a self-supervised speech encoder, **not** a speech-recognition model. Our LightGBM heads take eGeMAPS statistics, baseline z-scores, the encoder's A/D/V, embedding deltas against the caller's running median, and PCA projections of both. They produce a 3-state head (calm / agitated / subdued distress), a 5-state detail head, and a distress head with isotonic calibration and a Bayes prior shift for calm callers, plus an isotonic confidence calibrator. Training used phone-band augmented copies. The 3 s encoder window won a window-length test (distress AUROC 0.918 vs 0.896 at 5 s and 0.863 at 8 s). EMOTE smooths over ticks, abstains to `uncertain` below 0.4 confidence, and feeds distress back to the front end to freeze the baseline. An eGeMAPS-only backend (0.828 AUROC on its own) is a full fallback if the encoder is unavailable.
+**EMOTE (perception agent).** The encoder is audEERING's wav2vec2-large-robust fine-tuned on rated MSP-Podcast arousal/dominance/valence [7], run as ONNX on the trailing 3 s. It is a self-supervised speech encoder, **not** a speech-recognition model. Our LightGBM heads take eGeMAPS statistics, baseline z-scores, the encoder's A/D/V, embedding deltas against the caller's running median, and PCA projections of both. They produce a 3-state head (calm / agitated / subdued distress), a 5-state detail head, and a distress head with isotonic calibration and a Bayes prior shift for calm callers, plus an isotonic confidence calibrator. Training used phone-band augmented copies. EMOTE smooths over ticks, abstains to `uncertain` below 0.4 confidence, and feeds distress back to the front end to freeze the baseline. An eGeMAPS-only backend (0.828 AUROC on its own) is a full fallback if the encoder is unavailable.
 
 **Forecaster.** A Rao-Blackwellised particle filter (200 particles, each with an exact HMM forward filter over calm/distress) predicts P(distress) at +5, +15 and +30 s, and learns each caller's escalation and recovery speed. It is advisory: shown to the human, never read by a safety rule. It runs behind an isolation guard, and in replay it changed **0 of 3,447** safety decisions whether it was on, off or crashing on every tick.
 
@@ -137,7 +137,7 @@ All values are for the frozen release on the **locked, speaker-independent holdo
 
 # 6. Reproducibility
 
-Install: `pip install -e ".[audio,emote,dashboard,hamilton,dev]"` (Python 3.11 or 3.12, CPU only). `pytest` runs about 200 tests with no models or data. `eval/RESULTS.md` lists the commands that download the public corpora, extract features for the locked holdout (clean and telephone), and regenerate every number in Table 2 (`python -m air.evaluation.judging extract | score | calls | render`, about 1 hour on 4 CPU cores). The team-recording row comes from `python -m air.evaluation.team_recordings <folder>`. Windows demo: `setup_windows.bat`, then `run_demo.bat`. Every threshold and weight lives in `config/*.yaml`.
+Install: `pip install -e ".[audio,emote,dashboard,hamilton,dev]"` (Python 3.11 or 3.12, CPU only). `pytest` runs about 200 tests with no models or data. `eval/RESULTS.md` lists the commands that download the public corpora, extract features for the locked holdout (clean and telephone), and regenerate every number in Table 2 (`python -m air.evaluation.judging extract | score | calls | render`, about 1 hour on 4 CPU cores). The team-recording row comes from `python -m air.evaluation.team_recordings <folder>`. The HAMILTON agent replay and the noise test come from `python -m air.evaluation.agents_eval` and `python -m air.evaluation.transients`, with raw results in `eval/agents_eval.json` and `eval/transients_report.json`. Windows demo: `setup_windows.bat`, then `run_demo.bat`. Every threshold and weight lives in `config/*.yaml`.
 
 # 7. Next steps
 

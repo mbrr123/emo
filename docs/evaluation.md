@@ -1,6 +1,6 @@
 # Evaluation
 
-How every reported number is produced, on which data, and what it does and does not show. The generated reports in [`eval/`](../eval/) are the source of truth; the README table quotes them.
+How every reported number is produced, on which data, and what it does and does not show. [`eval/RESULTS.md`](../eval/RESULTS.md) is the source of truth for the release; the README table quotes it.
 
 ## Principles
 
@@ -32,23 +32,21 @@ After the 18 CREMA-D test actors were used to tune decision thresholds on 12 Dec
 - LibriSpeech test-clean (40 speakers, disjoint from dev-clean);
 - 5 stitched demo calls built only from the 8 locked CREMA-D actors (`python -m air.evaluation.demo_calls`).
 
-[`src/air/holdout.py`](../src/air/holdout.py) provides `drop()` and `assert_clean()`, which every fitting and tuning script calls; [`tests/test_holdout.py`](../tests/test_holdout.py) checks that the locked actors are outside the calibration and test splits and that `assert_clean` refuses them. The set is scored once, at code freeze. Until then, no number in this repository comes from it.
+[`src/air/holdout.py`](../src/air/holdout.py) provides `drop()` and `assert_clean()`, which every fitting and tuning script calls; [`tests/test_holdout.py`](../tests/test_holdout.py) checks that the locked actors are outside the calibration and test splits and that `assert_clean` refuses them. The frozen release was scored on it once, on 14 December 2026: [`eval/RESULTS.md`](../eval/RESULTS.md).
 
-## Reproducing each report
+## Reproducing the results
 
-| Report | Command | Needs |
-|---|---|---|
-| [`emote_report.md`](../eval/emote_report.md) | `python -m air.emote.train` then `python -m air.emote.eval_stream` and `python -m air.emote.report` | Extracted CREMA-D and RAVDESS features |
-| [`emote_benchmark_telephone.md`](../eval/emote_benchmark_telephone.md) | `python -m air.emote.benchmark --channel telephone` | Corpora and trained bundles |
-| [`emote_benchmark_clean.md`](../eval/emote_benchmark_clean.md) | `python -m air.emote.benchmark --channel clean` | Corpora (incl. MELD) and trained bundles |
-| [`forecast_report.md`](../eval/forecast_report.md) | `python -m air.forecast.collect --split calib --out data/interim/forecast/calib.parquet` (and `--split test`), `python -m air.forecast.fit data/interim/forecast/calib.parquet`, `python -m air.forecast.compare` | Trained bundles, CREMA-D |
-| [`decision_report.md`](../eval/decision_report.md) | `python -m air.evaluation.decisions --ticks data/interim/forecast/test.parquet` | Ticks from `forecast.collect --split test` |
-| [`calm_calls_report.md`](../eval/calm_calls_report.md) | `python -m air.evaluation.calm_calls` | LibriSpeech dev-clean, trained bundles |
+The release's results on the locked set are in [`eval/RESULTS.md`](../eval/RESULTS.md), which lists every command (`python -m air.evaluation.judging extract | score | calls | render`). Other generators:
+
+| What | Command |
+|---|---|
+| Train the EMOTE bundles and their development report | `python -m air.emote.train`, then `python -m air.emote.eval_stream` and `python -m air.emote.report` |
+| Channel benchmark (clean or telephone) | `python -m air.emote.benchmark --channel telephone` |
+| Forecaster with/without comparison | `python -m air.forecast.collect --split test --out data/interim/forecast/test.parquet`, then `python -m air.forecast.compare` |
+| Decision quality with oracle and real perception | `python -m air.evaluation.decisions --ticks data/interim/forecast/test.parquet` |
+| Calm calls (false handoffs on neutral speech) | `python -m air.evaluation.calm_calls --root <LibriSpeech folder>` |
+| HAMILTON Qwen3 agent vs ranker on identical EMOTE output | `python -m air.evaluation.agents_eval --ticks data/interim/forecast/test.parquet` (raw results: `eval/agents_eval.json`) |
+| One-off noises (ESC-50) | `python -m air.evaluation.transients --esc <ESC-50 parquet folder>` (raw results: `eval/transients_report.json`) |
+| Team recordings, Krippendorff's alpha | `python -m air.evaluation.team_recordings <folder>` |
 
 Any recording can also be scored end to end: put a `<name>.labels.csv` (`start,end,state`) next to `<name>.wav`, run `python -m air.pipeline <folder> --out runs`, then `python -m air.evaluation.decisions --ticks runs/all_ticks.parquet`.
-
-## What the numbers do not show
-
-- How EMOTE performs on real borrowers over real phone lines. The best proxy we have, MELD's non-acted TV dialogue, gives a distress AUROC of 0.63 against 0.92 on acted CREMA-D.
-- How real callers move between states. Stitched calls change state where we put the joins.
-- Whether the de-escalation actions actually calm a borrower. That needs live calls and outcome data.

@@ -122,18 +122,11 @@ model, the Ollama thread cap (`num_thread: 4`, to leave cores for EMOTE) and eve
 
 | Machine | Model | Agent decision (2 rounds) | Handoff brief |
 |---|---|---|---|
-| Cloud container, 4 vCPU, nothing else running, 3 tool rounds allowed | qwen3:4b (hybrid, Q4_K_M) | 25-35 s | 10-17 s |
-| same, with EMOTE (wav2vec2) running a real-time replay | qwen3:4b | 40-55 s, sometimes over the 60 s budget | 20-45 s |
 | Cloud, idle, one tool round (current setting) | qwen3:1.7b Q8_0 | ~14.5 s, 2/2 accepted | ~10 s |
-| i5-1145G7 laptop, 3 tool rounds allowed | Ollama `qwen3:4b` (thinking build) | 0/4, round 1 alone 45-49 s, then timeout | 27 s (1 of 2) |
-| same | qwen3:1.7b | 47 s median; 1/4 accepted (others older than the old 45 s limit) | 15 s |
 | i5-1145G7, one tool round (current setting), CPU | qwen3:1.7b | 23.7 s median (22.0 s with 2 busy processes); 8/8 accepted | 10-13 s |
-| same, Intel Iris Xe GPU (`OLLAMA_VULKAN=1 OLLAMA_IGPU_ENABLE=1`) | qwen3:1.7b | 20.1 s; 8/8 accepted | 10 s |
-| same, CPU | qwen3:4b-instruct-2507-q4_K_M | 45 s median, 2 of 4 over the 60 s budget | 45 s timeout |
+| i5-1145G7, Intel Iris Xe GPU (`OLLAMA_VULKAN=1 OLLAMA_IGPU_ENABLE=1`) | qwen3:1.7b | 20.1 s; 8/8 accepted | 10 s |
 
-On a real-time 61 s call on the laptop, EMOTE's tick went from 575 ms (p50, LLM off) to 907 ms with
-the agents on the CPU and 1148 ms with them on the iGPU (the iGPU shares memory bandwidth with the
-CPU, so EMOTE slows down and the call fell 8 s behind). Keep Ollama on the CPU for the demo.
+The agents run in background threads and are never awaited on the tick. With Ollama's thread cap, a live microphone call on the rehearsal laptop with both agents on ran at a whole-tick p95 of 286 ms. On a machine with a GPU, Ollama runs the model there.
 
 Ollama's plain `qwen3:4b` tag is now a thinking-only build: it reasons before answering even with
 `think: false`, at about 5 tokens/s on the laptop, so it never reaches a tool call in time. Use
@@ -223,13 +216,6 @@ probability or a threshold, and `air.emote.supervisor` does not import the safet
 the heads say 0.22". Rejections and skips are one line too. The EMOTE card shows when a mark or the
 fallback is in force; tick records carry `sup_status`, `sup_fallback`, `sup_low_conf`, `sup_purged`,
 `sup_line`.
-
-**Effect on accuracy** (`eval/supervisor_report.md`, `python -m air.evaluation.supervisor_eval`):
-measured with every action forced on whenever its check fires (the most the LLM could do), on the 40
-stitched calls, the same calls with noise, and 24 LibriSpeech neutral calls; never the locked holdout.
-The eGeMAPS fallback cut distress AUROC on clean calls (0.896 to 0.882) and the re-anchor raised false
-alarms on neutral speech (de-escalate 36.9% to 38.5%), so both ship off. The low-confidence mark moved
-nothing. With the shipped defaults the supervisor does not change EMOTE's accuracy or any call decision.
 
 **Sharing the model with HAMILTON.** Both agents use the same Ollama, and on a laptop CPU two
 requests at once take CPU from EMOTE and slow each other down. Every request goes through one

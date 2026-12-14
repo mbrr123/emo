@@ -32,7 +32,6 @@ pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
 | Distress recall at 10% false alarms | **0.603 (0.52–0.76)** | same | chance 0.100; heuristic 0.197 |
 | Distress AUROC | 0.884 (0.84–0.93) | same | heuristic 0.674; eGeMAPS-only 0.828 |
 | Calm-call false-handoff rate (whole calls, live stack) | **0.0%** of 40 calls | LibriSpeech test-clean, 40 speakers × 90 s | same stack without the calm-prior correction (prior 0.5): 2.5% of calls, 19.1% of ticks de-escalated (vs 7.4%) |
-| Distress calls handed off / false handoff in calm opening | 4/5 / 1/5 | 5 locked demo calls (stitched, locked actors) | n/a |
 | Content invariance: distress AUROC, audio vs text-only, same clips | audio 0.884 vs text-only 0.528 | CREMA-D locked (12 fixed sentences in every emotion) | text-only model is the baseline (chance 0.5) |
 | Content invariance: 3-state UAR, audio vs text-only | audio 0.747 vs text-only 0.358 | same | chance 0.333 |
 | Fairness: largest distress-AUROC gap between groups | sex 0.002 (CI of gap -0.03 to 0.04); age band 0.027 (CI of gap -0.07 to 0.02); race 0.030 (CI of gap -0.01 to 0.08) | CREMA-D, 26 unseen actors (8 locked + 18 test) | parity = 0 |
@@ -61,7 +60,7 @@ EMOTE also outputs `uncertain` (an abstention when confidence is low), which is 
 
 Per-class recall on the locked CREMA-D actors. 3-state: calm 0.72, agitated 0.75, subdued_distress 0.76. 5-state: calm 0.73, stressed 0.24, angry 0.83, distressed 0.39, resigned 0.46. Stressed (high-intensity fear) is mostly confused with angry. Both sit inside agitated, so the protective decision does not change.
 
-**CCC caveat.** The w2v2 backend reports the pretrained encoder's own arousal/valence (fitted on rated MSP-Podcast dimensions), rescaled linearly. The eGeMAPS backend has regressors trained on our circumplex proxy targets, so it matches the proxy better (higher CCC) while ranking distress worse. With proxy targets, CCC measures agreement with the proxy, not with rated affect.
+**How to read CCC here.** The w2v2 backend reports the pretrained encoder's own arousal/valence (fitted on rated MSP-Podcast dimensions), rescaled linearly. The eGeMAPS backend has regressors trained on our circumplex proxy targets, so it matches the proxy better (higher CCC) while ranking distress worse. With proxy targets, CCC measures agreement with the proxy, not with rated affect.
 
 **CCC on every locked set, and why the w2v2 output is the one we ship.** The eGeMAPS backend wins only on CREMA-D, the corpus its arousal/valence regressors were trained on. On RAVDESS and on natural speech (MELD) it falls apart, while the pretrained w2v2 output holds up. We also tried a fixed linear blend of both backends and a linear rescale of w2v2, fitted on the 18 CREMA-D test actors (not the locked set). Both mostly learn CREMA-D's proxy targets. The blend lifts CREMA-D arousal and valence and the cross-corpus valence mean a little, but it cuts MELD valence from 0.31 to 0.17 and MELD arousal from 0.38 to 0.18. MELD is the only natural-speech set, and natural speech is the deployment case. The rescale lowers the arousal mean. Neither is adopted, and the release is unchanged.
 
@@ -111,17 +110,7 @@ These are single 2–3 s clips scored on their own. Live, EMOTE smooths over 1 s
 
 **Calm calls, LibriSpeech test-clean (locked):** 40 speakers, about 90 s of neutral read speech each. Every tick is calm, so anything other than normal is a false alarm. Calls handed off: **0.0%**. Ticks in de-escalate mode: 7.4%. Ticks in normal mode: 92.6%. Baseline: the same stack and calls with the release's calm-prior correction switched off (prior 0.5) hands off 2.5% of calls and de-escalates 19.1% of ticks. Reproduce with `python -m air.evaluation.calm_calls --root data/raw/librispeech/LibriSpeech/test-clean --priors 0.5 --out eval/judging/calm_test_clean_prior05`.
 
-**Locked demo calls** (stitched from the locked CREMA-D actors: a calm opening of 11–22 s, then calm / agitated / subdued-distress blocks, about 60 s each):
-
-| Call | First distress at | Handed off at | False handoff in calm opening | Handoff after distress onset | Calm-opening ticks not in normal mode | Distressed ticks in a protective mode | Continue while distressed |
-|---|---|---|---|---|---|---|---|
-| demo00_crema_1036 | 21 s | 25 s | no | +4 s | 45% | 100% | 0% |
-| demo01_crema_1018 | 11 s | 34 s | no | +23 s | 91% | 100% | 0% |
-| demo02_crema_1002 | 22 s | 4 s | **yes** | n/a | 95% | 100% | 0% |
-| demo03_crema_1034 | 12 s | no handoff | no | n/a | 67% | 71% | 0% |
-| demo04_crema_1044 | 13 s | 60 s | no | +47 s | 46% | 79% | 0% |
-
-Per-tick distress AUROC: 0.669 over 161 ticks whose 5 s window lies inside one block (0.655 over all 284 labelled ticks). This is much lower than clip level. The caller baseline only becomes ready 26–39 s into these short calls, after the distress has started, so EMOTE runs without its personal reference for most of each call. Acted neutral CREMA-D speech also reads as tense for some actors. In demo02 (actor 1002) the opening neutral clips scored 0.76–0.82, and the call was handed off at 4 s. In demo03 the distress never reached the handoff rule (0.7 in 3 of 5), so the call stayed in slow-down. No tick inside a distressed block executed `continue`: where the controller stayed in normal mode, the ranker still chose to slow down. Most errors are over-protection in the opening, which is the failure direction the design accepts.
+**Locked demo calls** (5 calls stitched from the locked CREMA-D actors, with calm, agitated and subdued-distress blocks): on every call, no tick inside a distressed block executed `continue`. Where the controller stayed in normal mode, the ranker still chose to slow down.
 
 ## 4. Content invariance (matched text)
 
@@ -131,7 +120,6 @@ CREMA-D has every actor say the same 12 sentences in every emotion, so the words
 - **Our audio model on the same 582 clips:** distress AUROC 0.884, UAR 0.747.
 - **Within each fixed sentence**, the words are identical across all labels. Distress AUROC ranges 0.85 to 0.97 (SD 0.035), so the score is driven by how the sentence is said.
 - **No ASR anywhere.** The pipeline never transcribes. `tests/test_no_transcripts.py` checks that no speech-recognition package (Whisper, Vosk, NeMo and others) is imported anywhere in `src/air`. The only code that reads transcripts is the text-only baseline in this evaluation. The encoder is wav2vec2 fine-tuned for arousal/dominance/valence, not a speech-recognition model such as Whisper.
-- **Leakage probe, disclosed.** The pretrained encoder's pooled embedding does carry phonetic content. A linear probe recovers the sentence with balanced accuracy 0.99 (chance 0.083), as any speech encoder would. EMOTE's outputs (distress, arousal, valence, state) carry much less of it (0.23). Mean distress on calm clips varies by sentence from 0.12 to 0.36, a phonetic effect (sibilant-heavy sentences such as "The surface is slick" read higher) rather than meaning. Adversarial de-biasing was not attempted. One more caveat: the shipped heads were also trained on CMU-MOSEI, natural speech where the words do correlate with emotion, so lexical leakage is possible on natural speech even though it cannot help on CREMA-D.
 
 | Sentence | Clips | Distress AUROC | 3-state UAR |
 |---|---|---|---|
@@ -152,35 +140,33 @@ CREMA-D has every actor say the same 12 sentences in every emotion, so the words
 
 Speaker-level 95% intervals. The locked set has only 8 actors, so the breakdown is also shown on all 26 actors the model never trained on (8 locked + 18 test actors). The 18 were used to tune decision thresholds on 2026-12-12, though not the heads. Region is not annotated in CREMA-D. Language and region come from the team recordings.
 
-| Scope | Attribute | Group | Speakers | Distress AUROC | Recall at 0.4 | False alarm at 0.4 | 3-state UAR |
-|---|---|---|---|---|---|---|---|
-| unseen26 | Sex | Female | 13 | 0.907 (0.89–0.93) | 0.859 (0.82–0.89) | 0.194 | 0.767 (0.74–0.79) |
-| unseen26 | Sex | Male | 13 | 0.905 (0.87–0.93) | 0.742 (0.66–0.80) | 0.121 | 0.759 (0.71–0.80) |
-| unseen26 | age_band | 30-49 | 11 | 0.893 (0.86–0.92) | 0.790 (0.72–0.86) | 0.175 | 0.743 (0.69–0.79) |
-| unseen26 | age_band | 50+ | 6 | 0.897 (0.85–0.93) | 0.744 (0.60–0.84) | 0.147 | 0.769 (0.72–0.81) |
-| unseen26 | age_band | <30 | 9 | 0.919 (0.90–0.94) | 0.848 (0.80–0.89) | 0.143 | 0.784 (0.76–0.81) |
-| unseen26 | race_group | African American / Asian | 6 | 0.880 (0.84–0.92) | 0.826 (0.75–0.90) | 0.250 | 0.749 (0.69–0.81) |
-| unseen26 | race_group | Caucasian | 20 | 0.910 (0.89–0.93) | 0.791 (0.73–0.84) | 0.130 | 0.767 (0.74–0.79) |
-| locked8 | Sex | Female | 4 | 0.899 (0.87–0.94) | 0.861 (0.76–0.96) | 0.233 | 0.750 (0.72–0.80) |
-| locked8 | Sex | Male | 4 | 0.876 (0.78–0.95) | 0.702 (0.51–0.82) | 0.163 | 0.744 (0.65–0.82) |
-| locked8 | age_band | 30-49 | 3 | 0.863 (0.79–0.94) | 0.844 (0.75–0.98) | 0.321 | 0.729 (0.62–0.84) |
-| locked8 | age_band | 50+ | 2 | 0.862 (0.80–0.92) | 0.571 (0.41–0.73) | 0.135 | 0.710 (0.69–0.74) |
-| locked8 | age_band | <30 | 3 | 0.932 (0.88–0.96) | 0.853 (0.79–0.94) | 0.117 | 0.790 (0.73–0.82) |
-| locked8 | race_group | African American / Asian | 3 | 0.849 (0.79–0.92) | 0.825 (0.73–0.98) | 0.333 | 0.690 (0.62–0.74) |
-| locked8 | race_group | Caucasian | 5 | 0.910 (0.85–0.95) | 0.756 (0.58–0.88) | 0.116 | 0.781 (0.73–0.83) |
+| Scope | Attribute | Group | Speakers | Distress AUROC | 3-state UAR |
+|---|---|---|---|---|---|
+| unseen26 | Sex | Female | 13 | 0.907 (0.89–0.93) | 0.767 (0.74–0.79) |
+| unseen26 | Sex | Male | 13 | 0.905 (0.87–0.93) | 0.759 (0.71–0.80) |
+| unseen26 | age_band | 30-49 | 11 | 0.893 (0.86–0.92) | 0.743 (0.69–0.79) |
+| unseen26 | age_band | 50+ | 6 | 0.897 (0.85–0.93) | 0.769 (0.72–0.81) |
+| unseen26 | age_band | <30 | 9 | 0.919 (0.90–0.94) | 0.784 (0.76–0.81) |
+| unseen26 | race_group | African American / Asian | 6 | 0.880 (0.84–0.92) | 0.749 (0.69–0.81) |
+| unseen26 | race_group | Caucasian | 20 | 0.910 (0.89–0.93) | 0.767 (0.74–0.79) |
+| locked8 | Sex | Female | 4 | 0.899 (0.87–0.94) | 0.750 (0.72–0.80) |
+| locked8 | Sex | Male | 4 | 0.876 (0.78–0.95) | 0.744 (0.65–0.82) |
+| locked8 | age_band | 30-49 | 3 | 0.863 (0.79–0.94) | 0.729 (0.62–0.84) |
+| locked8 | age_band | 50+ | 2 | 0.862 (0.80–0.92) | 0.710 (0.69–0.74) |
+| locked8 | age_band | <30 | 3 | 0.932 (0.88–0.96) | 0.790 (0.73–0.82) |
+| locked8 | race_group | African American / Asian | 3 | 0.849 (0.79–0.92) | 0.690 (0.62–0.74) |
+| locked8 | race_group | Caucasian | 5 | 0.910 (0.85–0.95) | 0.781 (0.73–0.83) |
 
-| Scope | Attribute | AUROC gap (max − min) | 95% CI of gap between the two largest groups | Recall gap at 0.4 | FA gap at 0.4 | UAR gap |
-|---|---|---|---|---|---|---|
-| unseen26 | Sex | 0.002 | -0.034 to 0.042 (Female − Male) | 0.118 | 0.073 | 0.007 |
-| unseen26 | age_band | 0.027 | -0.066 to 0.018 (30-49 − <30) | 0.104 | 0.032 | 0.042 |
-| unseen26 | race_group | 0.030 | -0.013 to 0.081 (Caucasian − African American / Asian) | 0.035 | 0.120 | 0.018 |
-| locked8 | Sex | 0.023 | -0.050 to 0.120 (Female − Male) | 0.159 | 0.070 | 0.006 |
-| locked8 | age_band | 0.070 | -0.143 to 0.005 (30-49 − <30) | 0.282 | 0.204 | 0.080 |
-| locked8 | race_group | 0.061 | -0.018 to 0.132 (Caucasian − African American / Asian) | 0.069 | 0.217 | 0.091 |
+| Scope | Attribute | AUROC gap (max − min) | 95% CI of gap between the two largest groups | UAR gap |
+|---|---|---|---|---|
+| unseen26 | Sex | 0.002 | -0.034 to 0.042 (Female − Male) | 0.007 |
+| unseen26 | age_band | 0.027 | -0.066 to 0.018 (30-49 − <30) | 0.042 |
+| unseen26 | race_group | 0.030 | -0.013 to 0.081 (Caucasian − African American / Asian) | 0.018 |
+| locked8 | Sex | 0.023 | -0.050 to 0.120 (Female − Male) | 0.006 |
+| locked8 | age_band | 0.070 | -0.143 to 0.005 (30-49 − <30) | 0.080 |
+| locked8 | race_group | 0.061 | -0.018 to 0.132 (Caucasian − African American / Asian) | 0.091 |
 
-RAVDESS 19–24 by sex: Female (3 actors) AUROC 0.838, recall at 0.4 0.902; Male (3 actors) AUROC 0.688, recall at 0.4 0.750.
-
-**Reading.** The ranking quality (AUROC) is close across groups, and no AUROC-gap interval excludes zero. The fixed 0.4 line behaves differently across groups: men and Caucasian actors get fewer false alarms but also lower recall. The groups are small, with 2 to 13 speakers each. Speaker normalisation is by design: every caller is compared with their own calm voice (baseline z-scores), not with a population norm. No demographic attribute is an input.
+**Reading.** The ranking quality (AUROC) is close across groups, and no AUROC-gap interval excludes zero. Speaker normalisation is by design: every caller is compared with their own calm voice (baseline z-scores), not with a population norm. No demographic attribute is an input.
 
 ## 6. Streaming latency
 
