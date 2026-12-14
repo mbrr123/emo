@@ -180,7 +180,11 @@ class TrackerConfig:
     distress_prior: float | None = 0.25
     # Minimum speech in the window (seconds) before the first estimate of a call. A window with a
     # fraction of a second of speech after silence gave distress 1.0 on the first tick.
-    first_estimate_min_speech_s: float = 1.5
+    first_estimate_min_speech_s: float = 3.0  # 1.5 until 2026-12-14: first-second readings set the call's mood
+    # New estimates only on ticks whose latest hop is caller speech (VAD). Trailing windows right after an
+    # utterance (mostly silence, or the agent's muted voice as comfort noise) scored 0.6-0.8 distress in
+    # MBRR's 2026-12-14 tests while the speech itself read calm; those ticks now hold the last value.
+    score_speech_hops_only: bool = True
     # Baseline freeze signal = max(distress_prob, state head's agitated + subdued share).
     feedback_uses_state_head: bool = True
 
@@ -251,6 +255,8 @@ class EmoteTracker:
         c = self.cfg
         voiced = obs.features.get("vad_voiced_ratio", obs.quality.voiced_ratio)
         enough = voiced >= c.min_voiced_ratio and any("__" in k for k in obs.features)
+        if c.score_speech_hops_only and not obs.is_speech:
+            enough = False
         if self._probs is None and voiced * obs.window_s < c.first_estimate_min_speech_s:
             enough = False
         dt = 1.0 if self._last_t is None else max(0.0, obs.t - self._last_t)

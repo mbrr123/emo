@@ -98,7 +98,18 @@ def _llm_status(model: str) -> tuple[bool, str]:
     return ping(cfg.base_url, model)
 
 
+@st.cache_resource
+def _active() -> dict:
+    """Process-wide (all browser tabs and reloads): the live call this dashboard is running, if any."""
+    return {}
+
+
 def _run() -> LiveRun | RecordedRun | None:
+    # One call at a time: a new tab or a reload adopts the running call (shows it, Start disabled, Stop
+    # works) instead of getting a fresh Start button that would open a second pipeline on the same mic.
+    act = _active().get("run")
+    if act is not None and act.alive and st.session_state.get("run") is not act:
+        st.session_state.run = act
     return st.session_state.get("run")
 
 
@@ -181,9 +192,14 @@ with st.sidebar:
             st.error("Pick a recording first.")
         else:
             call_id = datetime.now().strftime("live-%Y%m%d-%H%M%S")
-            st.session_state.run = LiveRun.start(call_id, RUNS, cwd=REPO, mic=source == "Microphone",
-                                                 device=device, wav=wav, egemaps_only=fast, llm=use_llm,
-                                                 llm_model=llm_model, voice_agent=voice, sim_borrower=sim_wav)
+            act = _active().get("run")
+            if act is not None and act.alive:  # another tab started one in the meantime
+                st.session_state.run = act
+                st.warning("A call is already running; showing it.")
+                st.rerun()
+            st.session_state.run = _active()["run"] = LiveRun.start(
+                call_id, RUNS, cwd=REPO, mic=source == "Microphone", device=device, wav=wav,
+                egemaps_only=fast, llm=use_llm, llm_model=llm_model, voice_agent=voice, sim_borrower=sim_wav)
             st.rerun()
     if c2.button("Stop", disabled=not (run and run.alive), width="stretch"):
         run.stop()
