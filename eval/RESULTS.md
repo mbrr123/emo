@@ -40,7 +40,8 @@ pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
 | Distress AUROC / UAR, second corpus | 0.752 (0.67–0.84) / 0.579 | RAVDESS actors 19–24 (locked) | heuristic 0.703 |
 | Distress AUROC, natural TV dialogue | 0.690 (0.65–0.73) | MELD dev split (locked, utterance-level) | heuristic 0.557 |
 | Streaming latency per state update | EMOTE p50 169 ms, p95 191 ms; whole tick p95 231 ms (target < 500 ms; 1 update/s) | 5 demo calls, 4 vCPU cloud CPU, LLM agents off | n/a |
-| Indian English + Indian language; Krippendorff's alpha | pending (team recordings due 2026-12-14 evening; scorer ready: `python -m air.evaluation.team_recordings <folder>`) | team recordings | text-only 0.5 by construction |
+| Indian language (Hindi, self-recorded matched text): distress AUROC; recall / false alarm at 0.4 | 0.657 clean, 0.708 telephone; 0.167 / 0.000; Krippendorff's α not computed (no ratings file uploaded) | team recordings, 33 clips, 2 speakers ([details](team_recordings.md)) | text-only 0.5 (same sentences in every mood) |
+| Indian English | not attempted (one English clip recorded) | n/a | n/a |
 | Ethics: no escalation once distress or vulnerability is detected | proven by property tests over arbitrary inputs (see below) | `tests/test_ethics_no_escalation.py` | n/a |
 | Commitment-credibility score vs transcript-only baseline (stretch) | not attempted | n/a | n/a |
 | Agent-side conduct monitoring (stretch) | not attempted (our collector agent is scripted with fixed lines; it cannot change tone or terms) | n/a | n/a |

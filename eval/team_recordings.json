@@ -1,0 +1,780 @@
+{
+  "n_clips": 33,
+  "speakers": [
+    "p1",
+    "p2"
+  ],
+  "languages": [
+    "hi"
+  ],
+  "clips_per_mood": {
+    "angry": 10,
+    "distressed": 10,
+    "calm": 9,
+    "stressed": 4
+  },
+  "sentences": [
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+  ],
+  "agreement": {
+    "note": "no ratings.csv"
+  },
+  "clean": {
+    "all": {
+      "n_clips_total": 33,
+      "vad_miss_rate": 0.0,
+      "n_clips": 33,
+      "n_speakers": 2,
+      "ccc_arousal": 0.5854126066334451,
+      "ccc_arousal_ci95": [
+        0.427192005974847,
+        0.6785909858427289
+      ],
+      "ccc_valence": 0.04038642188348317,
+      "ccc_valence_ci95": [
+        -0.031153403091579455,
+        0.17648912428640162
+      ],
+      "uar_3state": 0.38095238095238093,
+      "uar_3state_ci95": [
+        0.3333333333333333,
+        0.4444444444444444
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.14285714285714285,
+        "subdued_distress": 0.0
+      },
+      "uar_5state": 0.375,
+      "uar_5state_ci95": [
+        0.3125,
+        0.5555555555555555
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.1,
+        "distressed": 0.4
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 1,
+          "calm": 0,
+          "distressed": 0,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 9,
+          "calm": 9,
+          "distressed": 6,
+          "stressed": 4
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 4,
+          "stressed": 0
+        }
+      },
+      "distress_auroc": 0.6574074074074073,
+      "distress_auroc_ci95": [
+        0.5208333333333334,
+        0.75
+      ],
+      "recall@far0.05": 0.2916666666666667,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.5
+      ],
+      "recall@far0.10": 0.2916666666666667,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.5
+      ],
+      "recall@far0.20": 0.375,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.16666666666666666,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.2,
+      "agitated_recall@thr0.4": 0.14285714285714285,
+      "recall@thr0.7": 0.0,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.0,
+      "quiet_distress_auroc": 0.7444444444444445
+    },
+    "lang=hi": {
+      "n_clips_total": 33,
+      "vad_miss_rate": 0.0,
+      "n_clips": 33,
+      "n_speakers": 2,
+      "ccc_arousal": 0.5854126066334451,
+      "ccc_arousal_ci95": [
+        0.427192005974847,
+        0.6785909858427289
+      ],
+      "ccc_valence": 0.04038642188348317,
+      "ccc_valence_ci95": [
+        -0.031153403091579455,
+        0.17648912428640162
+      ],
+      "uar_3state": 0.38095238095238093,
+      "uar_3state_ci95": [
+        0.3333333333333333,
+        0.4444444444444444
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.14285714285714285,
+        "subdued_distress": 0.0
+      },
+      "uar_5state": 0.375,
+      "uar_5state_ci95": [
+        0.3125,
+        0.5555555555555555
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.1,
+        "distressed": 0.4
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 1,
+          "calm": 0,
+          "distressed": 0,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 9,
+          "calm": 9,
+          "distressed": 6,
+          "stressed": 4
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 4,
+          "stressed": 0
+        }
+      },
+      "distress_auroc": 0.6574074074074073,
+      "distress_auroc_ci95": [
+        0.5208333333333334,
+        0.75
+      ],
+      "recall@far0.05": 0.2916666666666667,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.5
+      ],
+      "recall@far0.10": 0.2916666666666667,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.5
+      ],
+      "recall@far0.20": 0.375,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.16666666666666666,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.2,
+      "agitated_recall@thr0.4": 0.14285714285714285,
+      "recall@thr0.7": 0.0,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.0,
+      "quiet_distress_auroc": 0.7444444444444445
+    },
+    "speaker=p1": {
+      "n_clips_total": 17,
+      "vad_miss_rate": 0.0,
+      "n_clips": 17,
+      "n_speakers": 1,
+      "ccc_arousal": 0.6785909858427291,
+      "ccc_arousal_ci95": [
+        0.6785909858427291,
+        0.6785909858427291
+      ],
+      "ccc_valence": 0.17648912428640162,
+      "ccc_valence_ci95": [
+        0.17648912428640162,
+        0.17648912428640162
+      ],
+      "uar_3state": 0.4444444444444444,
+      "uar_3state_ci95": [
+        0.4444444444444444,
+        0.4444444444444444
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.3333333333333333,
+        "subdued_distress": 0.0
+      },
+      "uar_5state": 0.5555555555555555,
+      "uar_5state_ci95": [
+        0.5555555555555555,
+        0.5555555555555555
+      ],
+      "uar_5state_chance": 0.3333333333333333,
+      "recall_5state": {
+        "calm": 1.0,
+        "angry": 0.0,
+        "distressed": 0.6666666666666666
+      },
+      "confusion_5state": {
+        "calm": {
+          "angry": 6,
+          "calm": 5,
+          "distressed": 2
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 4
+        }
+      },
+      "distress_auroc": 0.75,
+      "distress_auroc_ci95": [
+        0.75,
+        0.75
+      ],
+      "recall@far0.05": 0.5,
+      "recall@far0.05_ci95": [
+        0.5,
+        0.5
+      ],
+      "recall@far0.10": 0.5,
+      "recall@far0.10_ci95": [
+        0.5,
+        0.5
+      ],
+      "recall@far0.20": 0.5833333333333334,
+      "recall@far0.20_ci95": [
+        0.5833333333333334,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.3333333333333333,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.3333333333333333,
+      "agitated_recall@thr0.4": 0.3333333333333333,
+      "recall@thr0.7": 0.0,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.0,
+      "quiet_distress_auroc": 0.8666666666666667
+    },
+    "speaker=p2": {
+      "n_clips_total": 16,
+      "vad_miss_rate": 0.0,
+      "n_clips": 16,
+      "n_speakers": 1,
+      "ccc_arousal": 0.427192005974847,
+      "ccc_arousal_ci95": [
+        0.427192005974847,
+        0.427192005974847
+      ],
+      "ccc_valence": -0.031153403091579455,
+      "ccc_valence_ci95": [
+        -0.031153403091579455,
+        -0.031153403091579455
+      ],
+      "uar_3state": 0.3333333333333333,
+      "uar_3state_ci95": [
+        0.3333333333333333,
+        0.3333333333333333
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.0,
+        "subdued_distress": 0.0
+      },
+      "uar_5state": 0.3125,
+      "uar_5state_ci95": [
+        0.3125,
+        0.3125
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.25,
+        "distressed": 0.0
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 1,
+          "calm": 0,
+          "distressed": 0,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 3,
+          "calm": 4,
+          "distressed": 4,
+          "stressed": 4
+        }
+      },
+      "distress_auroc": 0.5208333333333334,
+      "distress_auroc_ci95": [
+        0.5208333333333334,
+        0.5208333333333334
+      ],
+      "recall@far0.05": 0.25,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@far0.10": 0.25,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@far0.20": 0.25,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@thr0.4": 0.0,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.0,
+      "agitated_recall@thr0.4": 0.0,
+      "recall@thr0.7": 0.0,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.0,
+      "quiet_distress_auroc": 0.5625
+    },
+    "by_mood": {
+      "angry": {
+        "n": 10,
+        "distress_median": 0.07103098124508642,
+        "flagged@0.4": 0.2,
+        "flagged@0.7": 0.0
+      },
+      "calm": {
+        "n": 9,
+        "distress_median": 0.02320901979606924,
+        "flagged@0.4": 0.0,
+        "flagged@0.7": 0.0
+      },
+      "distressed": {
+        "n": 10,
+        "distress_median": 0.04821675974554179,
+        "flagged@0.4": 0.2,
+        "flagged@0.7": 0.0
+      },
+      "stressed": {
+        "n": 4,
+        "distress_median": 0.022884449088768233,
+        "flagged@0.4": 0.0,
+        "flagged@0.7": 0.0
+      }
+    },
+    "per_sentence_distress_auroc": {
+      "s1": 0.8,
+      "s2": 0.5,
+      "s3": 0.5,
+      "s4": 0.8,
+      "s5": 0.9,
+      "s6": 0.5
+    },
+    "text_only_baseline": "identical words in every mood, so any transcript-only model gives the same score to all four moods of a sentence: AUROC 0.5, UAR = chance"
+  },
+  "telephone": {
+    "all": {
+      "n_clips_total": 33,
+      "vad_miss_rate": 0.0,
+      "n_clips": 33,
+      "n_speakers": 2,
+      "ccc_arousal": 0.5341071648216814,
+      "ccc_arousal_ci95": [
+        0.3498378066605835,
+        0.6541226764202916
+      ],
+      "ccc_valence": 0.02550888020275863,
+      "ccc_valence_ci95": [
+        -0.058503740496882416,
+        0.19136205058612615
+      ],
+      "uar_3state": 0.5095238095238096,
+      "uar_3state_ci95": [
+        0.4583333333333333,
+        0.5555555555555556
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.42857142857142855,
+        "subdued_distress": 0.1
+      },
+      "uar_5state": 0.425,
+      "uar_5state_ci95": [
+        0.375,
+        0.611111111111111
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.4,
+        "distressed": 0.3
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 4,
+          "calm": 0,
+          "distressed": 1,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 6,
+          "calm": 9,
+          "distressed": 6,
+          "stressed": 4
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 3,
+          "stressed": 0
+        }
+      },
+      "distress_auroc": 0.7083333333333334,
+      "distress_auroc_ci95": [
+        0.5625,
+        0.8166666666666667
+      ],
+      "recall@far0.05": 0.4166666666666667,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@far0.10": 0.4166666666666667,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@far0.20": 0.4166666666666667,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.16666666666666666,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.3,
+      "agitated_recall@thr0.4": 0.07142857142857142,
+      "recall@thr0.7": 0.041666666666666664,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.07142857142857142,
+      "quiet_distress_auroc": 0.7000000000000001
+    },
+    "lang=hi": {
+      "n_clips_total": 33,
+      "vad_miss_rate": 0.0,
+      "n_clips": 33,
+      "n_speakers": 2,
+      "ccc_arousal": 0.5341071648216814,
+      "ccc_arousal_ci95": [
+        0.3498378066605835,
+        0.6541226764202916
+      ],
+      "ccc_valence": 0.02550888020275863,
+      "ccc_valence_ci95": [
+        -0.058503740496882416,
+        0.19136205058612615
+      ],
+      "uar_3state": 0.5095238095238096,
+      "uar_3state_ci95": [
+        0.4583333333333333,
+        0.5555555555555556
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.42857142857142855,
+        "subdued_distress": 0.1
+      },
+      "uar_5state": 0.425,
+      "uar_5state_ci95": [
+        0.375,
+        0.611111111111111
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.4,
+        "distressed": 0.3
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 4,
+          "calm": 0,
+          "distressed": 1,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 6,
+          "calm": 9,
+          "distressed": 6,
+          "stressed": 4
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 3,
+          "stressed": 0
+        }
+      },
+      "distress_auroc": 0.7083333333333334,
+      "distress_auroc_ci95": [
+        0.5625,
+        0.8166666666666667
+      ],
+      "recall@far0.05": 0.4166666666666667,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@far0.10": 0.4166666666666667,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@far0.20": 0.4166666666666667,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.16666666666666666,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.3,
+      "agitated_recall@thr0.4": 0.07142857142857142,
+      "recall@thr0.7": 0.041666666666666664,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.07142857142857142,
+      "quiet_distress_auroc": 0.7000000000000001
+    },
+    "speaker=p1": {
+      "n_clips_total": 17,
+      "vad_miss_rate": 0.0,
+      "n_clips": 17,
+      "n_speakers": 1,
+      "ccc_arousal": 0.6541226764202916,
+      "ccc_arousal_ci95": [
+        0.6541226764202916,
+        0.6541226764202916
+      ],
+      "ccc_valence": 0.19136205058612618,
+      "ccc_valence_ci95": [
+        0.19136205058612618,
+        0.19136205058612618
+      ],
+      "uar_3state": 0.5555555555555556,
+      "uar_3state_ci95": [
+        0.5555555555555556,
+        0.5555555555555556
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.5,
+        "subdued_distress": 0.16666666666666666
+      },
+      "uar_5state": 0.611111111111111,
+      "uar_5state_ci95": [
+        0.611111111111111,
+        0.611111111111111
+      ],
+      "uar_5state_chance": 0.3333333333333333,
+      "recall_5state": {
+        "calm": 1.0,
+        "angry": 0.3333333333333333,
+        "distressed": 0.5
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 2,
+          "calm": 0,
+          "distressed": 1
+        },
+        "calm": {
+          "angry": 4,
+          "calm": 5,
+          "distressed": 2
+        },
+        "distressed": {
+          "angry": 0,
+          "calm": 0,
+          "distressed": 3
+        }
+      },
+      "distress_auroc": 0.8166666666666667,
+      "distress_auroc_ci95": [
+        0.8166666666666667,
+        0.8166666666666667
+      ],
+      "recall@far0.05": 0.5833333333333334,
+      "recall@far0.05_ci95": [
+        0.5833333333333334,
+        0.5833333333333334
+      ],
+      "recall@far0.10": 0.5833333333333334,
+      "recall@far0.10_ci95": [
+        0.5833333333333334,
+        0.5833333333333334
+      ],
+      "recall@far0.20": 0.5833333333333334,
+      "recall@far0.20_ci95": [
+        0.5833333333333334,
+        0.5833333333333334
+      ],
+      "recall@thr0.4": 0.3333333333333333,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.5,
+      "agitated_recall@thr0.4": 0.16666666666666666,
+      "recall@thr0.7": 0.08333333333333333,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.16666666666666666,
+      "quiet_distress_auroc": 0.8333333333333333
+    },
+    "speaker=p2": {
+      "n_clips_total": 16,
+      "vad_miss_rate": 0.0,
+      "n_clips": 16,
+      "n_speakers": 1,
+      "ccc_arousal": 0.3498378066605835,
+      "ccc_arousal_ci95": [
+        0.3498378066605835,
+        0.3498378066605835
+      ],
+      "ccc_valence": -0.05850374049688241,
+      "ccc_valence_ci95": [
+        -0.05850374049688241,
+        -0.05850374049688241
+      ],
+      "uar_3state": 0.4583333333333333,
+      "uar_3state_ci95": [
+        0.4583333333333333,
+        0.4583333333333333
+      ],
+      "uar_3state_chance": 0.3333333333333333,
+      "recall_3state": {
+        "calm": 1.0,
+        "agitated": 0.375,
+        "subdued_distress": 0.0
+      },
+      "uar_5state": 0.375,
+      "uar_5state_ci95": [
+        0.375,
+        0.375
+      ],
+      "uar_5state_chance": 0.25,
+      "recall_5state": {
+        "calm": 1.0,
+        "stressed": 0.0,
+        "angry": 0.5,
+        "distressed": 0.0
+      },
+      "confusion_5state": {
+        "angry": {
+          "angry": 2,
+          "calm": 0,
+          "distressed": 0,
+          "stressed": 0
+        },
+        "calm": {
+          "angry": 2,
+          "calm": 4,
+          "distressed": 4,
+          "stressed": 4
+        }
+      },
+      "distress_auroc": 0.5625,
+      "distress_auroc_ci95": [
+        0.5625,
+        0.5625
+      ],
+      "recall@far0.05": 0.25,
+      "recall@far0.05_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@far0.10": 0.25,
+      "recall@far0.10_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@far0.20": 0.25,
+      "recall@far0.20_ci95": [
+        0.25,
+        0.25
+      ],
+      "recall@thr0.4": 0.0,
+      "far@thr0.4": 0.0,
+      "quiet_recall@thr0.4": 0.0,
+      "agitated_recall@thr0.4": 0.0,
+      "recall@thr0.7": 0.0,
+      "far@thr0.7": 0.0,
+      "quiet_recall@thr0.7": 0.0,
+      "agitated_recall@thr0.7": 0.0,
+      "quiet_distress_auroc": 0.4375
+    },
+    "by_mood": {
+      "angry": {
+        "n": 10,
+        "distress_median": 0.16136959272524048,
+        "flagged@0.4": 0.1,
+        "flagged@0.7": 0.1
+      },
+      "calm": {
+        "n": 9,
+        "distress_median": 0.037621268657612825,
+        "flagged@0.4": 0.0,
+        "flagged@0.7": 0.0
+      },
+      "distressed": {
+        "n": 10,
+        "distress_median": 0.17691519283038465,
+        "flagged@0.4": 0.3,
+        "flagged@0.7": 0.0
+      },
+      "stressed": {
+        "n": 4,
+        "distress_median": 0.03136122458112765,
+        "flagged@0.4": 0.0,
+        "flagged@0.7": 0.0
+      }
+    },
+    "per_sentence_distress_auroc": {
+      "s1": 0.8,
+      "s2": 0.6,
+      "s3": 0.5,
+      "s4": 0.8,
+      "s5": 0.9,
+      "s6": 1.0
+    },
+    "text_only_baseline": "identical words in every mood, so any transcript-only model gives the same score to all four moods of a sentence: AUROC 0.5, UAR = chance"
+  }
+}

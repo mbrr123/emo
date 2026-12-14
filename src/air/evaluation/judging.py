@@ -792,7 +792,14 @@ def cmd_render(a) -> None:
         L.append(f"| Streaming latency per state update | EMOTE p50 {lat.get('emote_ms', {}).get('p50', 0):.0f} ms, p95 {lat.get('emote_ms', {}).get('p95', 0):.0f} ms; whole tick p95 {lat.get('total_ms', {}).get('p95', 0):.0f} ms (target < 500 ms; 1 update/s) | 5 demo calls, 4 vCPU cloud CPU, LLM agents off | n/a |")
     if T:
         a_ = T["agreement"]
-        L.append(f"| Indian English + Indian language: distress AUROC; inter-annotator agreement | {_f(T['clean']['all'].get('distress_auroc'))}; Krippendorff's α {_f(a_.get('alpha_nominal_4mood'))} | team recordings ({T['n_clips']} clips, {', '.join(T['languages'])}) | text-only 0.5 (same sentences) |")
+        cl, tl = T["clean"]["all"], T["telephone"]["all"]
+        alpha = (f"Krippendorff's α {_f(a_['alpha_nominal_4mood'])}" if "alpha_nominal_4mood" in a_
+                 else "Krippendorff's α not computed (no ratings file uploaded)")
+        L.append(f"| Indian language (Hindi, self-recorded matched text): distress AUROC; recall / false alarm at 0.4 | "
+                 f"{_f(cl.get('distress_auroc'))} clean, {_f(tl.get('distress_auroc'))} telephone; "
+                 f"{_f(cl.get('recall@thr0.4'))} / {_f(cl.get('far@thr0.4'))}; {alpha} | team recordings, "
+                 f"{T['n_clips']} clips, 2 speakers ([details](team_recordings.md)) | text-only 0.5 (same sentences in every mood) |")
+        L.append("| Indian English | not attempted (one English clip recorded) | n/a | n/a |")
     else:
         L.append("| Indian English + Indian language; Krippendorff's alpha | pending (team recordings due 2026-12-14 evening; scorer ready: `python -m air.evaluation.team_recordings <folder>`) | team recordings | text-only 0.5 by construction |")
     L += ["| Ethics: no escalation once distress or vulnerability is detected | proven by property tests over arbitrary inputs (see below) | `tests/test_ethics_no_escalation.py` | n/a |",
