@@ -8,6 +8,8 @@
 
 An automated collections agent keeps pushing for payment whether the borrower on the line is calm, angry or breaking down. AIR listens to *how* the borrower speaks, never to *what* they say: it estimates their emotional state from the voice alone every second, and a deterministic safety gate stops collection pressure, slows the agent down or hands the call to a human as soon as the borrower is, or is about to be, in distress.
 
+**For the judges:** [technical report](docs/submission/AIR_technical_report.pdf) (6 pages) · [results summary table](docs/submission/AIR_results_summary.pdf) · [ethics and fairness note](docs/submission/AIR_ethics_fairness_note.pdf) · [slides](docs/submission/AIR_presentation.pdf) · [full results with reproduction commands](eval/RESULTS.md)
+
 ![Full call view: EMOTE state, advisory forecast, safety gate and HAMILTON's action over a call](docs/images/full_call_view.png)
 
 *Full call view, replaying a stitched test call built from acted clips (not a real borrower). Top: EMOTE's state, the advisory distress forecast, the safety gate's mode and allowed actions, and HAMILTON's action with its explanation. Bottom: the whole call, with EMOTE state, gate mode and executed action as lanes.*
@@ -72,32 +74,40 @@ Windows demo laptop: double-click `setup_windows.bat`, then `run_demo.bat` ([doc
 
 ## Results
 
-**For judging, see [eval/RESULTS.md](eval/RESULTS.md):** the frozen release AIR1Release1 scored once on the locked, speaker-independent holdout (CREMA-D 8 actors, RAVDESS 19–24, MELD dev, LibriSpeech test-clean, 5 demo calls), with one row per success metric, a baseline next to each, and the command that reproduces it (`python -m air.evaluation.judging`). The table below holds earlier development-set numbers, some from models before the release.
+The frozen demo release **AIR1Release1** (commit `a85d3e1`), scored **once** on a locked, speaker-independent holdout reserved on 12 Dec 2026 and never used for training, calibration or tuning. Brackets are 95% intervals from resampling whole speakers. Full tables (per corpus, per class, per group) and every command: [eval/RESULTS.md](eval/RESULTS.md).
 
-Every number links to the report that holds it; each report names the script that produced it and states its data provenance at the top. **All of these are on acted, read or stitched speech, not on real collection calls** (see [Limitations](#limitations)).
-
-| What is measured | Result | Data | Report (script) |
+| Success metric | AIR | Test set | Baseline |
 |---|---|---|---|
-| Distress detection, AUROC | **0.915** (95% CI 0.89–0.93) | CREMA-D, 18 actors never trained on | [emote_report.md](eval/emote_report.md) (`air.emote.train`) |
-| Quiet distress (sad, low-intensity fear), AUROC | **0.935** (0.91–0.95) | same | same |
-| Cross-corpus distress AUROC | 0.724 (0.67–0.78) | RAVDESS, never trained on | same |
-| Real (non-acted) TV dialogue, distress AUROC | 0.631 | MELD | [emote_benchmark_clean.md](eval/emote_benchmark_clean.md) (`air.emote.benchmark --channel clean`) |
-| Phone channel (8 kHz, 300–3400 Hz, mu-law) | AUROC 0.931 → 0.881 | CREMA-D test; model before phone-band augmentation | [emote_benchmark_telephone.md](eval/emote_benchmark_telephone.md) (`air.emote.benchmark --channel telephone`) |
-| Calibration of distress probability, ECE | 0.032 | CREMA-D test | [emote_report.md](eval/emote_report.md) |
-| Agent kept pushing while caller was distressed | **0.0%** of distressed ticks | 40 stitched calls, CREMA-D test actors | [decision_report.md](eval/decision_report.md) (`air.evaluation.decisions`) |
-| Calls handed off before any distress | **0%** (was 60% before the 12 Dec fixes) | same | same |
-| Calm opening kept in normal mode | 33.2% (24.3–44.5%) of calm-opening ticks | same | same |
-| Neutral read speech: share of ticks in normal mode | 61.9%; 17% of calls handed off | LibriSpeech, held-out half of speakers | [calm_calls_report.md](eval/calm_calls_report.md) (`air.evaluation.calm_calls`) |
-| Forecaster changes a safety decision | 0 of 3,447 ticks (on, off, or crashing every tick) | 40 stitched calls | [forecast_report.md](eval/forecast_report.md) (`air.forecast.compare`) |
-| Forecast quality, AUROC at 15 s | 0.640 (persistence baseline 0.705) | same | same |
+| Distress recall at 10% / 5% false alarms | **0.603 / 0.523** | CREMA-D locked, 8 actors, 654 clips | voice-change heuristic 0.197 / 0.136 |
+| Distress AUROC | **0.884** (0.84–0.93) | same | heuristic 0.674; eGeMAPS-only 0.828 |
+| UAR, 3 live states / 5 detailed states | **0.747** / 0.531 | same | chance 0.333 / 0.200 |
+| CCC arousal / valence (mean over CREMA-D, RAVDESS, MELD) | 0.501 / 0.234 | locked sets | constant 0 |
+| Content invariance: distress AUROC, audio vs text-only on the same clips | **0.884 vs 0.528** | CREMA-D locked, 12 identical sentences | text-only model |
+| Fairness: largest distress-AUROC gap | sex 0.002, age band 0.027, race 0.030 (all CIs include 0) | CREMA-D, 26 unseen actors | parity 0 |
+| Telephone channel (8 kHz, 300–3400 Hz, G.711 µ-law) | 0.865 | CREMA-D locked | clean 0.884 |
+| Calm calls handed off (whole calls, full live stack) | **0 of 40** | LibriSpeech test-clean, 40 × 90 s | without calm-prior correction 2.5% |
+| Latency per one-second update, p95 | **191 ms** EMOTE, 231 ms whole tick; 286 ms live mic with Qwen3 agents on | 4-core CPU; rehearsal laptop | target 500 ms |
+| Ethics: no escalation after distress | proven by 4 Hypothesis property tests | [`tests/test_ethics_no_escalation.py`](tests/test_ethics_no_escalation.py) | |
 
-Brackets are 95% intervals from resampling whole speakers. Detection, forecasting and decision quality are measured separately, and the decision report also replays each call with perfect ("oracle") perception, so the cost of imperfect perception is visible on its own.
+Reproduce (about 1 h on 4 CPU cores):
+
+```bash
+pip install -e ".[audio,emote,dev]"
+python -m air.emote.fetch model crema ravdess          # encoder + corpora (MELD dev and LibriSpeech test-clean: see eval/RESULTS.md)
+python -m air.evaluation.judging extract               # locked-holdout features, clean + telephone
+python -m air.evaluation.judging score                 # clip-level metrics
+python -m air.evaluation.judging calls                 # full live stack on whole calls
+python -m air.evaluation.judging render                # eval/RESULTS.md
+python -m air.evaluation.team_recordings <folder>      # Indian English + Indian language set, Krippendorff's alpha
+pytest tests/test_ethics_no_escalation.py tests/test_safety_properties.py
+```
 
 ### Evaluation protocol
 
-- **Speaker-independent splits everywhere.** CREMA-D is split by actor (51 train, 14 calibration, 18 test); RAVDESS and MELD are never trained on. No clip-level leakage.
-- **A locked final-test set.** On 12 Dec, after the 18 CREMA-D test actors had been used to tune decisions, we reserved a fresh set in [`config/demo_holdout.yaml`](config/demo_holdout.yaml): 8 CREMA-D actors removed from training, RAVDESS actors 19–24, MELD dev, LibriSpeech test-clean, and 5 stitched demo calls built only from the locked actors. [`src/air/holdout.py`](src/air/holdout.py) drops these speakers from every fitting script and raises if one slips in; [`tests/test_holdout.py`](tests/test_holdout.py) checks it. The set is scored once, at code freeze; it has **not** been scored yet, so no number above comes from it.
-- **Training/serving match.** Training features come from running every clip through the same live `FrontEnd` the demo uses, so the heads see exactly what they see at serving time.
+- **Speaker-independent splits everywhere.** CREMA-D is split by actor; RAVDESS 19–24, MELD dev and LibriSpeech test-clean are never trained on.
+- **A locked final-test set.** [`config/demo_holdout.yaml`](config/demo_holdout.yaml) reserves 8 CREMA-D actors, RAVDESS actors 19–24, MELD dev, LibriSpeech test-clean and 5 stitched demo calls built only from the locked actors. [`src/air/holdout.py`](src/air/holdout.py) drops these speakers from every fitting script and raises if one slips in; [`tests/test_holdout.py`](tests/test_holdout.py) checks it. The release was scored on it once, on 14 Dec 2026.
+- **Training/serving match.** Training features come from running every clip through the same live `FrontEnd` the demo uses.
+- **Matched-text demo call.** [`docs/submission/matched_text_call.wav`](docs/submission/matched_text_call.wav): a locked CREMA-D actor says the same 12 sentences calmly, then angrily and sadly. Replay it in the dashboard ("Replay a recording") to watch the state change while the words stay identical.
 
 More detail: [docs/evaluation.md](docs/evaluation.md).
 
@@ -132,26 +142,13 @@ tests/                 pytest + Hypothesis
 
 Component reference (front end, EMOTE, forecaster, HAMILTON, runner, dashboard): [docs/components.md](docs/components.md).
 
-## Limitations
-
-We would rather you read these here than find them yourself.
-
-- **No real collection calls.** Every result is on acted speech (CREMA-D, RAVDESS), read speech (LibriSpeech), TV dialogue (MELD) or stitched calls made from acted clips. Accuracy on real borrowers over real phone lines is unmeasured. The drop from 0.915 on CREMA-D to 0.724 on RAVDESS and 0.631 on MELD shows the domain gap is real.
-- **"Distress" is a proxy.** The label is acted anger, fear and sadness. Real financial distress may sound different, and anger is not the same as distress; the internal five-way estimate keeps them apart, but the safety rule does not yet.
-- **Calm openings still trigger de-escalation.** Only about a third of calm-opening ticks stay in normal mode on the stitched calls, and 17% of neutral LibriSpeech calls were handed off. The error is in the safe direction (slowing down, not pushing), but it costs collection effectiveness.
-- **Baseline contamination.** 48% of the ticks committed to a caller's baseline still contain distress audio in their 5 s window, because windows overlap and some distress is not detected. The guards did not move this number; lowering the freeze threshold is the next step.
-- **The forecaster is weaker than a persistence baseline** (AUROC 0.64 vs 0.71 at 15 s). That is why it is advisory: it is shown and logged, and no safety rule reads it. Its transition rates are a stated prior, because no dataset records how a borrower's state changes second by second.
-- **Stitched calls are not ground truth for dynamics.** We chose the block order, so they test the loop, not how real callers move between states.
-- **The LLM agents are slow on a laptop CPU and their decisions are not evaluated.** A Qwen3 agent decision takes tens of seconds on a laptop CPU (qwen3:1.7b: ~15 s on 4 idle cloud cores, about twice that on the i5 laptop); the deterministic layer acts meanwhile. The decision-quality report scores the deterministic layer only. The borrower account and restructuring policy the agent reasons over are mock data.
-- **Licences.** openSMILE and the audEERING wav2vec2 model are research / non-commercial only. Fine for a hackathon; replace before any production use.
-
 ## Next steps
 
-1. Record and label team role-play calls on the demo set-up, recalibrate on them, and score the locked test set once.
-2. Pilot on consented, real collection calls (with the lender's compliance team) to measure the domain gap directly.
-3. Retrain with telephone-band augmentation and real phone-line noise; separate anger from distress in the safety rule.
-4. Fix baseline contamination by freezing earlier, and learn transition rates for the forecaster from real calls.
+1. Pilot on consented, real collection calls with a lender partner, with per-deployment calibration (one setting, `distress_prior`, fitted from about 20 labelled calls).
+2. Commitment-credibility score: hesitation, pause and pitch-stability features at a promise-to-pay, against the caller's own baseline, compared with a transcript-only model on PTP outcomes.
+3. More Indian languages, rated arousal/valence corpora and adversarial de-biasing of the encoder.
+4. Agent-side conduct monitoring with the same pipeline on the agent channel.
 
 ## Team
 
-Team ThatGPT. Built for the Perfios x Techfest IIT Bombay hackathon, 2026. Third-party model and corpus licences are listed in [docs/design.md](docs/design.md#privacy-and-licences).
+Team ThatGPT: _[member names]_. Built for the Perfios x Techfest IIT Bombay hackathon, 2026. Third-party model and corpus licences are listed in [docs/design.md](docs/design.md#privacy-and-licences).

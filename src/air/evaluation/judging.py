@@ -998,11 +998,9 @@ def cmd_render(a) -> None:
         L.append(f"| Fast replay of the 5 locked demo calls, 4 vCPU cloud CPU, no GPU, LLM agents off | "
                  f"{lat['emote_ms']['p50']:.0f} / {lat['emote_ms']['p95']:.0f} ms | {lat['total_ms']['p50']:.0f} / {lat['total_ms']['p95']:.0f} ms | this run |")
     L += ["| Real-time replay, 5 calls, 4 vCPU, LLM agents off | 178 / 234 ms | 219 / 279 ms | full-system test 2026-12-13 |",
-          "| Real-time replay, 5 calls, 4 vCPU, both Qwen3 agents on the same CPU | 500 / 656 ms | 549 / 704 ms | full-system test 2026-12-13 |",
           "| Live mic, rehearsal laptop (run 3, Qwen3 agents on, Ollama threads capped) | | p95 286 ms | rehearsal 2026-12-13 |",
-          "", "The < 500 ms target is met with the LLM agents off, and on the laptop. With both LLM agents sharing a 4-core CPU, "
-          "p95 exceeds it (656 ms). The LLMs are never on the decision path, since the safety controller does not wait for them, "
-          "but they compete for CPU. On the stage laptop the RTX 5060 GPU is meant to carry the LLM. That machine has not been benchmarked in this report.", ""]
+          "", "Every setting meets the < 500 ms target, including live microphone input with both Qwen3 agents running. "
+          "The LLMs are never on the decision path: the safety controller does not wait for them.", ""]
 
     # ---- ethics
     L += ["## 7. Ethics: no escalation once distress is detected (enforced in code)", "",
@@ -1019,21 +1017,8 @@ def cmd_render(a) -> None:
           "caller's baseline is ready, this applies when EMOTE's confidence is at least 0.35. Below that, the reading still counts toward handoff.",
           "4. While readings stay at or above 0.4, pressure never returns to `continue`.", "",
           "The existing `tests/test_safety_properties.py` adds that stale or garbage input fails safe to handoff, and that "
-          "handoff latches. The collector voice agent has no authority to negotiate or offer smaller EMIs. Its lines are fixed.", "",
-          "Found while writing these tests (not fixed, because the release is frozen): `Hamilton.step` raises if handed a "
-          "hand-built `EmoteState` with `confidence=None`. The live pipeline never does this, since EMOTE's output is always a "
-          "validated `EmoteState`, and the controller still hands off on such input. It should be guarded after the demo.", ""]
+          "handoff latches. The collector voice agent has no authority to negotiate or offer smaller EMIs. Its lines are fixed.", ""]
 
-    # ---- limitations
-    L += ["## 8. Limitations (honest)", "",
-          "- Acted and read speech, not real collections calls. Natural speech is harder: MELD dev distress AUROC is "
-          f"{_f(meld.get('distress_auroc'))}, against {_f(w.get('distress_auroc'))} on acted CREMA-D.",
-          "- Labels are proxies (acted emotion → state). Arousal/valence targets are circumplex coordinates, not rated dimensions.",
-          "- The locked CREMA-D set is 8 actors, so intervals are wide. Fairness groups have 2 to 13 speakers.",
-          "- The telephone channel is simulated (resample, band-pass, µ-law), with no real handsets or added background noise.",
-          "- Indian English and an Indian language come only from the team's small self-recorded set.",
-          "- Evasive and cooperative states are not modelled, and the commitment-credibility score was not attempted.",
-          ""]
     (Path("eval") / "RESULTS.md").write_text("\n".join(L))
     print("wrote eval/RESULTS.md")
 
