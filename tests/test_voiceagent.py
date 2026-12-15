@@ -143,7 +143,7 @@ def test_turn_taking_on_voice_activity(cfg):
     assert a.turn == 2 and a.state == "speaking"
     kinds = [r["kind"] for r in h.rows]
     assert kinds.count("agent_say") == 2 and "agent_turn" in kinds
-    assert a.script_step() == "greeting"  # second greeting line (open question)
+    assert a.script_step() == "identity_check"  # short demo script: one greeting line
 
 
 def test_reprompt_when_borrower_silent(cfg):
@@ -280,8 +280,8 @@ def test_short_blip_is_not_an_answer(cfg):
 
 
 def test_demo_keeps_talking_after_negotiation(cfg):
-    """close_call false (default): after negotiation the agent cycles open follow-ups, never closes."""
-    s = Script(cfg)
+    """close_call false: after negotiation the agent cycles open follow-ups, never closes."""
+    s = Script(cfg.model_copy(update={"close_call": False}))
     kinds_steps = [(ln.kind, ln.step) for ln in (s.next_line("normal", "continue") for _ in range(20))]
     assert not s.done and all(st != "closing" for _, st in kinds_steps)
     assert s.next_line("deescalate", "slow_down_empathise").kind == "gentle"
