@@ -184,12 +184,12 @@ class TrackerConfig:
     # New estimates only on ticks whose latest hop is caller speech (VAD). Trailing windows right after an
     # utterance (mostly silence, or the agent's muted voice as comfort noise) scored 0.6-0.8 distress in
     # MBRR's 2026-12-14 tests while the speech itself read calm; those ticks now hold the last value.
-    score_speech_hops_only: bool = False  # True 12-14..15; back to AIR1Release1 (MBRR 2026-12-15 08:15)
+    score_speech_hops_only: bool = True  # user 2026-12-15 09:01: readings climbed as soon as they stopped talking
     # ... and only windows at least 35% filled with speech. The first 1-2 s of each answer (window mostly
     # silence before it) scored 0.7-0.9 distress in MBRR's 2026-12-15 runs (mean 0.74 at voiced < 0.35 vs
     # 0.23 at >= 0.35) and, with rise-fast/fall-slow, set the score for the next 10-15 s.
     # 0.35 kept acted-call sensitivity (6/12 never handed off, as before; 0.5 gave 10/12) and calm calls 0/8.
-    min_voiced_ratio_score: float = 0.0  # 0.35 on 12-15 night; off as in AIR1Release1
+    min_voiced_ratio_score: float = 0.35
     # Baseline freeze signal = max(distress_prob, state head's agitated + subdued share).
     feedback_uses_state_head: bool = True
 
