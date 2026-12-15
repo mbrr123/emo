@@ -93,7 +93,7 @@ script:
 close_call: false
 # Decide handoff / de-escalate once per borrower answer, on that answer's average distress (MBRR 2026-12-15).
 # Thresholds: config/safety.yaml answer_*. false = per-second rules (as in AIR1Release1).
-decide_per_answer: true
+decide_per_answer: false   # MBRR 2026-12-15 08:15: back to per-second decisions (AIR1Release1)
 follow_up:
   normal:
     - "I understand. Could you tell me a bit more about what's making the payment difficult right now?"

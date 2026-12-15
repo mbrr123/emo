@@ -53,14 +53,14 @@ class SafetyConfig(BaseModel):
     # ready_instant_n per-tick readings (EmoteState.distress_instant) also reach it, so a single blip held
     # up by EMOTE's slow fall cannot hand off; relax de-escalation below ready_exit_distress. Before the
     # baseline is ready the rules above apply unchanged (first readings spike on calm openings).
-    ready_distress_deescalate: float = Field(0.5, ge=0, le=1)
-    ready_distress_handoff: float = Field(0.6, ge=0, le=1)
-    ready_instant_k: int = Field(3, ge=1)
-    ready_instant_n: int = Field(4, ge=1)
+    ready_distress_deescalate: float = Field(0.4, ge=0, le=1)
+    ready_distress_handoff: float = Field(0.5, ge=0, le=1)
+    ready_instant_k: int = Field(4, ge=1)
+    ready_instant_n: int = Field(5, ge=1)
     # per-tick readings must reach this (0.6, MBRR 2026-12-14): 2-of-3 at 0.5 handed off 2 of 8 calm
     # LibriSpeech calls, 3-of-4 at 0.6 none (1 of 12 acted calls then never handed off)
-    ready_instant_threshold: float = Field(0.6, ge=0, le=1)
-    ready_exit_distress: float = Field(0.4, ge=0, le=1)
+    ready_instant_threshold: float = Field(0.5, ge=0, le=1)
+    ready_exit_distress: float = Field(0.3, ge=0, le=1)
     # Per-answer decisions (MBRR 2026-12-15, used when a voice agent runs the call): average the caller's
     # per-second distress readings over each answer; >= answer_handoff hands off, >= answer_deescalate
     # de-escalates, below that normal. Answers with fewer readings keep the previous answer's verdict.

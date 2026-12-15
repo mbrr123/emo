@@ -44,6 +44,11 @@ try:  # thresholds for the "right now" readout's tick marks
 except Exception:  # noqa: BLE001  (display only)
     from air.safety.config import SafetyConfig as _SC
     SAFETY = _SC()
+try:  # does the voice agent decide once per answer (left meter = this answer's average)?
+    from air.voiceagent.config import load_config as _voice_cfg
+    VOICE_PER_ANSWER = _voice_cfg().decide_per_answer
+except Exception:  # noqa: BLE001
+    VOICE_PER_ANSWER = False
 
 st.set_page_config(page_title="AIR live call", layout="wide")
 st.markdown("""<style>
@@ -321,7 +326,7 @@ def two_meters(ticks: list[dict], key: str, height: int = 200, records: list[dic
     bands = bands_for(last)
     turns = [r for r in (records or []) if r.get("kind") == "agent_turn" and r.get("event") == "borrower_turn_end"
              and "answer_n" in r]
-    per_answer = bool(records and cv.voice_rows(records))
+    per_answer = bool(records and cv.voice_rows(records)) and VOICE_PER_ANSWER
     m1, m2 = st.columns(2)
     with m1:
         if per_answer:

@@ -70,7 +70,7 @@ class VoiceAgentConfig(_Cfg):
     close_call: bool = False
     # MBRR 2026-12-15: decide handoff / de-escalate once per answer, on the answer's average distress
     # (thresholds in config/safety.yaml answer_*). false = per-tick rules, as in AIR1Release1.
-    decide_per_answer: bool = True
+    decide_per_answer: bool = False
     follow_up: StepLines
     empathy: list[str] = Field(min_length=1)
     offer: list[str] = Field(min_length=1)

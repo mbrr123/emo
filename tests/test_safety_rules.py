@@ -259,14 +259,16 @@ def _inst(sim, distress, instant, ready=True):
     return sim.ctl.tick(sim.now)
 
 
-def test_ready_bands_deescalate_from_0_5_and_hand_off_at_0_6_on_three_of_four_readings():
+def test_ready_bands_deescalate_from_0_4_and_hand_off_at_0_5_on_four_of_five_readings():
+    """MBRR 2026-12-15 08:15: below 0.4 normal, 0.4-0.5 de-escalate, 0.5+ hand off (4 of last 5 readings)."""
     sim = Sim()
     assert _inst(sim, 0.1, 0.1).mode is Mode.NORMAL
-    assert _inst(sim, 0.45, 0.45).mode is Mode.NORMAL           # below 0.5: normal
-    assert _inst(sim, 0.52, 0.9).mode is Mode.DEESCALATE        # 0.5-0.6 band; one reading >= 0.6
-    assert _inst(sim, 0.58, 0.55).mode is Mode.DEESCALATE       # 0.55 < 0.6 does not count
-    assert _inst(sim, 0.62, 0.7).mode is Mode.DEESCALATE        # two of four
-    d = _inst(sim, 0.64, 0.65)                                  # three of last four, smoothed >= 0.6
+    assert _inst(sim, 0.35, 0.35).mode is Mode.NORMAL           # below 0.4: normal
+    assert _inst(sim, 0.45, 0.9).mode is Mode.DEESCALATE        # 0.4-0.5 band
+    assert _inst(sim, 0.52, 0.45).mode is Mode.DEESCALATE       # 0.45 < 0.5 does not count
+    assert _inst(sim, 0.55, 0.6).mode is Mode.DEESCALATE        # two of five
+    assert _inst(sim, 0.58, 0.7).mode is Mode.DEESCALATE        # three of five
+    d = _inst(sim, 0.6, 0.65)                                   # four of last five, smoothed >= 0.5
     assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
 
 
