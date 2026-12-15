@@ -190,6 +190,13 @@ class TrackerConfig:
     # 0.23 at >= 0.35) and, with rise-fast/fall-slow, set the score for the next 10-15 s.
     # 0.35 kept acted-call sensitivity (6/12 never handed off, as before; 0.5 gave 10/12) and calm calls 0/8.
     min_voiced_ratio_score: float = 0.35
+    # Stutter guard (user 2026-12-15 10:25): stuttering reads as much slower speech than the caller's own
+    # baseline (speech_rate z -3 to -6) with shaky voice and no extra loudness, and EMOTE scored it 0.8-1.0
+    # subdued distress, which handed off at 10:18. Once the baseline is ready, a window whose speech rate z
+    # is at or below stutter_rate_z while loudness z is at most stutter_max_loud_z gets no new estimate
+    # (the last value holds). None disables.
+    stutter_rate_z: float | None = -2.0
+    stutter_max_loud_z: float = 1.0
     # Baseline freeze signal = max(distress_prob, state head's agitated + subdued share).
     feedback_uses_state_head: bool = True
 
@@ -266,6 +273,12 @@ class EmoteTracker:
             enough = False
         if self._probs is None and voiced * obs.window_s < c.first_estimate_min_speech_s:
             enough = False
+        self.stutter_skipped = False
+        if c.stutter_rate_z is not None and obs.baseline_ready and enough:
+            rz, lz = obs.gauge_z.get("speech_rate"), obs.gauge_z.get("loudness")
+            if (isinstance(rz, (int, float)) and rz <= c.stutter_rate_z
+                    and not (isinstance(lz, (int, float)) and lz > c.stutter_max_loud_z)):
+                enough, self.stutter_skipped = False, True
         dt = 1.0 if self._last_t is None else max(0.0, obs.t - self._last_t)
         self._last_t = obs.t
 
