@@ -143,6 +143,7 @@ class SafetyController:
             self._distress_hist: deque[bool] = deque(maxlen=self.cfg.distress_n)
             self._agit_hist: deque[bool] = deque(maxlen=self.cfg.agitation_n)
             self._inst_hist: deque[bool] = deque(maxlen=self.cfg.ready_instant_n)
+            self._seen_instant = False  # any fresh per-second reading yet (EmoteState.distress_instant)
             self._low_rel_since: float | None = None
             self._low_conf_since: float | None = None
             self._mode = Mode.DEESCALATE  # until the first valid update arrives
@@ -204,7 +205,13 @@ class SafetyController:
                 cfg = self.cfg
                 self._last_state = state
                 self._last_rx = now
-                self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
+                fresh = state.distress_instant is not None
+                self._seen_instant = self._seen_instant or fresh
+                # Only fresh readings count towards k-of-n: between answers EMOTE holds its last value, and
+                # counting the held value every second handed off a caller who had stopped talking
+                # (2026-12-15 08:59 run). Producers without per-second readings count every update.
+                if fresh or not self._seen_instant:
+                    self._distress_hist.append(state.distress_prob >= cfg.distress_handoff)
                 agit = agitated_vs_baseline(state, cfg)
                 self._agit_hist.append(agit)
                 if not agent_speaking and state.distress_instant is not None:
@@ -328,7 +335,7 @@ class SafetyController:
                     {"distress_prob": s.distress_prob, "hits": float(inst)}, cause="model_distress",
                 )
         hits = sum(self._distress_hist)
-        if hits >= cfg.distress_k:  # also after the baseline is ready: backstop if no per-tick readings arrive
+        if hits >= cfg.distress_k and (s.baseline_ready or not cfg.no_distress_handoff_before_baseline):  # also after the baseline is ready: backstop if no per-tick readings arrive
             return _Verdict(
                 Mode.HANDOFF, Rule.DISTRESS,
                 f"Distress >= {cfg.distress_handoff} in {hits} of last {len(self._distress_hist)} updates",

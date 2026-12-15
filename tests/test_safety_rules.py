@@ -197,7 +197,24 @@ def test_unsure_reading_at_handoff_level_still_deescalates_and_counts_for_rule_2
     assert sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None).mode is Mode.DEESCALATE
     sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
     d = sim.step(distress=0.75, confidence=0.1, baseline_ready=False, p15=None)
+    # 2026-12-15: before the baseline is ready distress only de-escalates; the hits still count once it is
+    assert d.mode is Mode.DEESCALATE
+    d = sim.step(distress=0.75, confidence=0.1, baseline_ready=True, p15=None)
     assert d.mode is Mode.HANDOFF and d.rule is Rule.DISTRESS
+
+
+def test_held_value_counts_once_for_rule_2():
+    """2026-12-15 09:13 run: one 0.89 reading held for 3 s handed off. Only fresh readings count."""
+    from safety_helpers import state
+
+    sim = Sim()
+    def upd(inst):
+        sim.now += 1.0
+        sim.ctl.observe(state(sim.seq, distress=0.89).model_copy(update={"distress_instant": inst}), sim.now)
+        sim.seq += 1
+        return sim.ctl.tick(sim.now)
+    modes = [upd(0.89).mode, upd(None).mode, upd(None).mode, upd(None).mode]
+    assert Mode.HANDOFF not in modes
 
 
 def _agitated(sim, z, ready=True, distress=0.1):

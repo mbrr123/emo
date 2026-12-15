@@ -61,6 +61,9 @@ class SafetyConfig(BaseModel):
     # LibriSpeech calls, 3-of-4 at 0.6 none (1 of 12 acted calls then never handed off)
     ready_instant_threshold: float = Field(0.5, ge=0, le=1)
     ready_exit_distress: float = Field(0.3, ge=0, le=1)
+    # 2026-12-15: speech in the first seconds (before the caller's baseline exists) handed off by second 3.
+    # Until the baseline is ready, distress can only de-escalate; the fail-safes still hand off.
+    no_distress_handoff_before_baseline: bool = True
     # Per-answer decisions (MBRR 2026-12-15, used when a voice agent runs the call): average the caller's
     # per-second distress readings over each answer; >= answer_handoff hands off, >= answer_deescalate
     # de-escalates, below that normal. Answers with fewer readings keep the previous answer's verdict.

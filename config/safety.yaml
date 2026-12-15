@@ -40,6 +40,7 @@ ready_instant_k: 4
 ready_instant_n: 5
 ready_instant_threshold: 0.5
 ready_exit_distress: 0.3
+no_distress_handoff_before_baseline: true   # 2026-12-15: talking at Start handed off by second 3
 # With the voice agent (MBRR 2026-12-15, levels 40/50 chosen 01:28 IST). decide once per answer on the average of its per-second readings.
 answer_handoff: 0.5
 answer_deescalate: 0.4
