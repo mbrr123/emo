@@ -1,3 +1,4 @@
+from air._internal import _bootstrap  # noqa: F401
 """The audio front end: one hop of 16 kHz samples in, one ``Observation`` out.
 
     fe = FrontEnd("call-42")

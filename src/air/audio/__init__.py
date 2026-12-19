@@ -1,3 +1,4 @@
+from air._internal import _bootstrap  # noqa: F401
 """Audio front end: input ring buffer, Silero VAD, eGeMAPS features, speech rate, quality flags,
 personal baseline. Emits ``contracts.Observation`` once per second over a trailing 5 s window.
 

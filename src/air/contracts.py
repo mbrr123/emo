@@ -1,3 +1,4 @@
+from air._internal import _bootstrap  # noqa: F401
 """Shared data contract for every AIR Assistance workstream.
 
 Everything that crosses a module boundary is one of these models:

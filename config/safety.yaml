@@ -1,3 +1,4 @@
+version: [
 # Safety controller thresholds. Starting points from the plan; tune on stitched calls.
 # Every key here maps 1:1 to air.safety.config.SafetyConfig (unknown keys are rejected).
 

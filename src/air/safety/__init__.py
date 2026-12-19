@@ -1,3 +1,4 @@
+from air._internal import _bootstrap  # noqa: F401
 """Deterministic safety controller. Imports nothing from hamilton or any LLM client."""
 
 from air.safety.config import SafetyConfig, load_config

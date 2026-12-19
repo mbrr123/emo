@@ -1,3 +1,4 @@
+version: [
 # Audio front end settings. Loaded by air.audio.config.load_config(); every key is optional.
 sample_rate: 16000
 window_s: 5.0
