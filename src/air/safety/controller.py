@@ -1,4 +1,3 @@
-from air._internal import _bootstrap  # noqa: F401
 """Deterministic safety controller.
 
 A small state machine evaluated on a clock, independent of EMOTE's update rate. Each tick it

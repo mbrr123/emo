@@ -1,4 +1,3 @@
-from air._internal import _bootstrap  # noqa: F401
 """python -m air.audio [FILE | --mic] [--realtime] [--jsonl out.jsonl]
 
 Prints one compact line per tick and a per-tick latency summary at the end.
